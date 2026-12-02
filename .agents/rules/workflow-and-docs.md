@@ -6,18 +6,18 @@ description: "Bir kodlama oturumuna başlarken veya bitirirken, görev planlarke
 # İş Akışı ve Bağlam Yaşam Döngüsü Kuralları
 
 ## Kaynak hiyerarşisi
-1. `docs/DESIGN.md` — Normatif ürün ve tasarım belgesi. Yalnızca kullanıcı onaylı `DEC-XXX` kararlarını yansıtmak veya açık sapmayı düzeltmek için güncellenir; değişiklik görev özetinde belirtilir.
+1. `docs/DESIGN.md` — Normatif ürün ve tasarım belgesi. Yalnızca kullanıcı onaylı `DEC-XXX` kararlarını yansıtmak, faz açılış PR'ında fazın ayrıntılı gereksinimlerini eklemek (GATE-03) veya açık sapmayı düzeltmek için güncellenir; değişiklik görev özetinde belirtilir.
 2. `docs/DECISIONS.md` — Onaylanan mimari, altyapı ve kapsam kararları (repodaki tek karar günlüğü; ayrı ADR klasörü açılmaz).
 3. `docs/GLOSSARY.md` — Türkçe kavram → İngilizce kod ve Türkçe UI etiketi.
 4. `docs/ARCHITECTURE.md` — Kodun bugünkü yapısı. Kod ile çelişirse kod doğrudur, belge düzeltilir.
-5. `docs/roadmap.md` — Kullanıcının kişisel yol haritası. Yön için okunur; kullanıcı açıkça istemedikçe **düzenlenmez**. Bir faz kapsam açıyorsa önce DESIGN + DEC (DESIGN SCOPE-03).
+5. `docs/roadmap.md` — Kullanıcının kişisel yol haritası. Yön için okunur; kullanıcı açıkça istemedikçe **düzenlenmez**. Faz kapsamı DESIGN §2.3'te onaylıdır; faz yalnızca DESIGN §2.2 kapı koşulları (GATE-01…04) sağlandığında başlar. Kapı dışı ihtiyaç önce DESIGN + DEC ile açılır (SCOPE-03).
 
 ## Oturum prosedürü
 - **Başlarken:** `docs/ARCHITECTURE.md` ve `docs/DECISIONS.md` oku; özellik/kapsam işinde ilgili `docs/DESIGN.md` bölümünü, roadmap işinde ilgili fazı oku. Dokunacağın yolun `.agents/rules/` dosyasını oku; ardından kodu ve en yakın testleri doğrudan incele.
-- **Kapsam:** Tek görevin sınırında kal; ilgisiz düzeltme veya bonus ekleme; kullanıcının alakasız değişikliklerini geri alma.
+- **Kapsam:** Tek görevin sınırında kal; ilgisiz düzeltme veya kapsam dışı iş ekleme; kapısı açılmamış fazın bileşenini erkenden ekleme; kullanıcının alakasız değişikliklerini geri alma.
 - **Adlandırma:** Yeni tip, enum, sütun, hata kodu veya yapılandırma anahtarından önce `docs/GLOSSARY.md`.
 - **Belirsizlik:** Tanımsız davranış, çelişki veya kapsam dışı ihtiyaçta kural uydurma; kullanıcıya sor, cevabı `DEC-XXX` olarak kaydet.
-- **Faz açılışı:** Bir roadmap fazına başlarken önce bağlamın nasıl değişeceğini planla (ör. proje ayrımında glob'ların taşınması, API için yeni kural dosyası, Docker için `DEPLOYMENT.md`) ve bu bağlam değişikliğini fazın ilk adımlarına koy.
+- **Faz açılışı:** Bir roadmap fazına başlarken önce kapı koşullarını doğrula (önceki fazın kanıtı yeşil, gerekli DEC'ler `Onaylandı`); fazın ilk PR'ında ayrıntılı FR/BR/AC maddelerini `docs/DESIGN.md`'ye ekle (GATE-03). Bağlamın nasıl değişeceğini planla (ör. proje ayrımında glob'ların taşınması, API için yeni kural dosyası, Docker için `DEPLOYMENT.md`) ve bu bağlam değişikliğini fazın ilk adımlarına koy.
 
 ## Bağlam yaşam döngüsü
 Bağlam, kodla birlikte yaşayan bir yapıdır: yalnızca içerik değil, dosya seti de görevle birlikte değişebilir. Bağlam değişiklikleri koddan ayrı değil, **aynı commit/PR** içinde yapılır.

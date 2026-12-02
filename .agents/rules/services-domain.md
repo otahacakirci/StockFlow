@@ -23,7 +23,7 @@ description: "Service katmanı ve domain: sipariş yaşam döngüsü, atomik ona
 3. `OrderStockConfirmationPlanner` ile yeni stokları **herhangi bir entity'yi değiştirmeden önce** planla; Sale'de tek bir yetersiz kalem bütün işlemi reddeder.
 4. Açık transaction içinde stokları uygula, her kalem için tek `StockIn`/`StockOut` ekle, `Status = Confirmed` yap; tek `SaveChangesAsync` + commit.
 5. Herhangi bir hatada rollback; sipariş Draft, stoklar ve hareket geçmişi değişmemiş kalır.
-- Stok mutasyonu yalnızca bu akıştadır. Yeni bir stok değiştiren akış (düzeltme, iade, transfer) ancak DESIGN + `DEC` ile açılır ve aynı atomiklik sözleşmesine uyar.
+- Stok mutasyonu yalnızca bu akıştadır. Yeni bir stok değiştiren akış (düzeltme, iade, transfer) ancak ilgili faz kapısı açıldığında (DESIGN §2.3: açılış hareketi Faz 1; düzeltme, iade, transfer Faz 3) eklenir ve aynı atomiklik sözleşmesine uyar.
 
 ## Silme politikası (DESIGN §6.3)
 - Category: bağlı Product yoksa. Product: OrderItem ve StockMovement geçmişi yoksa. Customer/Supplier: bağlı Order yoksa. Order: yalnız Draft.

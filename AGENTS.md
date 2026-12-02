@@ -1,9 +1,9 @@
 # StockFlow — Agent Rehberi
 
 ## Proje Özeti
-**StockFlow**, küçük ve orta ölçekli işletmeler için kategori, ürün, müşteri, tedarikçi, satış/satın alma siparişi ve stok hareketlerini yöneten bir mini ERP'dir; staj MVP'sinden .NET Backend / Fullstack-Lite portföy projesine dönüştürülmektedir. Temel değeri: Draft siparişler stoğu etkilemez, Confirm işlemi sipariş durumunu, stokları ve hareket geçmişini tek SQL transaction'da tutarlı biçimde değiştirir.
+**StockFlow**, küçük ve orta ölçekli işletmeler için kategori, ürün, müşteri, tedarikçi, satış/satın alma siparişi ve stok hareketlerini yöneten bir mini ERP'dir; staj MVP'sinden .NET Backend / Fullstack-Lite portföy projesine, DESIGN v2'nin faz kapılarıyla (§2.2–§2.3) dönüştürülmektedir. Temel değeri: Draft siparişler stoğu etkilemez, Confirm işlemi sipariş durumunu, stokları ve hareket geçmişini tek SQL transaction'da tutarlı biçimde değiştirir.
 
-- **Tek doğru kaynak:** `docs/DESIGN.md` (ürün + tasarım). Normal şartlarda değiştirilmez; yalnızca kullanıcı onaylı kararlar (`DEC-XXX`) veya belgenin kod gerçeğiyle açıkça uyumsuzlaştığı durumlarda ajan tarafından güncellenir ve değişiklik özetlenir.
+- **Tek doğru kaynak:** `docs/DESIGN.md` (ürün + tasarım). Normal şartlarda değiştirilmez; yalnızca kullanıcı onaylı kararlar (`DEC-XXX`), faz açılış PR'ları (DESIGN GATE-03) veya belgenin kod gerçeğiyle açıkça uyumsuzlaştığı durumlarda ajan tarafından güncellenir ve değişiklik özetlenir.
 - **Teknoloji (DESIGN §3.1):** .NET 10 · ASP.NET Core MVC + Razor + Bootstrap · EF Core 10 + SQL Server (geliştirmede LocalDB) · cookie tabanlı ASP.NET Core Identity · xUnit + `Microsoft.AspNetCore.Mvc.Testing`.
 - **Çözüm:** `StockFlow.slnx` → `StockFlow/` (tek MVC host: Controllers, Services, Data, Entities, ViewModels, Views) ve `StockFlow.Tests/`.
 - **Yol haritası:** `docs/roadmap.md` kullanıcının kişisel planıdır; yön için okunur, kullanıcı açıkça istemedikçe düzenlenmez.
@@ -16,7 +16,7 @@
 4. **Sunucu yetkili kaynaktır:** Birim fiyat (`Product.Price` snapshot'ı), sipariş toplamı, stok yeterliliği ve durum geçişi yalnızca sunucuda hesaplanır; istemciden gelen değerlere güvenilmez. Yetki hem UI'da hem endpoint seviyesinde (`AppRoles`) uygulanır.
 5. **Sipariş ve stok bütünlüğü (DESIGN §7):** Draft stok değiştirmez. Confirm; doğrulamalar tamamlandıktan sonra stokları, `StockMovement` kayıtlarını ve `Order.Status`'u tek atomik transaction'da yazar; herhangi bir hata kısmi değişiklik bırakmaz. `Confirmed` ve `Cancelled` terminaldir. Geçmişi olan kayıt fiziksel olarak silinmez.
 6. **Güvenlik ve gizlilik:** Secret, parola, connection string, token veya gereksiz kişisel veri kaynak koda, `appsettings*.json`'a, belgeye, örnek çıktıya ya da loga yazılmaz; mevcut hassas değerler cevaplarda tekrarlanmaz, yalnızca konum ve risk türü belirtilir. Kullanıcıya güvenli mesaj, loga sorgulanabilir structured bağlam; production'da stack trace yok.
-7. **Kapsam disiplini (DESIGN §2):** MediatR, CQRS, generic Repository/Unit of Work, AutoMapper, FluentValidation, JWT, yazma amaçlı API, mikroservis ve benzeri `[KAPSAM DIŞI]` bileşenler açık kapsam kararı olmadan eklenmez. Bir roadmap fazı yeni kapsam açıyorsa önce DESIGN + `DEC` güncellenir, sonra koda geçilir.
+7. **Kapsam disiplini (DESIGN §2):** Bir bileşen yalnızca DESIGN §2'deki faz kapısı açıldığında eklenir (önceki fazın kanıtı yeşil + fazın DEC kayıtları `Onaylandı`). MediatR, CQRS, generic Repository/Unit of Work, AutoMapper ve mikroservis bilinçli olarak eklenmez; DESIGN §2.4'teki diğer bileşenler açık kapsam kararı olmadan eklenmez. Kapı dışı bir ihtiyaç önce DESIGN + `DEC` ile açılır, sonra koda geçilir.
 8. **Oturum disiplini ve canlı bağlam:** Her kodlama oturumuna `docs/ARCHITECTURE.md` ve `docs/DECISIONS.md` okuyarak başla; dokunduğun yolun `.agents/rules/` dosyasını oku ve kodu doğrudan inceleyerek belgeleri doğrula. Tek görevin kapsamından taşma. Bağlam kodla birlikte yaşar: görevi kapatmadan önce testleri çalıştır, değişikliklerine bakarak `AGENTS.md`, `CLAUDE.md`, `docs/` ve `.agents/rules/` dosyalarını kendi değerlendirmenle gözden geçir ve gerekirse yalnızca güncelleme değil, bağlam dosyası **oluşturma, bölme, birleştirme, taşıma ve silme** de yap; değişiklik kodla aynı PR'a girer ve görev özetinde "Bağlam değişiklikleri" olarak raporlanır. Her bağlam dosyası aşağıdaki Hızlı Referans Haritası'nda (kural dosyaları ayrıca `CLAUDE.md` eşlemesinde) listelenir. `docs/DESIGN.md` kapsamı, bu Değişmez Kurallar, kısıtları gevşeten değişiklikler, `DEC` onayı ve `docs/roadmap.md` kullanıcı onayı gerektirir. Ayrıntı, boyut bütçeleri ve sağlık kontrolü: `.agents/rules/workflow-and-docs.md`.
 
 ## Git Akışı
@@ -40,7 +40,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File scripts/validate-repository-
 
 | Konu | Kaynak |
 |---|---|
-| Ürün özeti, kapsam, bonus ve kapsam dışı | `docs/DESIGN.md` §1–§2 |
+| Ürün özeti, faz kapıları ve kapsam dışı | `docs/DESIGN.md` §1–§2 |
 | Teknoloji ve katman sorumlulukları | `docs/DESIGN.md` §3 |
 | Rol ve erişim matrisi, güvenlik kuralları | `docs/DESIGN.md` §4 |
 | Fonksiyonel gereksinimler (FR-*) | `docs/DESIGN.md` §5 |
