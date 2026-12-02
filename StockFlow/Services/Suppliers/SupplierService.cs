@@ -177,14 +177,31 @@ internal sealed class SupplierService(
             logger.LogWarning(
                 "Supplier {SupplierId} deletion rejected because order history exists.",
                 supplier.Id);
-            return ServiceResult.Failure(CreateError(
-                ServiceErrorCategory.BusinessRule,
-                SupplierServiceErrorCodes.SupplierHasOrders,
-                "Sipariş geçmişi bulunan tedarikçi fiziksel olarak silinemez."));
+            return ServiceResult.Failure(SupplierHasOrdersError());
         }
 
         dbContext.Suppliers.Remove(supplier);
-        await PersistChangesAsync("delete", supplier, cancellationToken);
+        var saveError = await TrackedPersistence.TrySaveChangesAsync(
+            dbContext,
+            new ExpectedSaveFailures(new Dictionary<string, ServiceError>
+            {
+                [DatabaseConstraintNames.OrderSupplierForeignKey] = SupplierHasOrdersError()
+            }),
+            (exception, error) => logger.LogWarning(
+                exception,
+                "Supplier {SupplierId} deletion rejected with error code {ErrorCode}.",
+                supplierId,
+                error.Code),
+            exception => logger.LogError(
+                exception,
+                "Supplier persistence operation {Operation} failed for supplier {SupplierId}.",
+                "delete",
+                supplierId),
+            cancellationToken);
+        if (saveError is not null)
+        {
+            return ServiceResult.Failure(saveError);
+        }
 
         logger.LogInformation("Supplier {SupplierId} deleted.", supplierId);
         return ServiceResult.Success();
@@ -295,6 +312,14 @@ internal sealed class SupplierService(
             supplier.Phone,
             supplier.Address,
             orderCount);
+    }
+
+    private static ServiceError SupplierHasOrdersError()
+    {
+        return CreateError(
+            ServiceErrorCategory.BusinessRule,
+            SupplierServiceErrorCodes.SupplierHasOrders,
+            "Sipariş geçmişi bulunan tedarikçi fiziksel olarak silinemez.");
     }
 
     private static ServiceResult<T> SupplierNotFound<T>()

@@ -36,6 +36,9 @@ Ağırlığı Service ve gerçek HTTP entegrasyon testlerine ver; yalnızca stub
 - Beklenen sonuç tam olarak bir başarı ve bir tipli hatadır (`BusinessRule` veya `Conflict`); ardından yeni bir `DbContext` ile stok, durum ve `StockMovement` sayısının tek geçişi yansıttığı doğrulanır.
 - RowVersion uyuşmazlığı ve deadlock dalları interceptor ile üretilen `DbUpdateConcurrencyException` veya gerçek SQL hatasıyla (`Data/SqlServerConcurrencyTests`) kanıtlanır; tracker'ın temizlendiğini ve kalıcı durumun değişmediğini doğrula.
 
+## Kısıt yarışı testleri (DESIGN NFR-ERR-05, AC-13)
+- Ön kontrol ile kayıt arasındaki yarış `Infrastructure/ConcurrentWriteBeforeSaveInterceptor` ile üretilir: interceptor hedef kayıt kaydedilirken çakışan satırı ayrı bağlamla bir kez yazar. Testte interceptor'ın tetiklendiğini (`HasFired`) doğrula.
+
 ## Çalıştırma ve raporlama
 - Önce değişikliğe en yakın testleri çalıştır (`dotnet test StockFlow.slnx --no-restore --filter "FullyQualifiedName~<Sınıf>"`), sonra tam paket.
 - Docker'a erişilememesi gibi ortam sorunlarında testleri "geçti" diye raporlama; hangi testlerin çalıştırılamadığını ve nedenini açıkça yaz.

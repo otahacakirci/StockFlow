@@ -34,7 +34,8 @@ description: "Service katmanı ve domain: sipariş yaşam döngüsü, atomik ona
 ## Hata sonuçları (NFR-ERR-01…04)
 - Beklenen hatalar exception değil, `ServiceResult.Failure(new ServiceError(category, code, message))` döner. Kategori: `Validation`, `NotFound`, `BusinessRule`, `Conflict` (yalnız eşzamanlılık çakışması: RowVersion uyuşmazlığı veya deadlock kurbanı; kilit sonrası görülen terminal durum ve stok yetersizliği `BusinessRule` kalır).
 - `code` kararlı `domain.reason` biçimindedir ve yalnızca sahibi olan domain'in `*ServiceErrorCodes` kataloğunda tanımlanır (bkz. `ServiceErrorCodeOwnershipTests`). `message` güvenli Türkçe kullanıcı mesajıdır.
-- Transaction dışı beklenmeyen kalıcılaştırma hataları `TrackedPersistence` ile loglanır, tracker temizlenir ve yeniden fırlatılır. `RowVersion` taşıyan entity'lerin (`Product`, `Order`) transaction dışı güncelleme/silmesi `TrackedPersistence.TrySaveChangesAsync` kullanır ve `false` sonucunu `Conflict`'e çevirir.
+- Transaction dışı beklenmeyen kalıcılaştırma hataları `TrackedPersistence` ile loglanır, tracker temizlenir ve yeniden fırlatılır. `RowVersion` taşıyan entity'lerin (`Product`, `Order`) transaction dışı güncelleme/silmesi `TrackedPersistence.TrySaveChangesAsync` kullanır ve `ExpectedSaveFailures.ConcurrencyConflict` olarak domain'in `Conflict` hatasını verir.
+- Ön kontrolü benzersiz indeks veya FK ile yarışabilen yazım/silme, kısıt adını (`DatabaseConstraintNames`) ön kontrolle aynı `ServiceError`'a `ExpectedSaveFailures` ile eşler ([DEC-013](../../docs/DECISIONS.md)). `SqlException` yakalama veya mesaj metni karşılaştırma Service'e yazılmaz; eşlenmeyen hata yeniden fırlar.
 
 ## Sorgular (FR-QUERY-01…05, FR-DASH-*)
 - Salt-okunur sorgular `AsNoTracking` + yalnızca gereken alanlara projection kullanır; entity grafiği açma.

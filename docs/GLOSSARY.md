@@ -26,6 +26,8 @@
 | Satır sürümü | `Product.RowVersion`, `Order.RowVersion` (`rowversion`) | EF Core concurrency token; her yazımda SQL Server değiştirir |
 | Güncelleme kilidi | `SqlServerConcurrency.LockOrderForUpdateAsync` / `LockProductsForUpdateAsync` | `UPDLOCK, ROWLOCK`; sıra Order → Product (artan `Id`) |
 | Eşzamanlılık çakışması | `SqlServerConcurrency.IsConcurrencyConflict` | RowVersion uyuşmazlığı veya SQL 1205 (deadlock kurbanı) |
+| Kısıt ihlali | `SqlServerConstraintViolation.FindConstraintName` | SQL 2601/2627 (benzersizlik) ve 547 (kısıt çakışması); adlar `DatabaseConstraintNames` |
+| Beklenen kayıt hataları | `ExpectedSaveFailures` | Kısıt adı → `ServiceError`; isteğe bağlı eşzamanlılık hatası |
 | Oluşturan kullanıcı | `Order.CreatedByUserId` | `ApplicationUser` audit bağı |
 | Kullanıcı | `ApplicationUser` | Identity kullanıcısı |
 
@@ -69,7 +71,7 @@
 | Eşzamanlılık çakışması | `ServiceErrorCategory.Conflict` (`order.concurrency_conflict`, `product.concurrency_conflict`) | 409 güncel görünüm + yeniden deneme mesajı; asla 500 |
 | Hata kodu kataloğu | `<Domain>ServiceErrorCodes` | Kararlı `domain.reason` biçimli kodlar (ör. `product.price_invalid`); her kod tek domain kataloğuna aittir |
 | Sayfalama politikası | `ListPagingPolicy` | Varsayılan 20, en fazla 100 |
-| İzlenen kalıcılaştırma | `TrackedPersistence` | Hata: log + tracker temizliği + yeniden fırlat; `TrySaveChangesAsync` eşzamanlılık çakışmasında `false` döner |
+| İzlenen kalıcılaştırma | `TrackedPersistence` | Hata: log + tracker temizliği + yeniden fırlat; `TrySaveChangesAsync` beklenen hatada tipli `ServiceError` döner |
 
 ## 5. Ekran Modeli Adlandırması
 

@@ -190,6 +190,7 @@ public sealed class ProductsControllerTests
         var page = Assert.IsType<ProductCreatePageViewModel>(viewResult.Model);
         Assert.Same(input, page.Input);
         Assert.Equal("Alan geçersiz.", Assert.Single(controller.ModelState[expectedKey]!.Errors).ErrorMessage);
+        Assert.Equal(StatusCodes.Status400BadRequest, controller.Response.StatusCode);
     }
 
     [Fact]
@@ -211,7 +212,7 @@ public sealed class ProductsControllerTests
         Assert.Equal(
             "Kategori bulunamadı.",
             Assert.Single(controller.ModelState["Input.CategoryId"]!.Errors).ErrorMessage);
-        Assert.Equal(StatusCodes.Status200OK, controller.Response.StatusCode);
+        Assert.Equal(StatusCodes.Status400BadRequest, controller.Response.StatusCode);
     }
 
     [Fact]

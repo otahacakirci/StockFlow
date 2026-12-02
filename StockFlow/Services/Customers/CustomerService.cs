@@ -177,14 +177,31 @@ internal sealed class CustomerService(
             logger.LogWarning(
                 "Customer {CustomerId} deletion rejected because order history exists.",
                 customer.Id);
-            return ServiceResult.Failure(CreateError(
-                ServiceErrorCategory.BusinessRule,
-                CustomerServiceErrorCodes.CustomerHasOrders,
-                "Sipariş geçmişi bulunan müşteri fiziksel olarak silinemez."));
+            return ServiceResult.Failure(CustomerHasOrdersError());
         }
 
         dbContext.Customers.Remove(customer);
-        await PersistChangesAsync("delete", customer, cancellationToken);
+        var saveError = await TrackedPersistence.TrySaveChangesAsync(
+            dbContext,
+            new ExpectedSaveFailures(new Dictionary<string, ServiceError>
+            {
+                [DatabaseConstraintNames.OrderCustomerForeignKey] = CustomerHasOrdersError()
+            }),
+            (exception, error) => logger.LogWarning(
+                exception,
+                "Customer {CustomerId} deletion rejected with error code {ErrorCode}.",
+                customerId,
+                error.Code),
+            exception => logger.LogError(
+                exception,
+                "Customer persistence operation {Operation} failed for customer {CustomerId}.",
+                "delete",
+                customerId),
+            cancellationToken);
+        if (saveError is not null)
+        {
+            return ServiceResult.Failure(saveError);
+        }
 
         logger.LogInformation("Customer {CustomerId} deleted.", customerId);
         return ServiceResult.Success();
@@ -295,6 +312,14 @@ internal sealed class CustomerService(
             customer.Phone,
             customer.Address,
             orderCount);
+    }
+
+    private static ServiceError CustomerHasOrdersError()
+    {
+        return CreateError(
+            ServiceErrorCategory.BusinessRule,
+            CustomerServiceErrorCodes.CustomerHasOrders,
+            "Sipariş geçmişi bulunan müşteri fiziksel olarak silinemez.");
     }
 
     private static ServiceResult<T> CustomerNotFound<T>()

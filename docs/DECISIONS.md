@@ -179,3 +179,19 @@ Kayıtlar hafif **ADR (Architecture Decision Record)** formatındadır; bu dosya
   - *GATE-03'ü harfiyen uygulamak* elendi: ilk PR, uygulamadığı işlerin gereksinimlerini kanıtsız yazar ve henüz verilmemiş kararları öne çeker. DESIGN de kod gerçeğinden kopar.
   - *GATE-03 metnine dokunmadan yalnız ilgili maddeleri eklemek* elendi: kural ile uygulama sessizce ayrışırdı.
   - Bedel: fazın bütün gereksinimleri, fazın son PR'ı birleşene kadar DESIGN'da tek seferde görünmez. Faz kapsamı §2.3 tablosunda özetli olarak durmaya devam eder.
+
+## DEC-013 · SQL kısıt ihlallerinin tipli sonuca eşlenmesi
+- **Tarih:** 2026-12-02
+- **Durum:** Onaylandı
+- **İlgili DESIGN:** §2.3 Faz 1, §8.2 (NFR-ERR-02, NFR-ERR-05), AC-13, §10.2
+- **Bağlam:** Service ön kontrolleri (`AnyAsync`) ile yazım arasındaki yarışta SQL Server benzersizlik (2601/2627) veya FK (547) hatası veriyor ve istek HTTP 500 dönüyordu (#105). İş tanımı kategori adını da örnek veriyordu; oysa kategori adında benzersizlik kuralı yok. Ayrıca FK ihlali yalnız silmede değil, ürün yazılırken kategorinin silinmesinde de oluşuyor.
+- **Karar:**
+  - Eşleme `SqlError.Number` ile türü, kısıt adıyla (`UX_*`, `FK_*`) alan ve hata kodunu belirler. `SqlError` kısıt adını ayrı alanda taşımadığı için ad, mesajdaki ilk kısıt tanımlayıcısından okunur (`Data/SqlServerConstraintViolation.cs`); mesaj cümleleri karşılaştırılmaz.
+  - Her işlem yalnız beklediği kısıtları tipli hataya eşler (`Services/Common/ExpectedSaveFailures`). Listede olmayan kısıt (CHECK dahil) ve diğer SQL hataları loglanıp yeniden fırlatılır.
+  - Yarışın sonucu ön kontrolle aynıdır: yinelenen SKU `Validation`; geçmişi oluşan kaydın silinmesi `BusinessRule`; ürün yazılırken silinen kategori `category.not_found` (NotFound, formda alan hatası, 400).
+  - Kategori adı benzersiz yapılmaz; şema ve ürün davranışı değişmez.
+- **Gerekçe ve Alternatifler:**
+  - *`UX_Categories_Name` eklemek* elendi: DESIGN böyle bir kural istemiyor; migration mevcut yinelenen adlarda başarısız olur.
+  - *Her FK ihlalini `BusinessRule` yapmak* elendi: yazım sırasında kaybolan kategori "geçmişi olan kayıt silinemez" kuralı değildir ve ön kontrolden farklı bir sonuç üretirdi.
+  - *Kısıt ihlallerini ortak bir exception filtresiyle HTTP katmanında çevirmek* elendi: hata kodu ve alan seçimi domain bilgisidir ve Service sözleşmesinde kalmalıdır (DESIGN §3.2).
+  - Bedel: eşlenen kısıt adları kodda sabittir (`Data/DatabaseConstraintNames`); şemayla uyum testle korunur. Yeni benzersiz indeks veya FK ekleyen iş eşlemesini de eklemelidir.

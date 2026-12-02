@@ -164,14 +164,31 @@ internal sealed class CategoryService(
             logger.LogWarning(
                 "Category {CategoryId} deletion rejected because products exist.",
                 category.Id);
-            return ServiceResult.Failure(CreateError(
-                ServiceErrorCategory.BusinessRule,
-                CategoryServiceErrorCodes.CategoryHasProducts,
-                "Bağlı ürünü bulunan kategori fiziksel olarak silinemez."));
+            return ServiceResult.Failure(CategoryHasProductsError());
         }
 
         dbContext.Categories.Remove(category);
-        await PersistChangesAsync("delete", category, cancellationToken);
+        var saveError = await TrackedPersistence.TrySaveChangesAsync(
+            dbContext,
+            new ExpectedSaveFailures(new Dictionary<string, ServiceError>
+            {
+                [DatabaseConstraintNames.ProductCategoryForeignKey] = CategoryHasProductsError()
+            }),
+            (exception, error) => logger.LogWarning(
+                exception,
+                "Category {CategoryId} deletion rejected with error code {ErrorCode}.",
+                categoryId,
+                error.Code),
+            exception => logger.LogError(
+                exception,
+                "Category persistence operation {Operation} failed for category {CategoryId}.",
+                "delete",
+                categoryId),
+            cancellationToken);
+        if (saveError is not null)
+        {
+            return ServiceResult.Failure(saveError);
+        }
 
         logger.LogInformation("Category {CategoryId} deleted.", categoryId);
         return ServiceResult.Success();
@@ -242,6 +259,14 @@ internal sealed class CategoryService(
     private static CategoryViewModel ToViewModel(Category category, int productCount)
     {
         return new CategoryViewModel(category.Id, category.Name, productCount);
+    }
+
+    private static ServiceError CategoryHasProductsError()
+    {
+        return CreateError(
+            ServiceErrorCategory.BusinessRule,
+            CategoryServiceErrorCodes.CategoryHasProducts,
+            "Bağlı ürünü bulunan kategori fiziksel olarak silinemez.");
     }
 
     private static ServiceResult<T> CategoryNotFound<T>()
