@@ -1,19 +1,8 @@
----
-title: "StockFlow Portföy Dönüşüm Yol Haritası"
-status: active
-authority: roadmap
-last_reviewed: "2026-11-19"
-review_triggers:
-  - roadmap-phase-completed
-  - product-scope-change
-  - target-architecture-change
----
-
 # StockFlow Portföy Dönüşüm Yol Haritası
 
 Bu belge, 20 iş günlük staj MVP'sini güçlü bir **.NET Backend / Fullstack-Lite** portföy projesine dönüştürmek için yapılan tam kod tabanı incelemesinin bulgularını, kilitlenen stratejik kararları ve 7 fazlı tek uygulama yol haritasını içerir.
 
-> **Yetki sınırı:** Hedef ürün davranışı için [product-spec.md](product-spec.md) normatif kalmaya devam eder. Bu yol haritasındaki fazların bir kısmı mevcut MVP sözleşmesinin kapsam dışı saydığı bileşenleri açar; bu nedenle her yeni kapsam **Faz 0** ile başlayarak önce ürün spesifikasyonu v2 ve ilgili ADR kayıtlarıyla resmîleştirilir, ardından koda geçirilir.
+> **Yetki sınırı:** Hedef ürün davranışı için [DESIGN.md](DESIGN.md) normatif kalmaya devam eder. Bu yol haritasındaki fazların bir kısmı mevcut MVP sözleşmesinin kapsam dışı saydığı bileşenleri açar; bu nedenle her yeni kapsam **Faz 0** ile başlayarak önce DESIGN.md v2 ve [DECISIONS.md](DECISIONS.md) içindeki ilgili DEC kayıtlarıyla resmîleştirilir, ardından koda geçirilir.
 
 ---
 
@@ -22,8 +11,8 @@ Bu belge, 20 iş günlük staj MVP'sini güçlü bir **.NET Backend / Fullstack-
 | Karar Alanı | Seçilen Yön | Gerekçe |
 | --- | --- | --- |
 | **Hedef profil** | **.NET Backend / Fullstack-Lite** | Ana mühendislik ağırlığı veri bütünlüğü, eşzamanlılık, zengin domain modeli, REST API tasarımı, Testcontainers ve Docker'dadır. Ayrı SPA yerine mevcut Razor arayüzü API destekli modern bir yönetim paneline yükseltilir. |
-| **Dil stratejisi** | **Şimdilik Türkçe** (kod sembolleri ve dosya adları İngilizce) | Arayüz, README, ürün sözleşmesi ve ADR'ler Türkçe tutarlılığını korur. Uluslararası başvuru ihtiyacı doğarsa Faz 6 sonrasında İngilizce README özeti eklenebilir. |
-| **Mimari biçim** | **Yalın 4 projeli modüler monolit** (`Domain`, `Application`, `Infrastructure`, `Web`) | Bağımlılık yönü derleyici ve NetArchTest ile zorlanır. MediatR, CQRS ayrımı, Generic Repository/Unit of Work, AutoMapper ve mikroservis **eklenmez**; bu bilinçli tercih ADR ile belgelenir. |
+| **Dil stratejisi** | **Şimdilik Türkçe** (kod sembolleri ve dosya adları İngilizce) | Arayüz, README, ürün/tasarım belgesi ve karar kayıtları Türkçe tutarlılığını korur. Uluslararası başvuru ihtiyacı doğarsa Faz 6 sonrasında İngilizce README özeti eklenebilir. |
+| **Mimari biçim** | **Yalın 4 projeli modüler monolit** (`Domain`, `Application`, `Infrastructure`, `Web`) | Bağımlılık yönü derleyici ve NetArchTest ile zorlanır. MediatR, CQRS ayrımı, Generic Repository/Unit of Work, AutoMapper ve mikroservis **eklenmez**; bu bilinçli tercih DEC kaydıyla belgelenir. |
 | **Faz 3 domain kapsamı** | **4 çekirdek paketin tamamı** | *(1) Alış maliyeti / Ağırlıklı Ortalama Maliyet & Stok Değerlemesi, (2) Çoklu Depo & Atomik Transfer, (3) Audit kayıtlı Sayım/Düzeltme, (4) Onaylı Sipariş İadesi (Reversal) & Düşük Stoktan Otomatik Satın Alma Taslağı.* |
 | **İleri opsiyonel kapsam** | **Stok Rezervasyonu & Depo İçi Lokasyon/Raf** | 4 çekirdek paket temiz tamamlandıktan sonra Faz 3.5 olarak açılabilir; çekirdek fazları bloklamaz. |
 
@@ -31,7 +20,7 @@ Bu belge, 20 iş günlük staj MVP'sini güçlü bir **.NET Backend / Fullstack-
 
 ## 2. İnceleme Taban Çizgisi
 
-- **Derleme (19 Kasım 2026):** `StockFlow` ve `StockFlow.Tests` 0 hata, toplam 4 uyarı ile derleniyor. Uyarıların tamamı `System.Security.Cryptography.Pkcs` `9.0.11` geçişli bağımlılığındaki **NU1902** (orta) ve **NU1903** (yüksek) güvenlik açığı bildirimleridir. [current-state.md](ai/current-state.md) hâlâ "0 uyarı" bildirdiği için güncel durumla ayrışmaktadır.
+- **Derleme (19 Kasım 2026):** `StockFlow` ve `StockFlow.Tests` 0 hata, toplam 4 uyarı ile derleniyor. Uyarıların tamamı `System.Security.Cryptography.Pkcs` `9.0.11` geçişli bağımlılığındaki **NU1902** (orta) ve **NU1903** (yüksek) güvenlik açığı bildirimleridir. O tarihteki mevcut durum belgesi hâlâ "0 uyarı" bildirdiği için güncel durumla ayrışıyordu.
 - **Test tabanı:** 11 Kasım 2026 yerel LocalDB doğrulamasında 303 testin 303'ü geçmiş; ancak ilişkisel testler Windows LocalDB'ye bağımlı olduğundan çapraz platform/CI koşumu henüz yoktur.
 - **Kod dağılımı (Migration hariç 12.181 satır):** `Services` 3.740, `Views` 3.231, `Controllers` 2.051, `wwwroot` 1.095, `Data` 944, `ViewModels` 678, `Entities` **166 satır**.
 - **Test dağılımı (10.182 satır):** `Controllers` **4.098 satır** (103 metot / 155 vaka), `Services` 3.916 satır (85 metot), [OrderServiceTests.cs](../StockFlow.Tests/Services/OrderServiceTests.cs) yalnızca **11 test**.
@@ -82,7 +71,7 @@ Bu belge, 20 iş günlük staj MVP'sini güçlü bir **.NET Backend / Fullstack-
 - Tüm entity'ler (9 dosya, 166 satır) `public set` veri taşıyıcısıdır; kendi değişmezlerini korumaz.
 - [OrderService.cs](../StockFlow/Services/Orders/OrderService.cs) **950 satır**dır; entity güvencesi olmadığı için kalıcı taslağı onay öncesi baştan doğrular (`ValidatePersistedDraftAsync`) ve taraf doğrulamasını iki kez yazar (`ValidateInputPartyAsync` / `ValidatePersistedPartyAsync`).
 - [OrdersController.cs](../StockFlow/Controllers/OrdersController.cs) **605 satır** ve 6 bağımlılık taşır.
-- `Sale` ve `Purchase` tek `Orders` tablosunda nullable `CustomerId`/`SupplierId` + check constraint ile tutulur; Faz 3'te alış maliyeti, mal kabul ve iade davranışları ayrışacağı için tek çatı mı yoksa ayrı aggregate/tablo mu olacağı ADR ile netleştirilmelidir.
+- `Sale` ve `Purchase` tek `Orders` tablosunda nullable `CustomerId`/`SupplierId` + check constraint ile tutulur; Faz 3'te alış maliyeti, mal kabul ve iade davranışları ayrışacağı için tek çatı mı yoksa ayrı aggregate/tablo mu olacağı DEC kaydıyla netleştirilmelidir.
 - Sipariş numarası kullanıcıya gösterilen 32 karakterli hex GUID'dir (`Guid.NewGuid().ToString("N")`).
 
 ### 6. Hata Bağlamı, Ölçeklenebilirlik ve Tip Tutarsızlıkları
@@ -110,7 +99,7 @@ Bu belge, 20 iş günlük staj MVP'sini güçlü bir **.NET Backend / Fullstack-
 - CI, Docker ve Linux üzerinde çalışabilen ilişkisel test altyapısı yoktur; uygulama 4 manuel secret + manuel migration olmadan ayağa kalkmaz.
 - Git'te takip edilen `docs/~$ockFlow_Proje_Tanitim_ve_Ozellikler.docx` Word geçici kilit dosyası, ~8 MB `docs/presentation/` ikili dosyaları ve `StockFlow/ApplicationDbContext.dgml` depoyu şişirir.
 - [DemoDataCatalog.cs](../StockFlow/Data/DemoDataCatalog.cs) `"Kurgusal..."` ve `"Demo..."` önekleri kullanır; ekran görüntülerinde ürün gerçekçiliğini zayıflatır.
-- Mevcut dokümantasyon ağırlıklı olarak yapay zekâ ajanlarına yazılmıştır; insan mühendisler için mimari ödünleşim ADR'leri, diyagramlar ve ekran görüntüleri eksiktir.
+- Mevcut dokümantasyon ağırlıklı olarak yapay zekâ ajanlarına yazılmıştır; insan mühendisler için mimari ödünleşim kayıtları, diyagramlar ve ekran görüntüleri eksiktir.
 
 ---
 
@@ -136,16 +125,16 @@ flowchart TD
 
 ## 6. Uygulama Yol Haritası (7 Faz)
 
-Her faz, önceki fazın tüm testleri yeşilken başlar. Davranış değiştikçe [current-state.md](ai/current-state.md), kapsam veya mimari değiştikçe [product-spec.md](product-spec.md) ve ilgili ADR aynı değişiklik kümesinde güncellenir.
+Her faz, önceki fazın tüm testleri yeşilken başlar. Davranış veya kod yapısı değiştikçe [ARCHITECTURE.md](ARCHITECTURE.md), kapsam veya mimari değiştikçe [DESIGN.md](DESIGN.md) ve [DECISIONS.md](DECISIONS.md) içindeki ilgili DEC kaydı aynı değişiklik kümesinde güncellenir.
 
 ### Faz 0 — Zemin, Sözleşme v2, Depo Hijyeni ve CI/CD (1–2 gün)
-- [product-spec.md](product-spec.md) **v2** güncellemesi (portföy kapsamını ve Faz 1–6 kapılarını resmen aç; gerekirse [validate-agent-context.ps1](../scripts/validate-agent-context.ps1) tablo/diyagram/AC kontrollerini yeni sürüme uyarla).
-- **4 gerçek mühendislik ADR'si:** *(1) Yalın 4 projeli mimari ve neden MediatR/Generic Repo kullanılmadığı, (2) Stok eşzamanlılık stratejisi, (3) `SaleOrder` vs `PurchaseOrder` model kararı, (4) Hibrit Cookie + JWT kimlik doğrulama.*
+- [DESIGN.md](DESIGN.md) **v2** güncellemesi (portföy kapsamını ve Faz 1–6 kapılarını resmen aç).
+- **4 mühendislik kararı ([DECISIONS.md](DECISIONS.md) DEC kayıtları):** *(1) Yalın 4 projeli mimari ve neden MediatR/Generic Repo kullanılmadığı, (2) Stok eşzamanlılık stratejisi, (3) `SaleOrder` vs `PurchaseOrder` model kararı, (4) Hibrit Cookie + JWT kimlik doğrulama.*
 - `System.Security.Cryptography.Pkcs` NU1902/NU1903 güvenlik uyarılarının giderilmesi.
 - Depo hijyeni: `docs/~$ockFlow_Proje_Tanitim_ve_Ozellikler.docx`, şablon artığı `HomeController.Privacy` / `Views/Home/Privacy.cshtml`, `StockFlow/ApplicationDbContext.dgml` ve ~8 MB `docs/presentation/` ikili dosyalarının temizlenmesi/arşivlenmesi.
 - **Testcontainers (MSSQL)** entegrasyonu ile ilişkisel testlerin Linux üzerinde çalışır hâle getirilmesi + **GitHub Actions CI** workflow'u.
 
-**Bittiğinin kanıtı:** Her push/PR'da Ubuntu runner üzerinde 0 hata, 0 uyarı ve tüm testler yeşil; depo hijyeni ve ajan bağlam doğrulamaları temiz.
+**Bittiğinin kanıtı:** Her push/PR'da Ubuntu runner üzerinde 0 hata, 0 uyarı ve tüm testler yeşil; depo hijyeni doğrulaması temiz.
 
 ### Faz 1 — Çekirdek Veri Bütünlüğü, Eşzamanlılık ve Stok Defteri (3–4 gün)
 - `Product` ve `Order` üzerine `RowVersion` (`IsRowVersion()`) eklenmesi; sipariş onayında deterministik ürün ID sırasıyla kilitleme / optimistic concurrency ve çakışmada güvenli `409 Conflict` dönüşü.

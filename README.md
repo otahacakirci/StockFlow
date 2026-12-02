@@ -156,7 +156,6 @@ Tam doğrulama akışı:
 dotnet restore StockFlow.slnx
 dotnet build StockFlow.slnx --no-restore
 dotnet test StockFlow.slnx --no-restore
-powershell -NoProfile -ExecutionPolicy Bypass -File scripts/validate-agent-context.ps1
 powershell -NoProfile -ExecutionPolicy Bypass -File scripts/validate-repository-hygiene.ps1
 git diff --check
 git status --short
@@ -173,12 +172,10 @@ Veritabanına dokunan testler yalnız `(localdb)\MSSQLLocalDB` üzerinde, test b
 
 ## Dokümantasyon haritası
 
-- [Ajan bağlam merkezi](docs/ai/README.md)
-- [Mevcut teknik durum](docs/ai/current-state.md)
-- [Kanonik ürün spesifikasyonu](docs/product-spec.md)
-- [Hedef mimari](docs/ai/architecture.md)
-- [Domain kuralları](docs/ai/domain-rules.md)
-- [Geliştirme iş akışı](docs/ai/development-workflow.md)
-- [Mimari karar kayıtları](docs/adr/README.md)
+- [Ürün ve tasarım belgesi](docs/DESIGN.md) — kapsam, roller, iş kuralları, kabul senaryoları ve tasarım ödünleşimleri
+- [Mevcut kod mimarisi](docs/ARCHITECTURE.md) — modül haritası, fiziksel veri modeli, build/test taban çizgisi
+- [Karar günlüğü](docs/DECISIONS.md) — onaylı mimari ve altyapı kararları
+- [Terim sözlüğü](docs/GLOSSARY.md) — Türkçe kavramların kod ve arayüz karşılıkları
+- [Portföy dönüşüm yol haritası](docs/roadmap.md)
 
-Yapay zekâ ajanları çalışmaya kök [AGENTS.md](AGENTS.md) dosyasından başlamalıdır.
+Yapay zekâ ajanları çalışmaya kök [AGENTS.md](AGENTS.md) dosyasından başlamalıdır (Claude Code için [CLAUDE.md](CLAUDE.md)); konu bazlı kodlama kuralları `.agents/rules/` altındadır.
