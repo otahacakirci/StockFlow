@@ -6,7 +6,7 @@ description: "Bir kodlama oturumuna başlarken veya bitirirken, görev planlarke
 # İş Akışı ve Bağlam Yaşam Döngüsü Kuralları
 
 ## Kaynak hiyerarşisi
-1. `docs/DESIGN.md` — Normatif ürün ve tasarım belgesi. Yalnızca kullanıcı onaylı `DEC-XXX` kararlarını yansıtmak, faz açılış PR'ında fazın ayrıntılı gereksinimlerini eklemek (GATE-03) veya açık sapmayı düzeltmek için güncellenir; değişiklik görev özetinde belirtilir.
+1. `docs/DESIGN.md` — Normatif ürün ve tasarım belgesi. Yalnızca kullanıcı onaylı `DEC-XXX` kararlarını yansıtmak, faz kapsamını uygulayan PR'da o kapsamın ayrıntılı gereksinimlerini eklemek (GATE-03, [DEC-012](../../docs/DECISIONS.md)) veya açık sapmayı düzeltmek için güncellenir; değişiklik görev özetinde belirtilir.
 2. `docs/DECISIONS.md` — Onaylanan mimari, altyapı ve kapsam kararları (repodaki tek karar günlüğü; ayrı ADR klasörü açılmaz).
 3. `docs/GLOSSARY.md` — Türkçe kavram → İngilizce kod ve Türkçe UI etiketi.
 4. `docs/ARCHITECTURE.md` — Kodun bugünkü yapısı. Kod ile çelişirse kod doğrudur, belge düzeltilir.
@@ -17,7 +17,7 @@ description: "Bir kodlama oturumuna başlarken veya bitirirken, görev planlarke
 - **Kapsam:** Tek görevin sınırında kal; ilgisiz düzeltme veya kapsam dışı iş ekleme; kapısı açılmamış fazın bileşenini erkenden ekleme; kullanıcının alakasız değişikliklerini geri alma.
 - **Adlandırma:** Yeni tip, enum, sütun, hata kodu veya yapılandırma anahtarından önce `docs/GLOSSARY.md`.
 - **Belirsizlik:** Tanımsız davranış, çelişki veya kapsam dışı ihtiyaçta kural uydurma; kullanıcıya sor, cevabı `DEC-XXX` olarak kaydet.
-- **Faz açılışı:** Bir roadmap fazına başlarken önce kapı koşullarını doğrula (önceki fazın kanıtı yeşil, gerekli DEC'ler `Onaylandı`); fazın ilk PR'ında ayrıntılı FR/BR/AC maddelerini `docs/DESIGN.md`'ye ekle (GATE-03). Bağlamın nasıl değişeceğini planla (ör. proje ayrımında glob'ların taşınması, API için yeni kural dosyası, Docker için `DEPLOYMENT.md`) ve bu bağlam değişikliğini fazın ilk adımlarına koy.
+- **Faz açılışı:** Bir roadmap fazına başlarken önce kapı koşullarını doğrula (önceki fazın kanıtı yeşil, gerekli DEC'ler `Onaylandı`). Her faz PR'ı uyguladığı kapsamın ayrıntılı FR/BR/AC maddelerini `docs/DESIGN.md`'ye ekler ve testlerle kanıtlar (GATE-03). Fazın ilk PR'ı ayrıca bağlamın faz boyunca nasıl değişeceğini planlar (ör. proje ayrımında glob'ların taşınması, API için yeni kural dosyası, Docker için `DEPLOYMENT.md`) ve bu planı PR açıklamasına yazar.
 
 ## Bağlam yaşam döngüsü
 Bağlam, kodla birlikte yaşayan bir yapıdır: yalnızca içerik değil, dosya seti de görevle birlikte değişebilir. Bağlam değişiklikleri koddan ayrı değil, **aynı commit/PR** içinde yapılır.

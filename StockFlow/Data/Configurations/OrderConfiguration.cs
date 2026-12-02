@@ -41,6 +41,10 @@ public class OrderConfiguration : IEntityTypeConfiguration<Order>
         builder.Property(order => order.CreatedByUserId)
             .HasMaxLength(450);
 
+        // DEC-008: durum geçişleri ve Draft yazımları satır sürümünü doğrular.
+        builder.Property(order => order.RowVersion)
+            .IsRowVersion();
+
         builder.HasIndex(order => order.OrderNumber)
             .IsUnique()
             .HasDatabaseName("UX_Orders_OrderNumber");

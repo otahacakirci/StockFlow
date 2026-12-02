@@ -577,6 +577,95 @@ public sealed class OrdersControllerTests
             error => error.ErrorMessage == "Yalnızca taslak siparişler silinebilir.");
     }
 
+    [Theory]
+    [InlineData(nameof(OrdersController.Confirm), OrderStatus.Draft, nameof(OrdersController.Confirm))]
+    [InlineData(nameof(OrdersController.Confirm), OrderStatus.Confirmed, nameof(OrdersController.Details))]
+    [InlineData(nameof(OrdersController.Cancel), OrderStatus.Draft, nameof(OrdersController.Cancel))]
+    [InlineData(nameof(OrdersController.Cancel), OrderStatus.Confirmed, nameof(OrdersController.Details))]
+    [InlineData(nameof(OrdersController.Delete), OrderStatus.Draft, nameof(OrdersController.Delete))]
+    [InlineData(nameof(OrdersController.Delete), OrderStatus.Cancelled, nameof(OrdersController.Details))]
+    public async Task DraftActionPost_WhenConcurrencyConflict_ReloadsCurrentStateWithConflict(
+        string actionName,
+        OrderStatus currentStatus,
+        string expectedViewName)
+    {
+        var detail = CreateDetail(currentStatus);
+        var queryService = new StubOrderQueryService
+        {
+            GetByIdHandler = (_, _) => Task.FromResult(
+                ServiceResult<OrderDetailViewModel>.Success(detail))
+        };
+        var conflict = new ServiceError(
+            ServiceErrorCategory.Conflict,
+            OrderServiceErrorCodes.ConcurrencyConflict,
+            "Güvenli eşzamanlılık mesajı.");
+        var orderService = new StubOrderService
+        {
+            ConfirmHandler = (_, _) => Task.FromResult(
+                ServiceResult<OrderMutationResult>.Failure(conflict)),
+            CancelHandler = (_, _) => Task.FromResult(
+                ServiceResult<OrderMutationResult>.Failure(conflict)),
+            DeleteHandler = (_, _) => Task.FromResult(ServiceResult.Failure(conflict))
+        };
+        var controller = CreateController(queryService, orderService);
+
+        var actionResult = actionName switch
+        {
+            nameof(OrdersController.Confirm) => await controller.ConfirmConfirmed(
+                detail.Id,
+                CancellationToken.None),
+            nameof(OrdersController.Cancel) => await controller.CancelConfirmed(
+                detail.Id,
+                CancellationToken.None),
+            nameof(OrdersController.Delete) => await controller.DeleteConfirmed(
+                detail.Id,
+                CancellationToken.None),
+            _ => throw new ArgumentOutOfRangeException(nameof(actionName))
+        };
+
+        var viewResult = Assert.IsType<ViewResult>(actionResult);
+        Assert.Equal(expectedViewName, viewResult.ViewName);
+        Assert.Same(detail, viewResult.Model);
+        Assert.Equal(StatusCodes.Status409Conflict, controller.Response.StatusCode);
+        Assert.Contains(
+            controller.ModelState[string.Empty]!.Errors,
+            error => error.ErrorMessage == "Güvenli eşzamanlılık mesajı.");
+    }
+
+    [Fact]
+    public async Task EditPost_WhenConcurrencyConflict_ReturnsCurrentDetailsWithConflict()
+    {
+        var detail = CreateDetail(OrderStatus.Confirmed);
+        var queryService = new StubOrderQueryService
+        {
+            GetByIdHandler = (_, _) => Task.FromResult(
+                ServiceResult<OrderDetailViewModel>.Success(detail))
+        };
+        var orderService = new StubOrderService
+        {
+            UpdateHandler = (_, _, _) => Task.FromResult(
+                ServiceResult<OrderMutationResult>.Failure(new ServiceError(
+                    ServiceErrorCategory.Conflict,
+                    OrderServiceErrorCodes.ConcurrencyConflict,
+                    "Güvenli eşzamanlılık mesajı.")))
+        };
+        var controller = CreateController(queryService, orderService);
+
+        var actionResult = await controller.Edit(
+            detail.Id,
+            "/Orders",
+            ValidSaleInput(),
+            CancellationToken.None);
+
+        var viewResult = Assert.IsType<ViewResult>(actionResult);
+        Assert.Equal(nameof(OrdersController.Details), viewResult.ViewName);
+        Assert.Same(detail, viewResult.Model);
+        Assert.Equal(StatusCodes.Status409Conflict, controller.Response.StatusCode);
+        Assert.Contains(
+            controller.ModelState[string.Empty]!.Errors,
+            error => error.ErrorMessage == "Güvenli eşzamanlılık mesajı.");
+    }
+
     [Fact]
     public void Controller_RequiresAdminOrEmployeeAndExposesProtectedDraftActionsWithoutDbContext()
     {

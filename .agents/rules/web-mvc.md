@@ -11,10 +11,11 @@ description: "MVC sunum katmanı: ince controller, ServiceResult→HTTP eşlemes
 - Entity tipleri action parametresi veya View modeli olamaz; giriş için `*InputModel`, çıkış için `*ViewModel`/`*PageViewModel` kullan (`docs/GLOSSARY.md` §5).
 - Sunucunun hesapladığı değerler (`UnitPrice`, `TotalAmount`, edit sırasında `StockQuantity`) POST modeline **eklenmez**; istemciden gelse bile bağlanamamalıdır (AC-05).
 
-## ServiceResult → HTTP eşlemesi (NFR-ERR-01, NFR-ERR-02, FR-UX-02)
+## ServiceResult → HTTP eşlemesi (NFR-ERR-01…04, FR-UX-02)
 - `Validation` → `ModelState`'e alan bazlı hata + aynı form, HTTP 400; girilen değerler ve seçim listeleri yeniden yüklenir (FR-PARTY-05).
 - `NotFound` → ilgili domain listesine dönüş bağlantısı veren güvenli 404 görünümü.
 - `BusinessRule` → güncel veriyle yeniden oluşturulmuş onay/detay görünümü, HTTP 409.
+- `Conflict` (eşzamanlılık) → model düzeyi hata + güncel veriyle yeniden oluşturulan görünüm, HTTP 409; asla 500 değil. Formda girilen değerler korunur; sipariş artık Draft değilse eylem sayfası yerine Details gösterilir.
 - Beklenmeyen tipli sonuç → güvenli 500 görünümü. Gerçek exception'ları `try/catch` ile yutma; merkezi middleware'e bırak.
 - Hata kodundan form alanına eşleme gerekiyorsa domain'in `*ServiceErrorCodes` sabitlerini kullan; metin karşılaştırma yapma.
 

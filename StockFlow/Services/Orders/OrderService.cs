@@ -91,120 +91,257 @@ internal sealed class OrderService : IOrderService
     }
 
     /// <summary>
-    /// Yalnız Draft siparişin tarafını ve kalemlerini eşitler; kalan satırların snapshot fiyatını korur, yalnız yeni ürünlerde güncel fiyat kullanır. Eksik ya da terminal siparişte beklenen hata döndürür ve stok hareketi üretmez.
+    /// Yalnız Draft siparişin tarafını ve kalemlerini eşitler; kalan satırların snapshot fiyatını korur, yalnız yeni ürünlerde güncel fiyat kullanır. Sipariş satırı transaction boyunca güncelleme kilidiyle tutulduğundan eşzamanlı onay/iptal ile seri çalışır. Eksik ya da terminal siparişte beklenen hata, eşzamanlılık çakışmasında <see cref="ServiceErrorCategory.Conflict"/> döndürür ve stok hareketi üretmez.
     /// </summary>
-    public async Task<ServiceResult<OrderMutationResult>> UpdateDraftAsync(
+    public Task<ServiceResult<OrderMutationResult>> UpdateDraftAsync(
         int orderId,
         OrderDraftInputModel input,
         CancellationToken cancellationToken = default)
     {
-        var order = await dbContext.Orders
-            .Include(candidate => candidate.Items)
-            .SingleOrDefaultAsync(candidate => candidate.Id == orderId, cancellationToken);
+        return ExecuteLockedOrderOperationAsync(
+            orderId,
+            "update",
+            async transaction =>
+            {
+                var order = await dbContext.LockOrderForUpdateAsync(orderId, cancellationToken);
+                if (order is null)
+                {
+                    return await RollbackFailureAsync(transaction, OrderNotFound(), cancellationToken);
+                }
 
-        if (order is null)
-        {
-            return OrderNotFound();
-        }
+                if (order.Status != OrderStatus.Draft)
+                {
+                    return await RollbackFailureAsync(
+                        transaction,
+                        OrderNotDraft(order, "update"),
+                        cancellationToken);
+                }
 
-        if (order.Status != OrderStatus.Draft)
-        {
-            return OrderNotDraft(order, "update");
-        }
+                await LoadItemsAsync(order, cancellationToken);
+                var existingPrices = order.Items.ToDictionary(
+                    item => item.ProductId,
+                    item => item.UnitPrice);
+                var validation = await ValidateDraftInputAsync(
+                    input,
+                    existingPrices,
+                    cancellationToken);
 
-        var existingPrices = order.Items.ToDictionary(
-            item => item.ProductId,
-            item => item.UnitPrice);
-        var validation = await ValidateDraftInputAsync(
-            input,
-            existingPrices,
+                if (!validation.IsSuccess)
+                {
+                    logger.LogWarning(
+                        "Draft order {OrderId} update rejected with error code {ErrorCode}.",
+                        order.Id,
+                        validation.Error!.Code);
+                    return await RollbackFailureAsync(
+                        transaction,
+                        ServiceResult<OrderMutationResult>.Failure(validation.Error!),
+                        cancellationToken);
+                }
+
+                var validatedDraft = validation.Value!;
+                ApplyDraftUpdate(order, input, validatedDraft);
+                await dbContext.SaveChangesAsync(cancellationToken);
+                await transaction.CommitAsync(cancellationToken);
+
+                logger.LogInformation(
+                    "Draft order {OrderId} updated with {ItemCount} items.",
+                    order.Id,
+                    validatedDraft.Items.Count);
+
+                return ServiceResult<OrderMutationResult>.Success(ToMutationResult(order));
+            },
+            OrderConcurrencyConflict,
             cancellationToken);
-
-        if (!validation.IsSuccess)
-        {
-            logger.LogWarning(
-                "Draft order {OrderId} update rejected with error code {ErrorCode}.",
-                order.Id,
-                validation.Error!.Code);
-            return ServiceResult<OrderMutationResult>.Failure(validation.Error!);
-        }
-
-        var validatedDraft = validation.Value!;
-        ApplyDraftUpdate(order, input, validatedDraft);
-        await PersistChangesAsync("update", order, cancellationToken);
-
-        logger.LogInformation(
-            "Draft order {OrderId} updated with {ItemCount} items.",
-            order.Id,
-            validatedDraft.Items.Count);
-
-        return ServiceResult<OrderMutationResult>.Success(ToMutationResult(order));
     }
 
     /// <summary>
-    /// Kalıcı Draft doğrulaması ve tüm Sale/Purchase stok kontrolleri tamamlandıktan sonra stokları, hareketleri ve Confirmed durumunu tek transaction ve tek kayıt çağrısıyla uygular. Beklenen ihlalde rollback ile hata sonucu döner; beklenmeyen hatada rollback ve tracker temizliğinden sonra hatayı yeniden fırlatır.
+    /// Siparişi ve kalem ürünlerini (artan <c>Id</c> sırasıyla) güncelleme kilidiyle tutar; Draft durumu ve stok yeterliliği kilit altında doğrulandıktan sonra stokları, hareketleri ve Confirmed durumunu tek transaction ve tek kayıt çağrısıyla uygular. Beklenen ihlalde rollback ile hata sonucu, satır sürümü uyuşmazlığı veya deadlock kurbanı olunduğunda rollback ile <see cref="ServiceErrorCategory.Conflict"/> döner; beklenmeyen hatada rollback ve tracker temizliğinden sonra hatayı yeniden fırlatır.
     /// </summary>
-    public async Task<ServiceResult<OrderMutationResult>> ConfirmDraftAsync(
+    public Task<ServiceResult<OrderMutationResult>> ConfirmDraftAsync(
         int orderId,
         CancellationToken cancellationToken = default)
+    {
+        return ExecuteLockedOrderOperationAsync(
+            orderId,
+            "confirm",
+            async transaction =>
+            {
+                // DEC-008 kilit sırası: önce sipariş, sonra ürünler artan Id ile.
+                var order = await dbContext.LockOrderForUpdateAsync(orderId, cancellationToken);
+                if (order is null)
+                {
+                    return await RollbackFailureAsync(transaction, OrderNotFound(), cancellationToken);
+                }
+
+                if (order.Status != OrderStatus.Draft)
+                {
+                    return await RollbackFailureAsync(
+                        transaction,
+                        OrderNotDraft(order, "confirm"),
+                        cancellationToken);
+                }
+
+                await LoadItemsAsync(order, cancellationToken);
+                await dbContext.LockProductsForUpdateAsync(
+                    order.Items.Select(item => item.ProductId),
+                    cancellationToken);
+
+                var persistedValidation = await ValidatePersistedDraftAsync(order, cancellationToken);
+                if (!persistedValidation.IsSuccess)
+                {
+                    return await RollbackFailureAsync(
+                        transaction,
+                        ServiceResult<OrderMutationResult>.Failure(persistedValidation.Error!),
+                        cancellationToken);
+                }
+
+                var stockDecision = stockConfirmationPlanner.CreatePlan(
+                    order.Type,
+                    order.Items.Select(ToStockConfirmationItem).ToList());
+                if (!stockDecision.IsApproved)
+                {
+                    return await RollbackFailureAsync(
+                        transaction,
+                        CreateStockPlanningFailure(order.Id, stockDecision.Failure!),
+                        cancellationToken);
+                }
+
+                var stockPlan = stockDecision.Plan!;
+                ApplyConfirmationPlan(order, persistedValidation.Value, stockPlan);
+
+                await dbContext.SaveChangesAsync(cancellationToken);
+                await transaction.CommitAsync(cancellationToken);
+
+                LogCommittedStockMovements(order, stockPlan.MovementType);
+
+                logger.LogInformation(
+                    "Order {OrderId} confirmed as {OrderType} with {ItemCount} stock movements.",
+                    order.Id,
+                    order.Type,
+                    order.Items.Count);
+
+                return ServiceResult<OrderMutationResult>.Success(ToMutationResult(order));
+            },
+            OrderConcurrencyConflict,
+            cancellationToken);
+    }
+
+    /// <summary>
+    /// Yalnız Draft siparişi stok veya hareket üretmeden terminal Cancelled durumuna geçirir; sipariş satırı kilitli olduğundan eşzamanlı onayla aynı sipariş iki terminal duruma geçemez. Eksik ya da terminal siparişte kategorili hata, eşzamanlılık çakışmasında <see cref="ServiceErrorCategory.Conflict"/> döndürür.
+    /// </summary>
+    public Task<ServiceResult<OrderMutationResult>> CancelDraftAsync(
+        int orderId,
+        CancellationToken cancellationToken = default)
+    {
+        return ExecuteLockedOrderOperationAsync(
+            orderId,
+            "cancel",
+            async transaction =>
+            {
+                var order = await dbContext.LockOrderForUpdateAsync(orderId, cancellationToken);
+                if (order is null)
+                {
+                    return await RollbackFailureAsync(transaction, OrderNotFound(), cancellationToken);
+                }
+
+                if (order.Status != OrderStatus.Draft)
+                {
+                    return await RollbackFailureAsync(
+                        transaction,
+                        OrderNotDraft(order, "cancel"),
+                        cancellationToken);
+                }
+
+                order.Status = OrderStatus.Cancelled;
+                await dbContext.SaveChangesAsync(cancellationToken);
+                await transaction.CommitAsync(cancellationToken);
+
+                logger.LogInformation("Draft order {OrderId} cancelled.", order.Id);
+                return ServiceResult<OrderMutationResult>.Success(ToMutationResult(order));
+            },
+            OrderConcurrencyConflict,
+            cancellationToken);
+    }
+
+    /// <summary>
+    /// Yalnız StockMovement geçmişi bulunmayan Draft siparişi kalemleriyle birlikte, sipariş satırı kilitliyken fiziksel olarak siler. Eksik, terminal veya hareket geçmişi bulunan siparişte beklenen hata, eşzamanlılık çakışmasında <see cref="ServiceErrorCategory.Conflict"/> döndürür.
+    /// </summary>
+    public Task<ServiceResult> DeleteDraftAsync(
+        int orderId,
+        CancellationToken cancellationToken = default)
+    {
+        return ExecuteLockedOrderOperationAsync(
+            orderId,
+            "delete",
+            async transaction =>
+            {
+                var order = await dbContext.LockOrderForUpdateAsync(orderId, cancellationToken);
+                if (order is null)
+                {
+                    return await RollbackFailureAsync(
+                        transaction,
+                        ServiceResult.Failure(CreateError(
+                            ServiceErrorCategory.NotFound,
+                            OrderServiceErrorCodes.OrderNotFound,
+                            "Sipariş bulunamadı.")),
+                        cancellationToken);
+                }
+
+                if (order.Status != OrderStatus.Draft)
+                {
+                    LogStateViolation(order, "delete");
+                    return await RollbackFailureAsync(
+                        transaction,
+                        ServiceResult.Failure(CreateError(
+                            ServiceErrorCategory.BusinessRule,
+                            OrderServiceErrorCodes.OrderNotDraft,
+                            "Yalnızca taslak siparişler silinebilir.")),
+                        cancellationToken);
+                }
+
+                if (await dbContext.StockMovements.AnyAsync(
+                        movement => movement.OrderId == orderId,
+                        cancellationToken))
+                {
+                    logger.LogWarning(
+                        "Draft order {OrderId} deletion rejected because stock movements exist.",
+                        order.Id);
+                    return await RollbackFailureAsync(
+                        transaction,
+                        ServiceResult.Failure(CreateError(
+                            ServiceErrorCategory.BusinessRule,
+                            OrderServiceErrorCodes.DraftHasStockMovements,
+                            "Stok hareketi bulunan sipariş fiziksel olarak silinemez.")),
+                        cancellationToken);
+                }
+
+                await LoadItemsAsync(order, cancellationToken);
+                dbContext.OrderItems.RemoveRange(order.Items);
+                dbContext.Orders.Remove(order);
+                await dbContext.SaveChangesAsync(cancellationToken);
+                await transaction.CommitAsync(cancellationToken);
+
+                logger.LogInformation("Draft order {OrderId} deleted.", orderId);
+                return ServiceResult.Success();
+            },
+            () => ServiceResult.Failure(OrderConcurrencyConflictError()),
+            cancellationToken);
+    }
+
+    // Draft mutasyonlarının ortak transaction sınırı: beklenen hatalar işlem içinde rollback ile döner;
+    // satır sürümü uyuşmazlığı ve deadlock kurbanı Conflict'e, diğer hatalar rollback sonrası yeniden fırlatmaya eşlenir.
+    private async Task<TResult> ExecuteLockedOrderOperationAsync<TResult>(
+        int orderId,
+        string operation,
+        Func<IDbContextTransaction, Task<TResult>> work,
+        Func<TResult> conflictResult,
+        CancellationToken cancellationToken)
     {
         await using var transaction = await dbContext.Database.BeginTransactionAsync(cancellationToken);
 
         try
         {
-            var order = await dbContext.Orders
-                .Include(candidate => candidate.Items)
-                .ThenInclude(item => item.Product)
-                .SingleOrDefaultAsync(candidate => candidate.Id == orderId, cancellationToken);
-
-            if (order is null)
-            {
-                return await RollbackFailureAsync(transaction, OrderNotFound(), cancellationToken);
-            }
-
-            if (order.Status != OrderStatus.Draft)
-            {
-                return await RollbackFailureAsync(
-                    transaction,
-                    OrderNotDraft(order, "confirm"),
-                    cancellationToken);
-            }
-
-            var persistedValidation = await ValidatePersistedDraftAsync(order, cancellationToken);
-            if (!persistedValidation.IsSuccess)
-            {
-                return await RollbackFailureAsync(
-                    transaction,
-                    ServiceResult<OrderMutationResult>.Failure(persistedValidation.Error!),
-                    cancellationToken);
-            }
-
-            var stockDecision = stockConfirmationPlanner.CreatePlan(
-                order.Type,
-                order.Items.Select(ToStockConfirmationItem).ToList());
-            if (!stockDecision.IsApproved)
-            {
-                return await RollbackFailureAsync(
-                    transaction,
-                    CreateStockPlanningFailure(order.Id, stockDecision.Failure!),
-                    cancellationToken);
-            }
-
-            var stockPlan = stockDecision.Plan!;
-            ApplyConfirmationPlan(order, persistedValidation.Value, stockPlan);
-
-            await dbContext.SaveChangesAsync(cancellationToken);
-            await transaction.CommitAsync(cancellationToken);
-
-            LogCommittedStockMovements(order, stockPlan.MovementType);
-
-            logger.LogInformation(
-                "Order {OrderId} confirmed as {OrderType} with {ItemCount} stock movements.",
-                order.Id,
-                order.Type,
-                order.Items.Count);
-
-            return ServiceResult<OrderMutationResult>.Success(ToMutationResult(order));
+            return await work(transaction);
         }
         catch (OperationCanceledException)
         {
@@ -212,91 +349,35 @@ internal sealed class OrderService : IOrderService
             dbContext.ChangeTracker.Clear();
             throw;
         }
+        catch (Exception exception) when (SqlServerConcurrency.IsConcurrencyConflict(exception))
+        {
+            await RollbackAfterUnexpectedFailureAsync(transaction, orderId);
+            dbContext.ChangeTracker.Clear();
+            logger.LogWarning(
+                exception,
+                "Order {OrderId} operation {Operation} rejected because of a concurrency conflict.",
+                orderId,
+                operation);
+            return conflictResult();
+        }
         catch (Exception exception)
         {
             await RollbackAfterUnexpectedFailureAsync(transaction, orderId);
-            logger.LogError(exception, "Order {OrderId} confirmation failed.", orderId);
+            logger.LogError(
+                exception,
+                "Order {OrderId} operation {Operation} failed.",
+                orderId,
+                operation);
             dbContext.ChangeTracker.Clear();
             throw;
         }
     }
 
-    /// <summary>
-    /// Yalnız Draft siparişi stok veya hareket üretmeden terminal Cancelled durumuna geçirir. Eksik ya da terminal siparişte kategorili hata döndürür.
-    /// </summary>
-    public async Task<ServiceResult<OrderMutationResult>> CancelDraftAsync(
-        int orderId,
-        CancellationToken cancellationToken = default)
+    private Task LoadItemsAsync(Order order, CancellationToken cancellationToken)
     {
-        var order = await dbContext.Orders
-            .SingleOrDefaultAsync(candidate => candidate.Id == orderId, cancellationToken);
-
-        if (order is null)
-        {
-            return OrderNotFound();
-        }
-
-        if (order.Status != OrderStatus.Draft)
-        {
-            return OrderNotDraft(order, "cancel");
-        }
-
-        order.Status = OrderStatus.Cancelled;
-
-        await PersistChangesAsync("cancel", order, cancellationToken);
-
-        logger.LogInformation("Draft order {OrderId} cancelled.", order.Id);
-        return ServiceResult<OrderMutationResult>.Success(ToMutationResult(order));
-    }
-
-    /// <summary>
-    /// Yalnız StockMovement geçmişi bulunmayan Draft siparişi kalemleriyle birlikte fiziksel olarak siler. Eksik, terminal veya hareket geçmişi bulunan siparişte beklenen hata döndürür.
-    /// </summary>
-    public async Task<ServiceResult> DeleteDraftAsync(
-        int orderId,
-        CancellationToken cancellationToken = default)
-    {
-        var order = await dbContext.Orders
-            .Include(candidate => candidate.Items)
-            .SingleOrDefaultAsync(candidate => candidate.Id == orderId, cancellationToken);
-
-        if (order is null)
-        {
-            return ServiceResult.Failure(CreateError(
-                ServiceErrorCategory.NotFound,
-                OrderServiceErrorCodes.OrderNotFound,
-                "Sipariş bulunamadı."));
-        }
-
-        if (order.Status != OrderStatus.Draft)
-        {
-            LogStateViolation(order, "delete");
-            return ServiceResult.Failure(CreateError(
-                ServiceErrorCategory.BusinessRule,
-                OrderServiceErrorCodes.OrderNotDraft,
-                "Yalnızca taslak siparişler silinebilir."));
-        }
-
-        if (await dbContext.StockMovements.AnyAsync(
-                movement => movement.OrderId == orderId,
-                cancellationToken))
-        {
-            logger.LogWarning(
-                "Draft order {OrderId} deletion rejected because stock movements exist.",
-                order.Id);
-            return ServiceResult.Failure(CreateError(
-                ServiceErrorCategory.BusinessRule,
-                OrderServiceErrorCodes.DraftHasStockMovements,
-                "Stok hareketi bulunan sipariş fiziksel olarak silinemez."));
-        }
-
-        dbContext.OrderItems.RemoveRange(order.Items);
-        dbContext.Orders.Remove(order);
-
-        await PersistChangesAsync("delete", order, cancellationToken);
-
-        logger.LogInformation("Draft order {OrderId} deleted.", orderId);
-        return ServiceResult.Success();
+        return dbContext.Entry(order)
+            .Collection(candidate => candidate.Items)
+            .LoadAsync(cancellationToken);
     }
 
     private Order CreateDraftOrder(
@@ -870,6 +951,19 @@ internal sealed class OrderService : IOrderService
             "Bu işlem yalnızca taslak siparişlerde yapılabilir.");
     }
 
+    private static ServiceResult<OrderMutationResult> OrderConcurrencyConflict()
+    {
+        return ServiceResult<OrderMutationResult>.Failure(OrderConcurrencyConflictError());
+    }
+
+    private static ServiceError OrderConcurrencyConflictError()
+    {
+        return CreateError(
+            ServiceErrorCategory.Conflict,
+            OrderServiceErrorCodes.ConcurrencyConflict,
+            "Sipariş siz işlem yaparken başka bir işlemle değişti. Güncel bilgileri kontrol edip yeniden deneyin.");
+    }
+
     private void LogStateViolation(Order order, string operation)
     {
         logger.LogWarning(
@@ -911,9 +1005,9 @@ internal sealed class OrderService : IOrderService
         return new ServiceError(category, code, message);
     }
 
-    private async Task<ServiceResult<OrderMutationResult>> RollbackFailureAsync(
+    private async Task<TResult> RollbackFailureAsync<TResult>(
         IDbContextTransaction transaction,
-        ServiceResult<OrderMutationResult> result,
+        TResult result,
         CancellationToken cancellationToken)
     {
         await transaction.RollbackAsync(cancellationToken);

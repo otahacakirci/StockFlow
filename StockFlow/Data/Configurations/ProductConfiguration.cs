@@ -28,6 +28,10 @@ public class ProductConfiguration : IEntityTypeConfiguration<Product>
         builder.Property(product => product.Price)
             .HasPrecision(18, 2);
 
+        // DEC-008: güncelleme ve silmeler satır sürümünü doğrular; stok yazımları ayrıca sıralı kilitle korunur.
+        builder.Property(product => product.RowVersion)
+            .IsRowVersion();
+
         builder.HasIndex(product => product.Sku)
             .IsUnique()
             .HasDatabaseName("UX_Products_Sku");

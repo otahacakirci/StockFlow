@@ -5,7 +5,7 @@ Bu belge StockFlow'un **ne olduğunu, ne yapması gerektiğini ve hangi sınırl
 - **Sürüm:** 2.0 — 1.2 MVP sözleşmesinin faz kapılı portföy sürümü ([DEC-006](DECISIONS.md#dec-006--design-v2-faz-kapılı-portföy-kapsamı)). v1 MVP davranışı aynen korunur; yol haritasının açtığı kapsam §2.2–§2.3'teki faz kapılarıyla tanımlanır.
 - **Portföy hedefi:** StockFlow, staj MVP'sinden **.NET Backend / Fullstack-Lite** portföy projesine dönüşür. Mühendislik ağırlığı veri bütünlüğü, eşzamanlılık, zengin domain modeli, REST API tasarımı, gerçek veritabanıyla test ve tekrarlanabilir çalıştırmadadır; ayrı SPA yerine mevcut Razor arayüzü API destekli bir yönetim paneline yükseltilir.
 - **Dil stratejisi:** Arayüz metinleri, doğrulama mesajları, README, bu belge ve karar kayıtları **Türkçe**; kod sembolleri, dosya/dizin adları, şema, enum ve hata kodları **İngilizce**dir ([GLOSSARY.md](GLOSSARY.md)).
-- **Değişiklik kuralı:** Bu belge normal çalışmada değiştirilmez. Yalnızca kullanıcının onayladığı bir kapsam/ürün kararı (`DEC-XXX`), bir fazın açılış PR'ı (GATE-03) veya belgenin kod gerçeğiyle açıkça uyumsuzlaştığı durumlarda güncellenir; yapılan değişiklik görev özetinde belirtilir.
+- **Değişiklik kuralı:** Bu belge normal çalışmada değiştirilmez. Yalnızca kullanıcının onayladığı bir kapsam/ürün kararı (`DEC-XXX`), bir faz kapsamını uygulayan PR'ın ayrıntılı gereksinimleri (GATE-03) veya belgenin kod gerçeğiyle açıkça uyumsuzlaştığı durumlarda güncellenir; yapılan değişiklik görev özetinde belirtilir.
 - **Gereksinim dili:** `[ZORUNLU]` bugünkü kodda uygulanması gereken davranış; ilgili faz onu açıkça güncelleyene kadar bağlayıcıdır. `[FAZ-n]` kapsamı onaylanmış, ancak yalnızca n. fazın kapısı açıldığında (§2.2) bağlayıcı olan davranış veya teknoloji. `[KAPSAM DIŞI]` hiçbir fazın açmadığı, açık kapsam kararı olmadan eklenmeyen teknoloji/özellik. Çelişkide iş kuralları ve kabul senaryoları genel tanıtım cümlelerinden daha bağlayıcıdır.
 
 ## İçindekiler
@@ -52,7 +52,7 @@ Merkezi davranış sipariş yaşam döngüsüdür: Sipariş önce **Draft** olar
 
 - **GATE-01 [ZORUNLU] Sıra:** Bir faz, önceki fazın §2.3'teki "bittiğinin kanıtı" yeşilken başlar. Sipariş onayı ve stok hareketi doğru çalışmıyorsa sonraki fazların hiçbiri açılmaz. Faz 3.5 opsiyoneldir; yalnızca Faz 3'ün dört çekirdek paketi tamamlandıktan sonra açılabilir ve Faz 4–6'yı bloklamaz.
 - **GATE-02 [ZORUNLU] Karar:** Mimari veya altyapı kararına dayanan faz, o kararın [DECISIONS.md](DECISIONS.md) kaydı `Onaylandı` olmadan koda geçmez (§2.3 "Açılış koşulu" sütunu).
-- **GATE-03 [ZORUNLU] Açılış PR'ı:** Fazın ilk PR'ı, fazın ayrıntılı FR/BR/AC maddelerini bu belgenin ilgili bölümlerine ekler ve bağlam dosyalarının nasıl değişeceğini (kural glob'ları, yeni kural dosyası/belge) planlar.
+- **GATE-03 [ZORUNLU] Ayrıntılı gereksinimler:** Bir fazın ayrıntılı FR/BR/AC maddeleri, ilgili kapsamı uygulayan PR'da bu belgenin ilgili bölümlerine eklenir ve aynı PR'daki kod ve testlerle kanıtlanır. Fazın ilk PR'ı ayrıca bağlam dosyalarının faz boyunca nasıl değişeceğini (kural glob'ları, yeni kural dosyası/belge) planlar ([DEC-012](DECISIONS.md#dec-012--faz-gereksinimlerinin-ilgili-prda-eklenmesi)).
 - **GATE-04 [ZORUNLU] Gerilemesizlik:** Hiçbir faz mevcut davranışı ve MVC akışını bozmaz. Bir faz `[ZORUNLU]` bir maddeyi bilinçli olarak değiştiriyorsa (ör. açılış stoğunun hareket üretmesi) o maddeyi aynı PR'da günceller ve testleriyle kanıtlar.
 - **SCOPE-03 [ZORUNLU] Kapı dışı kapsam:** §2.3'te bulunmayan veya §2.4'te listelenen bir bileşen gerekirse, önce bu belge güncellenir ve karar `DEC-XXX` olarak kaydedilir; ardından koda geçilir.
 
@@ -251,10 +251,10 @@ flowchart TD
 | --- | --- | --- |
 | ApplicationUser | Identity kullanıcı genişletmesi | `Order.CreatedByUserId` audit bağı |
 | Category | Id, Name | Birçok Product; ürün varken silinmez |
-| Product | Name, Sku, Price, StockQuantity, MinimumStockQuantity | Category, OrderItem, StockMovement |
+| Product | Name, Sku, Price, StockQuantity, MinimumStockQuantity, RowVersion | Category, OrderItem, StockMovement |
 | Customer | Name, Email, Phone, Address | Sale Order; geçmiş varken silinmez |
 | Supplier | CompanyName ve iletişim alanları | Purchase Order; geçmiş varken silinmez |
-| Order | OrderNumber, Type, Status, OrderDate, TotalAmount, CreatedByUserId | Customer veya Supplier; birçok OrderItem |
+| Order | OrderNumber, Type, Status, OrderDate, TotalAmount, CreatedByUserId, RowVersion | Customer veya Supplier; birçok OrderItem |
 | OrderItem | ProductId, Quantity, UnitPrice | Fiyatın sipariş anındaki sunucu snapshot'ı |
 | StockMovement | OrderId, ProductId, Type, Quantity, Description, MovementDate | İlgili siparişe bağlı; pozitif miktar; yön Type ile |
 
@@ -285,6 +285,7 @@ erDiagram
 - `Order.TotalAmount` sunucuda hesaplanan satır toplamıdır.
 - `StockMovement.Quantity > 0`; yön hareket türüyle belirlenir.
 - Confirmed ve Cancelled siparişler audit geçmişidir; düzenlenmez ve silinmez.
+- `Product` ve `Order` veritabanının ürettiği `RowVersion` satır sürümünü taşır; her güncelleme ve silme bu sürümü doğrular (§7.2).
 
 ### 6.3 Silme politikası
 
@@ -327,19 +328,33 @@ stateDiagram-v2
 - **BR-ATOM-03 [ZORUNLU]** Sale onayında her kalem için stok azalışı ve bir StockOut hareketi hazırlanır.
 - **BR-ATOM-04 [ZORUNLU]** `Order.Status` yalnızca bütün stok ve hareket değişiklikleri kalıcılaştığında Confirmed olur.
 - **BR-ATOM-05 [ZORUNLU]** Yetersiz stok veya kalıcılaştırma hatasında Order Draft kalır; Product ve StockMovement değişiklikleri geri alınır.
-- **BR-ATOM-06 [ZORUNLU]** Aynı siparişe tekrar confirm isteği terminal durum kuralıyla reddedilir.
+- **BR-ATOM-06 [ZORUNLU]** Aynı siparişe tekrar confirm isteği terminal durum kuralıyla reddedilir; eşzamanlı tekrar da dahil (BR-CONC-04).
 
 ```mermaid
 flowchart TD
-    Start[Confirm isteği] --> State{Sipariş var ve Draft mı?}
+    Start[Confirm isteği] --> LockOrder[Transaction aç; siparişi güncelleme kilidiyle oku]
+    LockOrder --> State{Sipariş var ve Draft mı?}
     State -->|Hayır| Reject[Reddet: NotFound / BusinessRule]
-    State -->|Evet| Validate[Taraf + kalem + miktar + fiyat doğrulama]
+    State -->|Evet| LockProducts[Kalem ürünlerini artan Id ile kilitle]
+    LockProducts --> Validate[Taraf + kalem + miktar + fiyat doğrulama]
     Validate -->|Sale| SaleCheck{Bütün kalemlerde stok yeterli mi?}
     SaleCheck -->|Hayır| Reject
     SaleCheck -->|Evet| Plan[Yeni stokları ve hareketleri planla]
     Validate -->|Purchase| Plan
-    Plan --> Persist[Tek transaction: stok + StockMovement + Status]
+    Plan --> Persist[Tek SaveChanges + commit: stok + StockMovement + Status]
+    Persist -->|RowVersion uyuşmazlığı / deadlock| Conflict[Rollback; Conflict]
 ```
+
+### 7.2 Eşzamanlı onay sözleşmesi
+
+> **Sıralı kilit, tek geçiş:** Aynı siparişe veya aynı ürünlere dokunan eşzamanlı işlemler veritabanı kilidiyle sıraya girer. İkinci işlem birincinin commit'ini bekler ve kararını güncel veriyle verir. Onay mimarisi [DEC-008](DECISIONS.md#dec-008--stok-eşzamanlılığı-rowversion-ve-sıralı-pesimistik-kilit) içindedir.
+
+- **BR-CONC-01 [ZORUNLU]** `Product` ve `Order` `RowVersion` taşır. Bu iki tablodaki her güncelleme ve silme satır sürümünü doğrular; uyuşmazlıkta hiçbir değişiklik yazılmaz.
+- **BR-CONC-02 [ZORUNLU]** Onay, transaction içinde önce siparişi, sonra kalem ürünlerini artan `Id` sırasıyla güncelleme kilidiyle (`UPDLOCK, ROWLOCK`) okur. Draft durumu ve stok yeterliliği kilit altında doğrulanır. Kilitler commit veya rollback'e kadar tutulur. Kilitsiz okumalar (liste, detay, dashboard) bloklanmaz.
+- **BR-CONC-03 [ZORUNLU]** Aynı ürünü içeren eşzamanlı Sale onaylarında toplam stok düşüşü, ilk kilit anındaki stoğu aşamaz. Stoğu artık yetmeyen onay `stock.insufficient` (BusinessRule) ile reddedilir.
+- **BR-CONC-04 [ZORUNLU]** Aynı Draft için eşzamanlı onay isteklerinden yalnızca biri başarılı olur; diğeri `order.not_draft` (BusinessRule) alır. Stok değişiklikleri ve `StockMovement` kayıtları bir kez yazılır.
+- **BR-CONC-05 [ZORUNLU]** Draft düzenleme, iptal ve silme işlemleri de transaction içinde önce sipariş satırını kilitler. Bu işlemler onayla aynı sıraya girer. Bu sayede bir sipariş iki terminal duruma geçemez ve onayın yazdığı hareketler kalıcı kalemlerle birebir eşleşir.
+- **BR-CONC-06 [ZORUNLU]** Satır sürümü uyuşmazlığı (`DbUpdateConcurrencyException`) ve deadlock kurbanı hatası (SQL 1205) `Conflict` kategorisine eşlenir (`order.concurrency_conflict`, `product.concurrency_conflict`). İşlem geri alınır ve kalıcı değişiklik kalmaz. MVC güncel veriyle güvenli bir 409 görünümü döndürür. Kilit alındıktan sonra fark edilen terminal durum ve stok yetersizliği `BusinessRule` olarak kalır.
 
 ## 8. Kalite Gereksinimleri
 
@@ -356,6 +371,7 @@ flowchart TD
 - **NFR-ERR-01 [ZORUNLU]** NotFound, doğrulama/iş kuralı ihlali ve beklenmeyen hata ayrı kategorilerdir.
 - **NFR-ERR-02 [ZORUNLU]** İş kuralı hatası genel 500 gibi davranmaz.
 - **NFR-ERR-03 [ZORUNLU]** Development ve production hata davranışları ayrılır; production yanıtı stack trace sızdırmaz.
+- **NFR-ERR-04 [ZORUNLU]** Eşzamanlılık çakışması (`Conflict`) ayrı bir beklenen hata kategorisidir. Beklenmeyen hata gibi 500 dönmez; kullanıcıya güvenli bir yeniden deneme mesajıyla 409 gösterilir. Teknik ayrıntı yalnızca structured logda bulunur (BR-CONC-06).
 - **NFR-LOG-01 [ZORUNLU]** Service operasyonları `OrderId`, `ProductId` gibi sorgulanabilir alanlarla structured log üretir.
 - **NFR-LOG-02 [ZORUNLU]** Parola, secret, connection string ve gereksiz kişisel veri loglanmaz.
 
@@ -381,6 +397,8 @@ flowchart TD
 | AC-08 Dashboard | Confirmed/Draft/Cancelled Sale ve düşük stoklu ürünler | Dashboard açılır | Düşük stok eşik kuralına göre; satış toplamı yalnız Confirmed Sale; TL biçimi ve açık UTC tarih |
 | AC-09 Güvenli hata | Production'da beklenmeyen hata | İstek yapılır | Güvenli hata sayfası; stack trace/secret yok; teknik bağlam logda |
 | AC-10 Temiz kurulum ve test | Temiz geliştirme ortamı | Belgelenmiş yapılandırma, migration, build, test, run | Uygulama açılır; seed kopya üretmez; testler geliştirme verisine dokunmadan geçer |
+| AC-11 Eşzamanlı satış onayı | Aynı ürünü içeren iki Draft Sale; toplam miktar stoğu aşıyor | İki onay gerçek SQL Server'da eşzamanlı çalışır | Yalnız biri Confirmed olur; diğeri yetersiz stokla reddedilir ve Draft kalır; stok bir kez düşer; yalnız kazanan siparişin hareketi yazılır |
+| AC-12 Çift onay | Tek Draft Sale | Aynı sipariş iki istekle eşzamanlı onaylanır | Yalnız bir onay başarılı olur; diğeri terminal durum kuralıyla reddedilir; stok ve hareketler tek kez yazılır |
 
 ## 10. Tasarım Ödünleşimleri ve Bilinen Sınırlar
 
@@ -393,7 +411,8 @@ Bu bölüm, bilinçli tasarım tercihlerini ve mevcut tasarımın açıkça bili
 | Tek MVC host, katmanlar namespace düzeyinde | Problem boyutu için yeterli; dağıtım ve hata ayıklama basit | Bağımlılık yönü derleyiciyle zorlanmaz | Faz 2 (4 projeli modüler monolit, §3.3) |
 | Service + doğrudan `ApplicationDbContext` (Repository/UoW yok) | `DbContext` zaten unit of work; ek soyutlama değer üretmez | Service'ler EF Core'a bağımlı | Kalıcı (§2.4.1); Faz 2'de EF Core erişimi aggregate'e özel port'larla Infrastructure'a taşınır ([DEC-007](DECISIONS.md#dec-007--yalın-4-projeli-modüler-monolit-ve-aggregatee-özel-portlar)) |
 | MediatR/CQRS/AutoMapper yok | Akış izlenebilirliği ve açık mapping; ek seremoni yok | Elle yazılmış projection kodu | Kalıcı (§2.4.1) |
-| Tipli `ServiceResult` (Validation / NotFound / BusinessRule) | Beklenen hataları exception'dan ayırır; HTTP eşlemesi deterministik | Tek hata taşır; çok alanlı hata birleştirilemez | Faz 1 (çoklu hata) |
+| Tipli `ServiceResult` (Validation / NotFound / BusinessRule / Conflict) | Beklenen hataları exception'dan ayırır; HTTP eşlemesi deterministik | Tek hata taşır; çok alanlı hata birleştirilemez | Faz 1 (çoklu hata) |
+| `RowVersion` + sıralı pesimistik kilit (`UPDLOCK, ROWLOCK`; Order → Product artan `Id`) | Eşzamanlı onaylar 409 yağmuru olmadan sıraya girer; deadlock sıralamayla önlenir; Faz 3'ün oku-hesapla-yaz kuralları change tracker içinde kalır ([DEC-008](DECISIONS.md#dec-008--stok-eşzamanlılığı-rowversion-ve-sıralı-pesimistik-kilit)) | Aynı ürünleri içeren onaylar birbirini bekler; kilit ipuçlu SQL `Data/` katmanındadır; ürünler kalem sayısı kadar tekil sorguyla kilitlenir | Korunur; Faz 2'de kilit sorguları Infrastructure'a, Faz 3'te depo stoklarına genişler |
 | Bağımlılıksız `OrderStockConfirmationPlanner` | Stok hesabı DB'siz test edilebilir; kalıcılaştırma ayrı tutulur | Planlama ve uygulama iki adımda | Korunur; Faz 2'de domain davranışına taşınabilir |
 | Gerçek SQL Server (Testcontainers) testleri, InMemory yok | Constraint, transaction ve migration davranışı gerçek motorda, Windows ve Linux'ta aynı imajla kanıtlanır | Testler çalışan Docker gerektirir; LocalDB geri dönüşü yok ([DEC-011](DECISIONS.md#dec-011--testcontainers-mssql-ile-test-başına-izole-veritabanı)) | Korunur |
 | Otomatik migration yok, secret'larda fail-fast | Şema değişikliği bilinçli adımdır; eksik yapılandırma sessizce geçmez | Kurulumda manuel `dotnet ef database update` | Faz 6'da yalnız geliştirme profili için yeniden değerlendirilir ([DEC-003](DECISIONS.md#dec-003--otomatik-migration-yok-ve-yapılandırmada-fail-fast)) |
@@ -402,7 +421,7 @@ Bu bölüm, bilinçli tasarım tercihlerini ve mevcut tasarımın açıkça bili
 
 | Sınır | Bugünkü durum | Çözüm fazı |
 | --- | --- | --- |
-| **Eşzamanlı onay** | Onay transaction'ı varsayılan izolasyonla stoğu okuyup yazar; `RowVersion`/kilitleme yoktur. Aynı ürünü içeren eşzamanlı onaylarda kayıp güncelleme, aynı taslağın eşzamanlı onayında çift stok düşüşü riski vardır. | Faz 1 ([DEC-008](DECISIONS.md#dec-008--stok-eşzamanlılığı-rowversion-ve-sıralı-pesimistik-kilit): `RowVersion` + sıralı pesimistik kilit) |
+| **Form düzeyinde iyimser eşzamanlılık yok** | Ürün ve Draft düzenleme formları ile onay/iptal/silme sayfaları `RowVersion` taşımaz. İki kullanıcı aynı kaydı farklı zamanlarda açıp kaydederse son kaydeden kazanır (yalnız aynı istek içindeki yarış 409 üretir). Onay, sayfanın açıldığı andaki değil kilit anındaki kalemleri uygular. | Ayrı iş (form token'ı); API için Faz 4 `ETag`/`If-Match` |
 | **Benzersizlik yarışları** | SKU ve FK ihlallerinin eşzamanlı yarışta oluşan SQL hataları tipli sonuca eşlenmez. | Faz 1 |
 | **Hareket defteri tam değil** | Açılış stoğu hareket üretmez ve `StockMovement.OrderId` zorunludur; hareket toplamı mevcut stoğu tek başına kanıtlamaz. | Faz 1 |
 | **Sipariş numarası** | Kullanıcıya gösterilen numara 32 karakterlik GUID'dir. | Faz 1 |

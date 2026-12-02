@@ -38,7 +38,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File scripts/validate-repository-
 ## 3. Modül Haritası
 
 ### 3.1 `Controllers/`
-Hiçbir controller `ApplicationDbContext` kullanmaz. Beklenen Service sonucu eşlemesi: `Validation` → alan bazlı form hatası (HTTP 400), `NotFound` → domain'e uygun güvenli 404 görünümü, `BusinessRule` → güncel onay/detay görünümüyle 409, beklenmeyen tipli sonuç → güvenli 500. Gerçek exception'lar yakalanmaz, merkezi middleware'e yayılır. Mutasyonlar antiforgery korumalı POST; dönüş URL'leri yalnız yerel URL olarak kabul edilir.
+Hiçbir controller `ApplicationDbContext` kullanmaz. Beklenen Service sonucu eşlemesi: `Validation` → alan bazlı form hatası (HTTP 400), `NotFound` → domain'e uygun güvenli 404 görünümü, `BusinessRule` → güncel onay/detay görünümüyle 409, `Conflict` (eşzamanlılık) → model düzeyi hata + güncel veriyle yeniden oluşturulan görünüm, 409 (form girdileri korunur; sipariş artık Draft değilse Details), beklenmeyen tipli sonuç → güvenli 500. Gerçek exception'lar yakalanmaz, merkezi middleware'e yayılır. Mutasyonlar antiforgery korumalı POST; dönüş URL'leri yalnız yerel URL olarak kabul edilir.
 
 | Dosya | Sorumluluk |
 |---|---|
@@ -48,7 +48,7 @@ Hiçbir controller `ApplicationDbContext` kullanmaz. Beklenen Service sonucu eş
 | `ProductsController.cs` | `IProductService` + kategori seçimleri için `ICategoryService`. Yazma uçları yalnız Admin. Edit POST modeli `StockQuantity` taşımaz. |
 | `CustomersController.cs` | Liste/detay/create/edit Admin+Employee; Delete GET/POST yalnız Admin. |
 | `SuppliersController.cs` | Sınıf seviyesinde yalnız Admin. |
-| `OrdersController.cs` | `IOrderQueryService`, `IOrderService` ve Customer/Supplier/Product seçim sözleşmeleri. Liste/detay/Draft create-edit Admin+Employee; Confirm/Cancel/Delete GET (onay sayfası) ve POST yalnız Admin. Terminal durum yarışı güncel Details ile 409. |
+| `OrdersController.cs` | `IOrderQueryService`, `IOrderService` ve Customer/Supplier/Product seçim sözleşmeleri. Liste/detay/Draft create-edit Admin+Employee; Confirm/Cancel/Delete GET (onay sayfası) ve POST yalnız Admin. Terminal durum yarışı güncel Details ile 409; eşzamanlılık çakışması sipariş hâlâ Draft ise aynı eylem görünümü, değilse Details ile 409. |
 | `StockMovementsController.cs` | Yalnız `Index`/`Details` GET (Admin+Employee); `IStockMovementQueryService`. Ters tarih aralığı 400. |
 
 ### 3.2 `Services/`
@@ -56,14 +56,14 @@ Her domain klasörü `I<Name>Service`, `<Name>Service` ve `<Name>ServiceErrorCod
 
 | Dosya / klasör | Sorumluluk |
 |---|---|
-| `Common/ServiceResult.cs`, `ServiceError.cs`, `ServiceErrorCategory.cs` | Tipli sonuç: `ServiceResult` / `ServiceResult<T>` (`Success`, `Failure(ServiceError)`); kategori `Validation = 1`, `NotFound = 2`, `BusinessRule = 3`. Tek hata taşır. |
-| `Common/TrackedPersistence.cs` | Transaction dışı `SaveChangesAsync` hatasında domain'e özgü structured log, change tracker temizliği ve yeniden fırlatma. |
+| `Common/ServiceResult.cs`, `ServiceError.cs`, `ServiceErrorCategory.cs` | Tipli sonuç: `ServiceResult` / `ServiceResult<T>` (`Success`, `Failure(ServiceError)`); kategori `Validation = 1`, `NotFound = 2`, `BusinessRule = 3`, `Conflict = 4` (yalnız eşzamanlılık çakışması). Tek hata taşır. |
+| `Common/TrackedPersistence.cs` | Transaction dışı `SaveChangesAsync` hatasında domain'e özgü structured log, change tracker temizliği ve yeniden fırlatma. `TrySaveChangesAsync` eşzamanlılık çakışmasında (`SqlServerConcurrency.IsConcurrencyConflict`) uyarı loglar, tracker'ı temizler ve `false` döner; Service bunu `Conflict`'e çevirir. |
 | `Common/ListPagingPolicy.cs` | Ortak sayfalama: varsayılan 20, üst sınır 100, toplam sayfa, taşan sayfayı son sayfaya çekme. |
 | `Common/ContactInformationPolicy.cs` | Customer/Supplier ortak e-posta/telefon/adres trim, boş→`null`, uzunluk ve biçim politikası (`internal`). |
 | `Categories/` | Ad doğrulama/trim, arama, whitelist sıralama, sayfalama, bağlı ürün sayısı, `Id`/`Name` seçim projection'ı; ürünü varsa silme `BusinessRule`. |
-| `Products/` | Ad/SKU arama, kategori ve düşük stok filtresi, sıralama, sayfalama; create (başlangıç stoğu, hareket yok) / update (stok ve geçmiş snapshot'lar korunur); SKU benzersizliği sorgu + `UX_Products_Sku`; OrderItem/StockMovement geçmişi varsa silme `BusinessRule`; `Id`/`Name`/`Sku` seçim projection'ı. |
+| `Products/` | Ad/SKU arama, kategori ve düşük stok filtresi, sıralama, sayfalama; create (başlangıç stoğu, hareket yok) / update (stok ve geçmiş snapshot'lar korunur); SKU benzersizliği sorgu + `UX_Products_Sku`; OrderItem/StockMovement geçmişi varsa silme `BusinessRule`; update/delete `TrySaveChangesAsync` ile, `RowVersion` uyuşmazlığı `Conflict`; `Id`/`Name`/`Sku` seçim projection'ı. |
 | `Customers/`, `Suppliers/` | Ad/şirket adı + iletişim araması, sıralama, sayfalama, sipariş sayılı detay, doğrulamalı create/update; sipariş geçmişi varsa silme `BusinessRule`. Kişisel/iletişim verisi loglanmaz. |
-| `Orders/OrderService.cs` | `CreateDraftAsync`/`UpdateDraftAsync` (taraf doğrulama, audit kullanıcısı, `Guid.NewGuid().ToString("N")` sipariş numarası, yeni kalemde fiyat snapshot'ı, mevcut kalemde snapshot koruma, toplam hesabı), `ConfirmDraftAsync` (açık SQL transaction + tek `SaveChangesAsync`), `CancelDraftAsync` (hareketsiz terminal), `DeleteDraftAsync`. ~950 satır. |
+| `Orders/OrderService.cs` | `CreateDraftAsync`/`UpdateDraftAsync` (taraf doğrulama, audit kullanıcısı, `Guid.NewGuid().ToString("N")` sipariş numarası, yeni kalemde fiyat snapshot'ı, mevcut kalemde snapshot koruma, toplam hesabı), `ConfirmDraftAsync` (açık SQL transaction; sipariş ve kalem ürünleri artan `Id` sırasıyla `UPDLOCK` altında okunur, kilit altında yeniden doğrulama + tek `SaveChangesAsync`), `CancelDraftAsync` (hareketsiz terminal), `DeleteDraftAsync`. `UpdateDraftAsync`, Confirm, Cancel ve Delete `ExecuteLockedOrderOperationAsync` içinde önce sipariş satırını kilitler; RowVersion uyuşmazlığı/SQL 1205 rollback + `Conflict` (`order.concurrency_conflict`). ~1050 satır. |
 | `Orders/OrderStockConfirmationPlanner.cs` | Bağımlılıksız saf hesap: Sale/Purchase için yeni stok değerlerini entity mutation'dan önce planlar; ilk yetersiz üründe durur. |
 | `Orders/OrderQueryService.cs` | Salt-okunur liste (tür/durum filtresi, tarih sıralaması, kararlı `Id` tie-breaker, taraf adı, kalem sayısı), detay ve Draft edit projection'ları; terminal siparişte edit sorgusu `BusinessRule`. |
 | `Orders/OrderMutationResult.cs` | Başarılı mutasyon sonucu: `OrderId`, `OrderNumber`, nihai `Status`, `TotalAmount`. |
@@ -79,7 +79,8 @@ Her domain klasörü `I<Name>Service`, `<Name>Service` ve `<Name>ServiceErrorCod
 | `IdentityDataSeeder.cs` | `Admin`/`Employee` rolleri ve iki başlangıç kullanıcısını idempotent oluşturur; mevcut parolayı değiştirmez, eksik rol üyeliğini tamamlar. |
 | `DemoDataCatalog.cs` | Deterministik demo kataloğu: 6 kategori, 30 ürün, 10 müşteri, 6 tedarikçi, 24 sipariş (12 Confirmed, 7 Draft, 5 Cancelled), 54 kalem, 30 hareket; sabit UTC tarihler, `@example.com` iletişim değerleri. |
 | `DemoDataSeeder.cs` | Yalnız `Development` + `DemoData:Enabled=true` iken; 7 domain tablosundan biri doluysa hiçbir şeye dokunmadan atlar; aksi hâlde tek `Serializable` transaction + tek `SaveChangesAsync` ([DEC-002](DECISIONS.md#dec-002--development-ortamına-kapılı-runtime-demo-verisi)). |
-| `Migrations/` | `20260818105705_InitialDomainSchema`, `20260824065853_AddIdentitySchema` ve model snapshot. |
+| `SqlServerConcurrency.cs` | `internal` uzantılar: `LockOrderForUpdateAsync` / `LockProductsForUpdateAsync` (`WITH (UPDLOCK, ROWLOCK)`, ürünlerde artan `Id` sırası, açık transaction zorunlu, önceden izlenen varlığı yeniden yükler) ve `IsConcurrencyConflict` (`DbUpdateConcurrencyException` veya SQL 1205) ([DEC-008](DECISIONS.md#dec-008--stok-eşzamanlılığı-rowversion-ve-sıralı-pesimistik-kilit)). Kilit ipuçlu SQL yalnız buradadır. |
+| `Migrations/` | `20260818105705_InitialDomainSchema`, `20260824065853_AddIdentitySchema`, `20261202144139_AddRowVersionToProductsAndOrders` ve model snapshot. |
 
 ### 3.4 Diğer uygulama klasörleri
 
@@ -99,10 +100,10 @@ Her domain klasörü `I<Name>Service`, `<Name>Service` ve `<Name>ServiceErrorCod
 | Klasör | Kapsam |
 |---|---|
 | `Infrastructure/` | `SqlServerTestContainer` (koşu başına tek, tembel başlatılan sabit imajlı SQL Server konteyneri; Docker yoksa açık hata), `SqlServerTestDatabase` (konteynerde test başına `StockFlow_Tests_<guid>` veritabanı, migration, silme, konteyner hedefine kilitli güvenlik kontrolleri; DB'siz testler için `AddUninitializedDbContext`), `SqlServerDatabaseTestBase` (`IAsyncLifetime`), güvenlik ve smoke testleri ([DEC-011](DECISIONS.md#dec-011--testcontainers-mssql-ile-test-başına-izole-veritabanı)). |
-| `Services/` | Domain Service testleri (ilişkisel), `Common/` saf politika testleri, `OrderStockConfirmationPlannerTests` (DB'siz). |
+| `Services/` | Domain Service testleri (ilişkisel), `Common/` saf politika testleri, `OrderStockConfirmationPlannerTests` (DB'siz). `OrderServiceTests.Concurrency.cs`: iki bağlam + `Task.WhenAll` + `SaveChangesInterceptor` buluşma noktasıyla eşzamanlı satış, çift onay, ters kilit sırası, Draft mutasyonu ∥ Confirm ve RowVersion çakışması (AC-11, AC-12). |
 | `Controllers/` | Stub Service'lerle action sonucu, hata eşlemesi, antiforgery ve authorization öznitelik testleri (DB'siz). |
 | `Integration/` | `StockFlowWebApplicationFactory` + `MvcAcceptanceTests`: gerçek pipeline, login/logout, rol ayrımı, antiforgery reddi, sayfalama bağlantıları, 404/500 davranışı. |
-| `Data/` | Demo katalog şekli, seeder kapıları ve ilişkisel seed; Identity seeder yapılandırma ve DB testleri. |
+| `Data/` | Demo katalog şekli, seeder kapıları ve ilişkisel seed; Identity seeder yapılandırma ve DB testleri; `SqlServerConcurrencyTests` (kilidin transaction sonuna kadar tutulması, gerçek deadlock 1205 sınıflandırması). |
 | `ViewModels/`, `ModelBinding/` | DataAnnotations ve Türkçe decimal binder testleri. |
 
 ## 4. Fiziksel Veri Modeli
@@ -112,36 +113,38 @@ Her domain klasörü `I<Name>Service`, `<Name>Service` ve `<Name>ServiceErrorCod
 | Tablo | Alanlar | Kurallar |
 |---|---|---|
 | `Categories` | `Id`, `Name nvarchar(100)` | — |
-| `Products` | `Id`, `Name nvarchar(150)`, `Sku nvarchar(64)`, `Price decimal(18,2)`, `StockQuantity int`, `MinimumStockQuantity int`, `CategoryId` | `UX_Products_Sku`; `CK_Products_Price_Positive`, `CK_Products_StockQuantity_NonNegative`, `CK_Products_MinimumStockQuantity_NonNegative`; `IX_Products_CategoryId` |
+| `Products` | `Id`, `Name nvarchar(150)`, `Sku nvarchar(64)`, `Price decimal(18,2)`, `StockQuantity int`, `MinimumStockQuantity int`, `CategoryId`, `RowVersion rowversion` | `UX_Products_Sku`; `CK_Products_Price_Positive`, `CK_Products_StockQuantity_NonNegative`, `CK_Products_MinimumStockQuantity_NonNegative`; `IX_Products_CategoryId` |
 | `Customers` | `Id`, `Name nvarchar(150)`, `Email nvarchar(256)?`, `Phone nvarchar(32)?`, `Address nvarchar(500)?` | — |
 | `Suppliers` | `Id`, `CompanyName nvarchar(200)`, `Email?`, `Phone?`, `Address?` | — |
-| `Orders` | `Id`, `OrderNumber nvarchar(32)`, `Type`, `Status`, `OrderDate datetime2`, `TotalAmount decimal(18,2)`, `CustomerId?`, `SupplierId?`, `CreatedByUserId nvarchar(450)?` | `UX_Orders_OrderNumber`; `CK_Orders_Type_Valid`, `CK_Orders_Status_Valid`, `CK_Orders_TotalAmount_Positive`, `CK_Orders_PartyMatchesType`; `IX_Orders_Type_Status_OrderDate`, taraf ve kullanıcı FK indeksleri |
+| `Orders` | `Id`, `OrderNumber nvarchar(32)`, `Type`, `Status`, `OrderDate datetime2`, `TotalAmount decimal(18,2)`, `CustomerId?`, `SupplierId?`, `CreatedByUserId nvarchar(450)?`, `RowVersion rowversion` | `UX_Orders_OrderNumber`; `CK_Orders_Type_Valid`, `CK_Orders_Status_Valid`, `CK_Orders_TotalAmount_Positive`, `CK_Orders_PartyMatchesType`; `IX_Orders_Type_Status_OrderDate`, taraf ve kullanıcı FK indeksleri |
 | `OrderItems` | `Id`, `OrderId`, `ProductId`, `Quantity int`, `UnitPrice decimal(18,2)` | `UX_OrderItems_OrderId_ProductId`; `CK_OrderItems_Quantity_Positive`, `CK_OrderItems_UnitPrice_Positive` |
 | `StockMovements` | `Id`, `OrderId`, `ProductId`, `Type`, `Quantity int`, `Description nvarchar(500)`, `MovementDate datetime2` | `CK_StockMovements_Type_Valid`, `CK_StockMovements_Quantity_Positive`; `IX_StockMovements_ProductId_MovementDate`, `IX_StockMovements_OrderId` |
 
-SQL constraint'leri tek satır/tek tablo bütünlüğünü korur. En az bir kalem, fiyat snapshot'ı, toplam hesabı, terminal durumlar ve atomik onay Service katmanındadır.
+SQL constraint'leri tek satır/tek tablo bütünlüğünü korur. En az bir kalem, fiyat snapshot'ı, toplam hesabı, terminal durumlar ve atomik onay Service katmanındadır. `RowVersion` sütunları EF Core concurrency token'ıdır (`IsRowVersion()`); formlar bu değeri taşımaz ([DESIGN §10.2](DESIGN.md#102-bilinen-sınırlar)).
 
 ## 5. Uygulanan Akışlar
 
 ```text
 Tarayıcı ──▶ Controller (model binding + ViewModel doğrulama + [Authorize(Roles)])
                └─▶ I<Domain>Service ──▶ ApplicationDbContext ──▶ SQL Server
-               ◀── ServiceResult<T> ── (Validation | NotFound | BusinessRule)
+               ◀── ServiceResult<T> ── (Validation | NotFound | BusinessRule | Conflict)
             ◀── View / Redirect / 400 / 404 / 409 / 500
 
 Confirm (OrdersController POST, yalnız Admin)
-  └─▶ OrderService.ConfirmDraftAsync
-        ├─ siparişi kalemler + ürünlerle yükle; var mı, Draft mı?
+  └─▶ OrderService.ConfirmDraftAsync → ExecuteLockedOrderOperationAsync
+        ├─ BeginTransaction → LockOrderForUpdateAsync; var mı, Draft mı? (kilit altında)
+        ├─ kalemleri yükle → LockProductsForUpdateAsync (artan Id)
         ├─ taraf / kalem / miktar / fiyat doğrulaması
         ├─ OrderStockConfirmationPlanner → yeni stoklar (Sale: yetersizse ret)
-        └─ BeginTransaction → stokları uygula + StockIn/StockOut ekle + Status=Confirmed
-             → tek SaveChangesAsync → Commit (hata: Rollback, sipariş Draft kalır)
+        └─ stokları uygula + StockIn/StockOut ekle + Status=Confirmed
+             → tek SaveChangesAsync → Commit
+             (beklenen hata: Rollback; RowVersion/1205: Rollback + Conflict; sipariş Draft kalır)
 ```
 
 ## 6. Doğrulanmış Taban Çizgisi
 
 - **Build (2 Aralık 2026):** `dotnet build StockFlow.slnx --no-restore` → 0 hata, 0 uyarı; `dotnet list package --vulnerable --include-transitive` temiz (geçişli `System.Security.Cryptography.Pkcs`, `StockFlow` ve `StockFlow.Tests` projelerinde `10.0.15` olarak doğrudan sabitlenmiştir).
-- **Testler (2 Aralık 2026):** Teori vakalarıyla 310 test. Windows + Docker Desktop'ta `dotnet test` 310/310 yeşil (~45 sn, imaj önceden indirilmiş). Linux'ta (`mcr.microsoft.com/dotnet/sdk:10.0` konteyneri, Docker socket'i bağlı) 310/310 yeşil koşu alındı. Bu düzende `host.docker.internal` yönlendirmesinden kaynaklı aralıklı TCP bağlantı zaman aşımları görüldü; kesin Ubuntu kanıtı GitHub Actions CI koşusudur (§1). İlişkisel testler çalışan Docker gerektirir — testleri çalıştırmadan "geçti" deme.
+- **Testler (2 Aralık 2026, #104 sonrası):** Teori vakalarıyla 338 test. Windows + Docker Desktop'ta `dotnet test` art arda iki koşuda 338/338 yeşil (~45–55 sn, imaj önceden indirilmiş). Eşzamanlılık testleri kilit ipuçları kaldırıldığında kırmızıya döner (mutasyonla doğrulandı). #104 öncesi 310 testlik paket Linux'ta (`mcr.microsoft.com/dotnet/sdk:10.0` konteyneri, Docker socket'i bağlı) da yeşildi. Bu düzende `host.docker.internal` yönlendirmesinden kaynaklı aralıklı TCP bağlantı zaman aşımları görüldü; kesin Ubuntu kanıtı GitHub Actions CI koşusudur (§1). İlişkisel testler çalışan Docker gerektirir — testleri çalıştırmadan "geçti" deme.
 
 ## 7. Bilinen Boşluklar (koddaki durum)
 
@@ -158,6 +161,5 @@ Aşağıdaki kararlar onaylıdır ancak koda henüz yansımamıştır; yukarıda
 | Karar | Etkileyeceği yapı | Uygulanacağı faz |
 |---|---|---|
 | [DEC-007](DECISIONS.md#dec-007--yalın-4-projeli-modüler-monolit-ve-aggregatee-özel-portlar) · 4 projeli modüler monolit, aggregate'e özel port'lar | §1 çözüm yapısı, §3 modül haritası (Service → Application, `Data/` → Infrastructure), DI kayıtları | Faz 2 (#110, #111) |
-| [DEC-008](DECISIONS.md#dec-008--stok-eşzamanlılığı-rowversion-ve-sıralı-pesimistik-kilit) · `RowVersion` + sıralı `UPDLOCK` kilidi, `ServiceErrorCategory.Conflict` | §3.2 `Orders/OrderService.cs` onay akışı, §4 `Products`/`Orders` sütunları, §5 Confirm akışı | Faz 1 (#104) |
 | [DEC-009](DECISIONS.md#dec-009--sipariş-modeli-tek-tablo-ve-tph-saleorder--purchaseorder) · Tek tablo + TPH `SaleOrder` / `PurchaseOrder` | §3.4 `Entities/`, §4 `Orders` tablosu (`Type` ayırıcı sütun) | Faz 3 (#117) |
 | [DEC-010](DECISIONS.md#dec-010--hibrit-kimlik-doğrulama-mvc-için-cookie-apiv1-için-jwt-bearer-ve-refresh-token) · MVC Cookie + `/api/v1` JWT Bearer + Refresh Token | §2 kimlik doğrulama ve yetki, §4 yeni `RefreshTokens` tablosu | Faz 4 (#127) |

@@ -21,4 +21,5 @@ public static class ProductServiceErrorCodes
     public const string CategoryNotFound = CategoryServiceErrorCodes.CategoryNotFound;
     public const string ProductNotFound = "product.not_found";
     public const string ProductHasHistory = "product.has_history";
+    public const string ConcurrencyConflict = "product.concurrency_conflict";
 }

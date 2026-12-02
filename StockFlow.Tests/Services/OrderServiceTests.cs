@@ -11,7 +11,7 @@ using StockFlow.ViewModels.Orders;
 
 namespace StockFlow.Tests.Services;
 
-public sealed class OrderServiceTests : SqlServerDatabaseTestBase
+public sealed partial class OrderServiceTests : SqlServerDatabaseTestBase
 {
     private const string CreatorUserId = "order-service-test-user";
     private static readonly DateTimeOffset FixedUtcNow =

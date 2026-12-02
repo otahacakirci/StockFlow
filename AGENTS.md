@@ -3,7 +3,7 @@
 ## Proje Özeti
 **StockFlow**, küçük ve orta ölçekli işletmeler için kategori, ürün, müşteri, tedarikçi, satış/satın alma siparişi ve stok hareketlerini yöneten bir mini ERP'dir; staj MVP'sinden .NET Backend / Fullstack-Lite portföy projesine, DESIGN v2'nin faz kapılarıyla (§2.2–§2.3) dönüştürülmektedir. Temel değeri: Draft siparişler stoğu etkilemez, Confirm işlemi sipariş durumunu, stokları ve hareket geçmişini tek SQL transaction'da tutarlı biçimde değiştirir.
 
-- **Tek doğru kaynak:** `docs/DESIGN.md` (ürün + tasarım). Normal şartlarda değiştirilmez; yalnızca kullanıcı onaylı kararlar (`DEC-XXX`), faz açılış PR'ları (DESIGN GATE-03) veya belgenin kod gerçeğiyle açıkça uyumsuzlaştığı durumlarda ajan tarafından güncellenir ve değişiklik özetlenir.
+- **Tek doğru kaynak:** `docs/DESIGN.md` (ürün + tasarım). Normal şartlarda değiştirilmez; yalnızca kullanıcı onaylı kararlar (`DEC-XXX`), faz kapsamını uygulayan PR'ların ayrıntılı gereksinimleri (DESIGN GATE-03) veya belgenin kod gerçeğiyle açıkça uyumsuzlaştığı durumlarda ajan tarafından güncellenir ve değişiklik özetlenir.
 - **Teknoloji (DESIGN §3.1):** .NET 10 · ASP.NET Core MVC + Razor + Bootstrap · EF Core 10 + SQL Server (geliştirmede LocalDB) · cookie tabanlı ASP.NET Core Identity · xUnit + `Microsoft.AspNetCore.Mvc.Testing`.
 - **Çözüm:** `StockFlow.slnx` → `StockFlow/` (tek MVC host: Controllers, Services, Data, Entities, ViewModels, Views) ve `StockFlow.Tests/`.
 - **Yol haritası:** `docs/roadmap.md` kullanıcının kişisel planıdır; yön için okunur, kullanıcı açıkça istemedikçe düzenlenmez.
@@ -47,9 +47,9 @@ CI (`.github/workflows/ci.yml`) her `main` push'unda ve PR'da Ubuntu üzerinde a
 | Rol ve erişim matrisi, güvenlik kuralları | `docs/DESIGN.md` §4 |
 | Fonksiyonel gereksinimler (FR-*) | `docs/DESIGN.md` §5 |
 | Entity, enum, invariant, silme politikası | `docs/DESIGN.md` §6 |
-| Sipariş durumları ve atomik onay (BR-*) | `docs/DESIGN.md` §7 |
+| Sipariş durumları, atomik onay ve eşzamanlılık (BR-*) | `docs/DESIGN.md` §7 |
 | Doğrulama katmanları, hata, logging, test (NFR-*) | `docs/DESIGN.md` §8 |
-| Kabul senaryoları (AC-01…AC-10) | `docs/DESIGN.md` §9 |
+| Kabul senaryoları (AC-01…AC-12) | `docs/DESIGN.md` §9 |
 | Tasarım ödünleşimleri ve bilinen sınırlar | `docs/DESIGN.md` §10 |
 | Mevcut kod yapısı, fiziksel şema, build/test taban çizgisi | `docs/ARCHITECTURE.md` |
 | Onaylı kararlar (DEC-*) | `docs/DECISIONS.md` |
