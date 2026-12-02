@@ -14,7 +14,7 @@ Ana oturumsan: hedefle ("PR <n>" veya "çalışma ağacı, <tasarım yolu>'na g�
 
 ## 1. Gerçek diff'i al
 
-- PR: `gh pr view <n> --json number,title,body,baseRefName,headRefName,headRefOid,closingIssuesReferences,files`, `gh pr diff <n>`, `gh pr checks <n>` (repoda CI yok; checks boş dönebilir).
+- PR: `gh pr view <n> --json number,title,body,baseRefName,headRefName,headRefOid,closingIssuesReferences,files`, `gh pr diff <n>`, `gh pr checks <n>`; çıktı CI'ın `dotnet` ve `repo-guards` işlerini içerir (`.github/workflows/ci.yml:21`, `:86`). Her işin sonucunu (pass / fail / pending) Özet'te raporla; kırmızı iş için başarısız adımı bulgu yap, eksik veya bekleyen check'i "doğrulanamadı" olarak işaretle.
 - Merge-base'e göre diff al, eski yerel dalda `base..head` değil: `git diff $(git merge-base origin/main <head>) <head>`.
 - Çalışma ağacı: güncel `HEAD`'e karşı `git diff` ve `git diff --staged`.
 

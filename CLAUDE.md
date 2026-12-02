@@ -29,6 +29,8 @@ StockFlow; kategori, ürün, müşteri, tedarikçi, satış/satın alma sipariş
 | Uygulamayı çalıştır | `dotnet run --project StockFlow/StockFlow.csproj --launch-profile https` (önce README'deki User Secrets ve migration adımları) |
 | Guard testleri | `node .claude/hooks/agentic/test-guard.mjs` |
 
+CI aynı komutları koşar, iki farkla: build `-p:TreatWarningsAsErrors=true` ile koşar (uyarı = hata; `.github/workflows/ci.yml:47`), hijyen Linux'ta `pwsh -NoProfile -File scripts/validate-repository-hygiene.ps1` ile çalışır (`ci.yml:105`).
+
 **Done gate:** `dotnet build StockFlow.slnx --no-restore` ve `dotnet test StockFlow.slnx --no-restore` geçmeden ve `dotnet format StockFlow.slnx --verify-no-changes --no-restore` temiz olmadan bir değişikliği "bitti" diye sunma; sonuçları, çalıştırılmayan kontroller dahil raporla. Commit öncesi repo hijyeni de çalışır.
 
 ## Definition of Done
@@ -41,7 +43,7 @@ StockFlow; kategori, ürün, müşteri, tedarikçi, satış/satın alma sipariş
 
 ## Bilinen ortam gerçekleri
 
-- İlişkisel testler çalışan Docker ister (Windows'ta Docker Desktop, Linux konteyner modu): koşu başına tek `mcr.microsoft.com/mssql/server:2022-CU28-ubuntu-22.04` konteyneri, test başına izole `StockFlow_Tests_<guid>` veritabanı (ADR-0009, `.claude/rules/testing.md` › Veritabanı). İlk koşu imajı indirir. LocalDB yedek yolu yok; Docker yoksa veya konteyner başlamazsa testleri "geçti" sayma, ortam hatası olarak raporla. CI henüz yok (#10).
+- İlişkisel testler çalışan Docker ister (Windows'ta Docker Desktop, Linux konteyner modu): koşu başına tek `mcr.microsoft.com/mssql/server:2022-CU28-ubuntu-22.04` konteyneri, test başına izole `StockFlow_Tests_<guid>` veritabanı (ADR-0009, `.claude/rules/testing.md` › Veritabanı). İlk koşu imajı indirir. LocalDB yedek yolu yok; Docker yoksa veya konteyner başlamazsa testleri "geçti" sayma, ortam hatası olarak raporla. CI `.github/workflows/ci.yml` ile her push'ta ve `main` hedefli PR'da Ubuntu'da koşar: `dotnet` işi (restore, build, test, format; DB testleri runner'ın Docker'ında) ve `repo-guards` işi (guard testleri, repo hijyeni); ikisi de birleştirme için yeşil olmalıdır (README › Katkı akışı ve dal koruması).
 - Uygulama migration'ları otomatik uygulamaz; çalışmak için migration uygulanmış veritabanı ve dört `IdentitySeed` değeri User Secrets/ortamda olmalıdır (README).
 - Build bugün 0 hata, 0 uyarı verir; `System.Security.Cryptography.Pkcs` 10.0.13 doğrudan sabitlenmiştir (NU1902/NU1903 giderildi). Yeni uyarı ekleme; `NoWarn` veya `NuGetAudit` kapatma kullanma.
 - LocalDB yalnız geliştirme/öğrenme ortamıdır, production hedefi değildir.

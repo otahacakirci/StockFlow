@@ -16,6 +16,7 @@ Değişiklikleri küçük, izlenebilir ve istenen kapsamla sınırlı tutar; inc
 - Elle düzenlenmeyen dosyalar: `StockFlow/Data/Migrations/*.Designer.cs`, `StockFlow/Data/Migrations/ApplicationDbContextModelSnapshot.cs` (`dotnet ef` üretir) ve `StockFlow/wwwroot/lib/**` (üçüncü taraf; `.gitattributes`).
 - `docs/roadmap.md` önerilen yönü anlatır; bir roadmap maddesini yalnız `docs/product-spec.md` › 10.1'de fazı `Açık` ise ve fazın gereksinimleri spec'e işlendiyse uygula.
 - Yeni paket veya sürüm yükseltmesi önerirken en son sürüm 14 günden yeniyse önceki kararlı sürümü öner ve yayın tarihini insana göster; paket ekleme zaten insan onayı ister (`CLAUDE.md` › Ajan sistemi). Kaynak: issue #9 / PR #89 insan kararı (Testcontainers.MsSql 4.17.0 dört günlüktü, 4.16.0 seçildi — `StockFlow.Tests/StockFlow.Tests.csproj:15`).
+- GitHub check adı işin `name:` alanından gelir, yoksa iş kimliğinden. `.github/workflows/ci.yml` işlerinde bilinçli olarak `name:` yoktur; zorunlu kontrol adları bu yüzden iş kimlikleri `dotnet` ve `repo-guards`'tır (`ci.yml:21`, `:86`; README › Katkı akışı ve dal koruması). İş kimliğini değiştirmek veya işe `name:` eklemek ruleset'teki zorunlu kontrolleri karşılanamaz bırakır ve `main`'e birleştirmeyi kilitler; böyle bir değişiklik ruleset güncellemesiyle aynı değişiklik kümesinde, insan onayıyla yapılır (`.github/workflows/**` onay yoludur — `.claude/hooks/agentic/policy.json:35`). Kaynak: issue #10 / #11 insan onaylı oturum öğrenimi.
 
 ## Dokümantasyon
 
@@ -28,7 +29,7 @@ Davranış veya yapı değiştiğinde aynı değişiklik kümesinde gözden geç
 | Authentication/authorization veya rol matrisi | `docs/product-spec.md` › 4, README › Roller, `.claude/rules/web-layer.md` |
 | Sipariş/stok davranışı | `docs/product-spec.md` › 7, `.claude/rules/orders-stock.md`, testler |
 | Kalıcı mimari karar | Yeni ADR (`docs/adr/0000-template.md`) ve `docs/adr/README.md` indeksi |
-| Build/test/run komutu | README, `CLAUDE.md` › Komutlar, `.claude/hooks/agentic/policy.json` (`verifyCommand`, insan onayıyla) |
+| Build/test/run komutu | README, `CLAUDE.md` › Komutlar, `.github/workflows/ci.yml` ve `.claude/hooks/agentic/policy.json` (`verifyCommand`) (ikisi de insan onayıyla) |
 | Git ignore, staged içerik veya secret politikası | README, `scripts/validate-repository-hygiene.ps1`, `.claude/rules/security.md` |
 
 - Ürün kapsamı (`docs/product-spec.md`) yalnız kullanıcı yetkisiyle değişir; teknik fark gereksinimi sessizce yeniden yazmaz.
