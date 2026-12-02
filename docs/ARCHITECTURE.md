@@ -7,7 +7,7 @@ Bu belge kod tabanının **şu anki gerçek yapısını**, modül sorumluluklar�
 - **Çözüm:** `StockFlow.slnx` → `StockFlow/StockFlow.csproj` (Web SDK, uygulama) ve `StockFlow.Tests/StockFlow.Tests.csproj` (xUnit).
 - **Platform:** `net10.0`, nullable reference types ve implicit usings açık; `UserSecretsId` tanımlı.
 - **Uygulama paketleri:** `Microsoft.AspNetCore.Identity.EntityFrameworkCore`, `Microsoft.EntityFrameworkCore.SqlServer`, `Microsoft.EntityFrameworkCore.Design` (hepsi 10.0.11). JWT, Swagger veya API paketi yoktur.
-- **Test paketleri:** xUnit 2.9.3, `xunit.runner.visualstudio`, `Microsoft.AspNetCore.Mvc.Testing` 10.0.11, EF Core SQL Server 10.0.11, `coverlet.collector`.
+- **Test paketleri:** xUnit 2.9.3, `xunit.runner.visualstudio`, `Microsoft.AspNetCore.Mvc.Testing` 10.0.11, EF Core SQL Server 10.0.11, `Testcontainers.MsSql` 4.17.0, `coverlet.collector`. İlişkisel testler çalışan Docker (Linux konteyner) gerektirir.
 - **Yerel araç:** `.config/dotnet-tools.json` → `dotnet-ef` 10.0.11.
 - **Depo betiği:** `scripts/validate-repository-hygiene.ps1` — staged (yoksa tracked) dosyalarda yasaklı yol (`bin/obj`, `.env`, sertifika, yerel DB, log) ve yüksek güvenli secret desenlerini arar.
 - **Komutlar:**
@@ -97,7 +97,7 @@ Her domain klasörü `I<Name>Service`, `<Name>Service` ve `<Name>ServiceErrorCod
 
 | Klasör | Kapsam |
 |---|---|
-| `Infrastructure/` | `SqlServerTestDatabase` (test başına `StockFlow_Tests_<guid>` LocalDB veritabanı, migration, silme, güvenlik kontrolleri), `SqlServerDatabaseTestBase` (`IAsyncLifetime`), güvenlik ve smoke testleri ([DEC-001](DECISIONS.md#dec-001--veritabanı-testlerinde-test-başına-izole-localdb)). |
+| `Infrastructure/` | `SqlServerTestContainer` (koşu başına tek, tembel başlatılan sabit imajlı SQL Server konteyneri; Docker yoksa açık hata), `SqlServerTestDatabase` (konteynerde test başına `StockFlow_Tests_<guid>` veritabanı, migration, silme, konteyner hedefine kilitli güvenlik kontrolleri; DB'siz testler için `AddUninitializedDbContext`), `SqlServerDatabaseTestBase` (`IAsyncLifetime`), güvenlik ve smoke testleri ([DEC-011](DECISIONS.md#dec-011--testcontainers-mssql-ile-test-başına-izole-veritabanı)). |
 | `Services/` | Domain Service testleri (ilişkisel), `Common/` saf politika testleri, `OrderStockConfirmationPlannerTests` (DB'siz). |
 | `Controllers/` | Stub Service'lerle action sonucu, hata eşlemesi, antiforgery ve authorization öznitelik testleri (DB'siz). |
 | `Integration/` | `StockFlowWebApplicationFactory` + `MvcAcceptanceTests`: gerçek pipeline, login/logout, rol ayrımı, antiforgery reddi, sayfalama bağlantıları, 404/500 davranışı. |
@@ -140,7 +140,7 @@ Confirm (OrdersController POST, yalnız Admin)
 ## 6. Doğrulanmış Taban Çizgisi
 
 - **Build (2 Aralık 2026):** `dotnet build StockFlow.slnx --no-restore` → 0 hata, 0 uyarı; `dotnet list package --vulnerable --include-transitive` temiz (geçişli `System.Security.Cryptography.Pkcs`, `StockFlow` ve `StockFlow.Tests` projelerinde `10.0.15` olarak doğrudan sabitlenmiştir).
-- **Testler:** 235 `[Fact]`/`[Theory]` metodu (teori vakalarıyla ~303 test). Son tam yeşil koşu LocalDB üzerinde raporlanmıştır; ilişkisel testler kurulu ve çalışan `(localdb)\MSSQLLocalDB` gerektirir. Bu makinede LocalDB otomatik örnek hatası daha önce görülmüştür — testleri çalıştırmadan "geçti" deme.
+- **Testler (2 Aralık 2026):** Teori vakalarıyla 310 test. Windows + Docker Desktop'ta `dotnet test` 310/310 yeşil (~45 sn, imaj önceden indirilmiş). Linux'ta (`mcr.microsoft.com/dotnet/sdk:10.0` konteyneri, Docker socket'i bağlı) 310/310 yeşil koşu alındı. Bu düzende `host.docker.internal` yönlendirmesinden kaynaklı aralıklı TCP bağlantı zaman aşımları görüldü; kesin Ubuntu kanıtı GitHub Actions CI ile alınacaktır. İlişkisel testler çalışan Docker gerektirir — testleri çalıştırmadan "geçti" deme.
 
 ## 7. Bilinen Boşluklar (koddaki durum)
 

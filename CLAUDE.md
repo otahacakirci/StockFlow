@@ -27,5 +27,5 @@ Bu depodaki ortak ajan kuralları `AGENTS.md` ve `.agents/rules/` içindedir ve 
 ## Claude Code'a özgü notlar
 
 - **Görev sonu bağlam gözden geçirmesi ve sağlık kontrolü atlanmaz** (AGENTS.md kural 8). Son mesajda "Bağlam değişiklikleri" başlığıyla neyi oluşturduğunu, güncellediğini veya sildiğini ya da neden değişiklik gerekmediğini belirt.
-- **Ortam:** Windows; komutlar PowerShell sözdizimiyle verilir. Testler `(localdb)\MSSQLLocalDB` gerektirir.
+- **Ortam:** Windows; komutlar PowerShell sözdizimiyle verilir. İlişkisel testler çalışan Docker (Linux konteyner) gerektirir; Testcontainers SQL Server'ı kendisi başlatır.
 - **`docs/roadmap.md`** kullanıcının kişisel planıdır; açık talep olmadan düzenleme.

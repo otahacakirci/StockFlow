@@ -9,17 +9,16 @@ namespace StockFlow.Tests.Infrastructure;
 internal sealed class SqlServerTestDatabase : IAsyncDisposable
 {
     internal const string DatabaseNamePrefix = "StockFlow_Tests_";
-    internal const string LocalDbDataSource = @"(localdb)\MSSQLLocalDB";
 
-    private readonly string _connectionString;
+    private string? _connectionString;
+    private string? _expectedDataSource;
     private bool _initialized;
     private bool _disposed;
 
     private SqlServerTestDatabase(string databaseName)
     {
+        ValidateDatabaseName(databaseName);
         DatabaseName = databaseName;
-        _connectionString = BuildConnectionString(LocalDbDataSource, databaseName);
-        EnsureSafeTarget();
     }
 
     internal string DatabaseName { get; }
@@ -29,8 +28,7 @@ internal sealed class SqlServerTestDatabase : IAsyncDisposable
         get
         {
             ThrowIfDisposed();
-            EnsureSafeTarget();
-            return _connectionString;
+            return GetSafeConnectionString();
         }
     }
 
@@ -44,60 +42,70 @@ internal sealed class SqlServerTestDatabase : IAsyncDisposable
         return $"{DatabaseNamePrefix}{Guid.NewGuid():N}";
     }
 
-    internal static void ValidateTarget(string dataSource, string databaseName)
+    internal static void ValidateTarget(string dataSource, string expectedDataSource, string databaseName)
     {
-        if (!string.Equals(dataSource, LocalDbDataSource, StringComparison.OrdinalIgnoreCase))
+        if (string.IsNullOrWhiteSpace(expectedDataSource)
+            || !string.Equals(dataSource, expectedDataSource, StringComparison.OrdinalIgnoreCase))
         {
             throw new InvalidOperationException(
-                "Test veritabanı işlemi yalnızca sabit SQL Server LocalDB örneğinde çalışabilir.");
+                "Test veritabanı işlemi yalnızca bu test koşusunun SQL Server test konteynerinde çalışabilir.");
         }
 
-        if (!databaseName.StartsWith(DatabaseNamePrefix, StringComparison.Ordinal)
-            || !Guid.TryParseExact(databaseName[DatabaseNamePrefix.Length..], "N", out _))
+        ValidateDatabaseName(databaseName);
+    }
+
+    internal static void ValidateConnectionString(string connectionString, string expectedDataSource)
+    {
+        var builder = new SqlConnectionStringBuilder(connectionString);
+        ValidateTarget(builder.DataSource, expectedDataSource, builder.InitialCatalog);
+
+        if (builder.IntegratedSecurity || builder.Pooling)
         {
             throw new InvalidOperationException(
-                "Test veritabanı işlemi yalnızca benzersiz StockFlow test veritabanlarında çalışabilir.");
+                "Test veritabanı bağlantısı yalnızca konteynerin kendi kimliğini kullanmalı ve bağlantı havuzunu kapatmalıdır.");
         }
     }
 
+    /// <summary>
+    /// Veritabanına hiç bağlanmayan testler için: connection string içermeyen kayıt,
+    /// konteyner başlatmaz ve bağlantı denemesinde açıkça başarısız olur.
+    /// </summary>
     internal static void AddUninitializedDbContext(IServiceCollection services)
     {
         ArgumentNullException.ThrowIfNull(services);
 
-        var databaseName = GenerateDatabaseName();
-        var connectionString = BuildConnectionString(LocalDbDataSource, databaseName);
-        ValidateConnectionString(connectionString);
-
-        services.AddDbContext<ApplicationDbContext>(options =>
-            options.UseSqlServer(connectionString));
+        services.AddDbContext<ApplicationDbContext>(options => options.UseSqlServer());
     }
 
     internal void AddDbContext(IServiceCollection services)
     {
         ArgumentNullException.ThrowIfNull(services);
         ThrowIfDisposed();
-        EnsureSafeTarget();
+        var connectionString = GetSafeConnectionString();
 
         services.AddDbContext<ApplicationDbContext>(options =>
-            options.UseSqlServer(_connectionString));
+            options.UseSqlServer(connectionString));
     }
 
     internal ApplicationDbContext CreateDbContext(params IInterceptor[] interceptors)
     {
         ThrowIfDisposed();
-        EnsureSafeTarget();
         return CreateDbContextCore(interceptors);
     }
 
     internal async Task InitializeAsync()
     {
         ThrowIfDisposed();
-        EnsureSafeTarget();
 
         if (_initialized)
         {
             return;
         }
+
+        var target = await SqlServerTestContainer.GetTargetAsync();
+        _expectedDataSource = target.DataSource;
+        _connectionString = BuildConnectionString(target.MasterConnectionString, DatabaseName);
+        GetSafeConnectionString();
 
         try
         {
@@ -111,7 +119,7 @@ internal sealed class SqlServerTestDatabase : IAsyncDisposable
             if (cleanupException is not null)
             {
                 throw new AggregateException(
-                    "SQL Server LocalDB test veritabanı başlatılamadı ve güvenli temizlik tamamlanamadı.",
+                    "SQL Server test veritabanı başlatılamadı ve güvenli temizlik tamamlanamadı.",
                     initializationException,
                     cleanupException);
             }
@@ -119,7 +127,7 @@ internal sealed class SqlServerTestDatabase : IAsyncDisposable
             if (initializationException is SqlException)
             {
                 throw new InvalidOperationException(
-                    "SQL Server LocalDB test veritabanı başlatılamadı. Windows LocalDB kurulumunu ve MSSQLLocalDB örneğini doğrulayın.",
+                    "SQL Server test konteynerinde test veritabanı başlatılamadı.",
                     initializationException);
             }
 
@@ -136,12 +144,15 @@ internal sealed class SqlServerTestDatabase : IAsyncDisposable
 
         try
         {
-            await DeleteDatabaseAsync();
+            if (_connectionString is not null)
+            {
+                await DeleteDatabaseAsync();
+            }
         }
         catch (SqlException exception)
         {
             throw new InvalidOperationException(
-                "Geçici SQL Server LocalDB test veritabanı güvenli biçimde silinemedi.",
+                "Geçici SQL Server test veritabanı güvenli biçimde silinemedi.",
                 exception);
         }
         finally
@@ -150,15 +161,21 @@ internal sealed class SqlServerTestDatabase : IAsyncDisposable
         }
     }
 
-    private static string BuildConnectionString(string dataSource, string databaseName)
+    private static void ValidateDatabaseName(string databaseName)
     {
-        ValidateTarget(dataSource, databaseName);
-
-        return new SqlConnectionStringBuilder
+        if (!databaseName.StartsWith(DatabaseNamePrefix, StringComparison.Ordinal)
+            || !Guid.TryParseExact(databaseName[DatabaseNamePrefix.Length..], "N", out _))
         {
-            DataSource = dataSource,
+            throw new InvalidOperationException(
+                "Test veritabanı işlemi yalnızca benzersiz StockFlow test veritabanlarında çalışabilir.");
+        }
+    }
+
+    private static string BuildConnectionString(string masterConnectionString, string databaseName)
+    {
+        return new SqlConnectionStringBuilder(masterConnectionString)
+        {
             InitialCatalog = databaseName,
-            IntegratedSecurity = true,
             TrustServerCertificate = true,
             Pooling = false,
             ConnectTimeout = 30,
@@ -166,30 +183,22 @@ internal sealed class SqlServerTestDatabase : IAsyncDisposable
         }.ConnectionString;
     }
 
-    private static void ValidateConnectionString(string connectionString)
+    private string GetSafeConnectionString()
     {
-        var builder = new SqlConnectionStringBuilder(connectionString);
-        ValidateTarget(builder.DataSource, builder.InitialCatalog);
-
-        if (!builder.IntegratedSecurity
-            || builder.Pooling
-            || !string.IsNullOrEmpty(builder.UserID)
-            || !string.IsNullOrEmpty(builder.Password))
+        if (_connectionString is null || _expectedDataSource is null)
         {
             throw new InvalidOperationException(
-                "Test veritabanı bağlantısı tümleşik kimlik doğrulaması kullanmalı ve kimlik bilgisi içermemelidir.");
+                "Test veritabanı henüz başlatılmadı; önce InitializeAsync çağrılmalıdır.");
         }
-    }
 
-    private void EnsureSafeTarget()
-    {
-        ValidateConnectionString(_connectionString);
+        ValidateConnectionString(_connectionString, _expectedDataSource);
+        return _connectionString;
     }
 
     private ApplicationDbContext CreateDbContextCore(params IInterceptor[] interceptors)
     {
         var optionsBuilder = new DbContextOptionsBuilder<ApplicationDbContext>()
-            .UseSqlServer(_connectionString);
+            .UseSqlServer(GetSafeConnectionString());
 
         if (interceptors.Length > 0)
         {
@@ -201,7 +210,6 @@ internal sealed class SqlServerTestDatabase : IAsyncDisposable
 
     private async Task DeleteDatabaseAsync()
     {
-        EnsureSafeTarget();
         await using var dbContext = CreateDbContextCore();
         await dbContext.Database.EnsureDeletedAsync();
     }

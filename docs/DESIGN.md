@@ -71,7 +71,7 @@ Ayrıntılı iş listesi ve süre tahminleri [roadmap.md](roadmap.md) §6'dadır
 | **5** — Operasyonel Razor + API hibrit arayüz | Daraltılabilir yan menü, breadcrumb, hızlı arama; Admin Kullanıcı Yönetimi; tıklanabilir KPI'lar ve grafik kütüphanesiyle dashboard; API destekli asenkron arama ve canlı önizlemeli sipariş formu; isimle aranabilen stok defteri, ürün zaman çizelgesi, CSV dışa aktarım; teknik ad sızıntılarının temizliği ve gerçekçi sentetik demo kataloğu | Faz 4 kanıtı (API destekli ekranlar için) | Bütün akışların güncel ekran görüntüleri README'de; sınırsız `<select>` yüklemesi kalmamış |
 | **6** — Üretim kalitesi ve portföy vitrini | Multi-stage `Dockerfile` + `docker-compose.yml` ile tek komutla çalıştırma (geliştirme profili migration/demo seed); Serilog JSON logging, `CorrelationId`, `/health/live` ve `/health/ready`; Türkçe README vitrini, mimari diyagramlar, "Teknik Kararlar ve Ödünleşimler" ve varsa canlı demo / API dokümantasyonu bağlantısı | Faz 5 kanıtı; geliştirme profilinde otomatik migration için [DEC-003](DECISIONS.md#dec-003--otomatik-migration-yok-ve-yapılandırmada-fail-fast) yeniden değerlendirilir | Temiz makinede tek komutla açılış; CI yeşil; health check'ler sağlıklı |
 
-- Faz 0'daki Testcontainers geçişi [DEC-001](DECISIONS.md#dec-001--veritabanı-testlerinde-test-başına-izole-localdb) kararını etkiler; geçişle birlikte o kayıt `Geçersiz kılındı` olarak işaretlenir veya güncellenir.
+- Faz 0'daki Testcontainers geçişi [DEC-011](DECISIONS.md#dec-011--testcontainers-mssql-ile-test-başına-izole-veritabanı) ile tamamlandı; [DEC-001](DECISIONS.md#dec-001--veritabanı-testlerinde-test-başına-izole-localdb) `Geçersiz kılındı`.
 - Bir fazın bileşeni, o fazın kapısı açılmadan erkenden eklenmez; örneğin Faz 4 kapısı açılmadan JWT veya yazma amaçlı API eklenmez.
 
 ### 2.4 Eklenmeyenler `[KAPSAM DIŞI]`
@@ -395,7 +395,7 @@ Bu bölüm, bilinçli tasarım tercihlerini ve mevcut tasarımın açıkça bili
 | MediatR/CQRS/AutoMapper yok | Akış izlenebilirliği ve açık mapping; ek seremoni yok | Elle yazılmış projection kodu | Kalıcı (§2.4.1) |
 | Tipli `ServiceResult` (Validation / NotFound / BusinessRule) | Beklenen hataları exception'dan ayırır; HTTP eşlemesi deterministik | Tek hata taşır; çok alanlı hata birleştirilemez | Faz 1 (çoklu hata) |
 | Bağımlılıksız `OrderStockConfirmationPlanner` | Stok hesabı DB'siz test edilebilir; kalıcılaştırma ayrı tutulur | Planlama ve uygulama iki adımda | Korunur; Faz 2'de domain davranışına taşınabilir |
-| Gerçek SQL Server (LocalDB) testleri, InMemory yok | Constraint, transaction ve migration davranışı gerçek motorda kanıtlanır | Testler Windows + LocalDB gerektirir ([DEC-001](DECISIONS.md#dec-001--veritabanı-testlerinde-test-başına-izole-localdb)) | Faz 0 (Testcontainers; gerçek SQL Server ilkesi korunur) |
+| Gerçek SQL Server (Testcontainers) testleri, InMemory yok | Constraint, transaction ve migration davranışı gerçek motorda, Windows ve Linux'ta aynı imajla kanıtlanır | Testler çalışan Docker gerektirir; LocalDB geri dönüşü yok ([DEC-011](DECISIONS.md#dec-011--testcontainers-mssql-ile-test-başına-izole-veritabanı)) | Korunur |
 | Otomatik migration yok, secret'larda fail-fast | Şema değişikliği bilinçli adımdır; eksik yapılandırma sessizce geçmez | Kurulumda manuel `dotnet ef database update` | Faz 6'da yalnız geliştirme profili için yeniden değerlendirilir ([DEC-003](DECISIONS.md#dec-003--otomatik-migration-yok-ve-yapılandırmada-fail-fast)) |
 
 ### 10.2 Bilinen sınırlar
@@ -408,4 +408,4 @@ Bu bölüm, bilinçli tasarım tercihlerini ve mevcut tasarımın açıkça bili
 | **Sipariş numarası** | Kullanıcıya gösterilen numara 32 karakterlik GUID'dir. | Faz 1 |
 | **İş katmanı sunuma bağımlı** | Service sözleşmeleri `StockFlow.ViewModels.*` tiplerini kullanır. | Faz 2 |
 | **Tek fiyat modeli** | Product yalnızca `Price` taşır; Purchase siparişleri de bu değeri snapshot alır. Alış maliyeti, stok değerlemesi ve brüt kâr hesaplanamaz. | Faz 3, Paket 1 |
-| **Test platformu** | İlişkisel testler yalnızca Windows LocalDB'de çalışır; CI yoktur. | Faz 0 |
+| **CI yok** | İlişkisel testler Docker ile Windows ve Linux'ta çalışır ([DEC-011](DECISIONS.md#dec-011--testcontainers-mssql-ile-test-başına-izole-veritabanı)), ancak her push/PR'da otomatik koşum yoktur. | Faz 0 (GitHub Actions CI) |

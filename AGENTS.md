@@ -34,7 +34,7 @@ dotnet format StockFlow.slnx --verify-no-changes --no-restore
 powershell -NoProfile -ExecutionPolicy Bypass -File scripts/validate-repository-hygiene.ps1
 ```
 
-İlişkisel testler çalışan `(localdb)\MSSQLLocalDB` gerektirir; çalıştırılamayan testleri başarılı gibi raporlama.
+İlişkisel testler çalışan Docker (Linux konteyner modu) gerektirir; SQL Server'ı Testcontainers başlatır ([DEC-011](docs/DECISIONS.md)). Çalıştırılamayan testleri başarılı gibi raporlama.
 
 ## Hızlı Referans Haritası
 
