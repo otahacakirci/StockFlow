@@ -1,7 +1,5 @@
 # StockFlow
 
-[![CI](https://github.com/otahacakirci/StockFlow/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/otahacakirci/StockFlow/actions/workflows/ci.yml)
-
 StockFlow; küçük ve orta ölçekli işletmeler için kategori, ürün, müşteri, tedarikçi, satış/satın alma siparişi ve stok hareketlerini tek ASP.NET Core MVC uygulamasında yöneten örnek bir mini ERP projesidir. Uygulamanın temel değeri, Draft siparişlerin stoğu etkilememesi ve Confirm işleminin sipariş durumu, ürün stokları ile hareket geçmişini tek SQL transaction içinde tutarlı biçimde değiştirmesidir.
 
 ## Temel özellikler
@@ -35,8 +33,8 @@ StockFlow; küçük ve orta ölçekli işletmeler için kategori, ürün, müşt
 - ASP.NET Core MVC, Razor ve Bootstrap
 - ASP.NET Core Identity ve güvenli cookie oturumu
 - EF Core 10 ve Microsoft SQL Server provider
-- SQL Server LocalDB veya desteklenen tam SQL Server örneği (uygulama veritabanı)
-- xUnit, `Microsoft.AspNetCore.Mvc.Testing` ve Testcontainers (MSSQL)
+- SQL Server LocalDB veya desteklenen tam SQL Server örneği
+- xUnit ve `Microsoft.AspNetCore.Mvc.Testing`
 
 Uygulama tek MVC hostu içinde çalışır. Controller sınıfları doğrudan `ApplicationDbContext` kullanmaz; HTTP giriş/çıkışları ViewModel, iş ve stok kuralları Service katmanı üzerinden yürütülür.
 
@@ -46,9 +44,8 @@ Uygulama tek MVC hostu içinde çalışır. Controller sınıfları doğrudan `A
 - Windows geliştirme ortamında SQL Server LocalDB veya erişilebilir bir SQL Server örneği
 - PowerShell 5.1 ya da PowerShell 7
 - HTTPS geliştirme sertifikası
-- Testler için Docker: Windows'ta Linux konteyner modunda Docker Desktop, Linux'ta Docker Engine (`linux/amd64`; yaklaşık 2 GB boş bellek)
 
-LocalDB, uygulamanın yerel geliştirme veritabanı için önerilir; testler LocalDB kullanmaz. Tam SQL Server kullanılırken bağlantı hesabının mevcut `StockFlow` veritabanında migration uygulama yetkisi bulunmalıdır. LocalDB production veya çok kullanıcılı deployment hedefi değildir.
+LocalDB, yerel geliştirme ve test için önerilir. Tam SQL Server kullanılırken bağlantı hesabının mevcut `StockFlow` veritabanında migration uygulama yetkisi bulunmalıdır. LocalDB production veya çok kullanıcılı deployment hedefi değildir.
 
 ## İlk kurulum
 
@@ -159,17 +156,13 @@ Tam doğrulama akışı:
 dotnet restore StockFlow.slnx
 dotnet build StockFlow.slnx --no-restore
 dotnet test StockFlow.slnx --no-restore
-dotnet format StockFlow.slnx --verify-no-changes --no-restore
+powershell -NoProfile -ExecutionPolicy Bypass -File scripts/validate-agent-context.ps1
 powershell -NoProfile -ExecutionPolicy Bypass -File scripts/validate-repository-hygiene.ps1
 git diff --check
 git status --short
 ```
 
-Veritabanına dokunan testler, test koşusu başına bir kez başlatılan SQL Server konteynerinde (Testcontainers, `mcr.microsoft.com/mssql/server:2022-CU28-ubuntu-22.04`) çalışır. Her test benzersiz bir `StockFlow_Tests_<guid>` veritabanı oluşturur, migration uygular ve test sonunda yalnız bu geçici veritabanını siler. Konteynerin `sa` parolası her koşuda üretilir; kaynak kodda veya kaynak kontrollü yapılandırma dosyalarında durmaz. Koşu sonunda konteyneri Testcontainers kaldırır. İlk koşu imajı indirdiği için daha uzun sürer.
-
-Test altyapısı uygulamanın bağlantı ayarlarını veya User Secrets değerlerini okumaz. Docker kurulu değilse veya konteyner başlamazsa veritabanı testleri "ortam hatası" mesajıyla açıkça başarısız olur; LocalDB'ye, geliştirme veritabanına ya da EF Core InMemory sağlayıcısına geri dönülmez ve testler atlanmaz. Karar: [ADR-0009](docs/adr/0009-testcontainers-mssql-test-databases.md).
-
-CI ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)) aynı kontrolleri her push ve `main` hedefli pull request'te Ubuntu'da koşar; `dotnet` işi restore, build, test ve format, `repo-guards` işi guard testleri ile repo hijyenini içerir. Farklar: build `-p:TreatWarningsAsErrors=true` ile koşar (uyarı = hata), hijyen betiği Linux'ta `pwsh -NoProfile -File scripts/validate-repository-hygiene.ps1` ile çalışır ve ilk koşu SQL Server imajını indirdiği için uzun sürer.
+Veritabanına dokunan testler yalnız `(localdb)\MSSQLLocalDB` üzerinde, test başına benzersiz `StockFlow_Tests_<guid>` veritabanı oluşturur; migration uygular ve test sonunda yalnız bu geçici veritabanını siler. Test altyapısı uygulamanın bağlantı ayarlarını veya User Secrets değerlerini okumaz. LocalDB kullanılamıyorsa testler geliştirme veritabanına ya da EF Core InMemory sağlayıcısına geri dönmeden açıkça başarısız olur.
 
 ## Veri ve migration notları
 
@@ -178,19 +171,14 @@ CI ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)) aynı kontrolleri he
 - Demo veri eklenmesi şemayı değiştirmez ve yeni migration gerektirmez.
 - Confirmed ve Cancelled siparişler terminaldir; yeniden açılmaz, düzenlenmez veya fiziksel olarak silinmez.
 
-## Katkı akışı ve dal koruması
-
-- `main` korumalıdır: doğrudan push yoktur; her değişiklik `<tür>/<kısa-konu>` dalından, Conventional Commits mesajlı bir pull request ile gelir ([CLAUDE.md](CLAUDE.md) › Git akışı).
-- Birleştirmek için `dotnet` ve `repo-guards` CI kontrolleri yeşil olmalıdır; korumalı yollar (`.github/`, `.claude/`, `scripts/`, `docs/product-spec.md`, `docs/adr/`, `*.csproj`, `Program.cs` ve diğerleri) code owner incelemesi ister ([.github/CODEOWNERS](.github/CODEOWNERS)).
-- Ajanlar pull request açar; approve ve merge insandadır. Tek sahipli depoda sahip, kendi pull request'inde yönetici atlamasını yalnız PR sayfasından kullanır; doğrudan push kimseye açık değildir.
-
 ## Dokümantasyon haritası
 
+- [Ajan bağlam merkezi](docs/ai/README.md)
+- [Mevcut teknik durum](docs/ai/current-state.md)
 - [Kanonik ürün spesifikasyonu](docs/product-spec.md)
-- [Veritabanı şeması](docs/database-schema.md)
+- [Hedef mimari](docs/ai/architecture.md)
+- [Domain kuralları](docs/ai/domain-rules.md)
+- [Geliştirme iş akışı](docs/ai/development-workflow.md)
 - [Mimari karar kayıtları](docs/adr/README.md)
-- [Ajan tasarım belgeleri](docs/designs/README.md)
 
-## Yapay zekâ destekli geliştirme
-
-Proje Claude Code ajan sistemiyle geliştirilir ([ADR-0003](docs/adr/0003-claude-code-agentic-layer.md)). Giriş noktası kök [CLAUDE.md](CLAUDE.md) dosyasıdır; yola göre yüklenen kurallar `.claude/rules/`, playbook'lar `.claude/skills/`, dar yetkili roller `.claude/agents/` altındadır. Kritik sınırlar (`main`'e push yasağı, secret okuma yasağı, katman bazlı yazma kapsamları) `.claude/hooks/agentic/` guard'ı ile zorlanır. Teslim `/deliver`, inceleme `/review-changes`, kütüphane güncellemesi `/curate-knowledge` ile başlatılır.
+Yapay zekâ ajanları çalışmaya kök [AGENTS.md](AGENTS.md) dosyasından başlamalıdır.

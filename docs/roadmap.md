@@ -2,7 +2,7 @@
 title: "StockFlow Portföy Dönüşüm Yol Haritası"
 status: active
 authority: roadmap
-last_reviewed: "2026-11-20"
+last_reviewed: "2026-11-19"
 review_triggers:
   - roadmap-phase-completed
   - product-scope-change
@@ -13,7 +13,7 @@ review_triggers:
 
 Bu belge, 20 iş günlük staj MVP'sini güçlü bir **.NET Backend / Fullstack-Lite** portföy projesine dönüştürmek için yapılan tam kod tabanı incelemesinin bulgularını, kilitlenen stratejik kararları ve 7 fazlı tek uygulama yol haritasını içerir.
 
-> **Yetki sınırı:** Hedef ürün davranışı için [product-spec.md](product-spec.md) normatif kalmaya devam eder. Bu yol haritası öneridir; kapsam [product-spec.md](product-spec.md) › 10.1 Faz kapıları ile açılır ([ADR-0004](adr/0004-product-spec-v2-phase-gated-scope.md)). Bir fazın maddeleri yalnız o faz orada `Açık` iken ve gereksinimleri spesifikasyona işlendikten sonra koda geçirilir.
+> **Yetki sınırı:** Hedef ürün davranışı için [product-spec.md](product-spec.md) normatif kalmaya devam eder. Bu yol haritasındaki fazların bir kısmı mevcut MVP sözleşmesinin kapsam dışı saydığı bileşenleri açar; bu nedenle her yeni kapsam **Faz 0** ile başlayarak önce ürün spesifikasyonu v2 ve ilgili ADR kayıtlarıyla resmîleştirilir, ardından koda geçirilir.
 
 ---
 
@@ -31,7 +31,7 @@ Bu belge, 20 iş günlük staj MVP'sini güçlü bir **.NET Backend / Fullstack-
 
 ## 2. İnceleme Taban Çizgisi
 
-- **Derleme (19 Kasım 2026):** `StockFlow` ve `StockFlow.Tests` 0 hata, toplam 4 uyarı ile derleniyor. Uyarıların tamamı `System.Security.Cryptography.Pkcs` `9.0.11` geçişli bağımlılığındaki **NU1902** (orta) ve **NU1903** (yüksek) güvenlik açığı bildirimleridir. Bu durum [CLAUDE.md](../CLAUDE.md) › Bilinen ortam gerçekleri bölümünde kayıtlıdır; uyarılar giderildiğinde orası da güncellenir.
+- **Derleme (19 Kasım 2026):** `StockFlow` ve `StockFlow.Tests` 0 hata, toplam 4 uyarı ile derleniyor. Uyarıların tamamı `System.Security.Cryptography.Pkcs` `9.0.11` geçişli bağımlılığındaki **NU1902** (orta) ve **NU1903** (yüksek) güvenlik açığı bildirimleridir. [current-state.md](ai/current-state.md) hâlâ "0 uyarı" bildirdiği için güncel durumla ayrışmaktadır.
 - **Test tabanı:** 11 Kasım 2026 yerel LocalDB doğrulamasında 303 testin 303'ü geçmiş; ancak ilişkisel testler Windows LocalDB'ye bağımlı olduğundan çapraz platform/CI koşumu henüz yoktur.
 - **Kod dağılımı (Migration hariç 12.181 satır):** `Services` 3.740, `Views` 3.231, `Controllers` 2.051, `wwwroot` 1.095, `Data` 944, `ViewModels` 678, `Entities` **166 satır**.
 - **Test dağılımı (10.182 satır):** `Controllers` **4.098 satır** (103 metot / 155 vaka), `Services` 3.916 satır (85 metot), [OrderServiceTests.cs](../StockFlow.Tests/Services/OrderServiceTests.cs) yalnızca **11 test**.
@@ -110,7 +110,7 @@ Bu belge, 20 iş günlük staj MVP'sini güçlü bir **.NET Backend / Fullstack-
 - CI, Docker ve Linux üzerinde çalışabilen ilişkisel test altyapısı yoktur; uygulama 4 manuel secret + manuel migration olmadan ayağa kalkmaz.
 - Git'te takip edilen `docs/~$ockFlow_Proje_Tanitim_ve_Ozellikler.docx` Word geçici kilit dosyası, ~8 MB `docs/presentation/` ikili dosyaları ve `StockFlow/ApplicationDbContext.dgml` depoyu şişirir.
 - [DemoDataCatalog.cs](../StockFlow/Data/DemoDataCatalog.cs) `"Kurgusal..."` ve `"Demo..."` önekleri kullanır; ekran görüntülerinde ürün gerçekçiliğini zayıflatır.
-- Ajan bağlamı artık eski `AGENTS.md` / `docs/ai/` sistemi yerine [CLAUDE.md](../CLAUDE.md) ve `.claude/` altındaki kurallar, skill'ler, roller ve guardrail'lerle yönetilir ([ADR-0003](adr/0003-claude-code-agentic-layer.md)); ancak insan mühendisler için mimari ödünleşim ADR'leri, diyagramlar ve ekran görüntüleri hâlâ eksiktir.
+- Mevcut dokümantasyon ağırlıklı olarak yapay zekâ ajanlarına yazılmıştır; insan mühendisler için mimari ödünleşim ADR'leri, diyagramlar ve ekran görüntüleri eksiktir.
 
 ---
 
@@ -136,24 +136,16 @@ flowchart TD
 
 ## 6. Uygulama Yol Haritası (7 Faz)
 
-Her faz, önceki fazın tüm testleri yeşilken başlar. Kapsam veya mimari değiştikçe [product-spec.md](product-spec.md) ve ilgili ADR, davranış değiştikçe `.claude/rules/editing-discipline.md` › Dokümantasyon tablosundaki belgeler aynı değişiklik kümesinde güncellenir.
-
-### Ajan sistemiyle uygulama
-
-- **Yetki sırası:** Bu yol haritası normatif değildir. Bir fazın açtığı kapsam (4 proje, REST API, JWT, Docker vb.) `product-spec.md` › 10.1'de faz kapılıdır ve [CLAUDE.md](../CLAUDE.md) › Değişmez proje sınırları bu ayrımı izler. Faz yalnız insan onaylı PR ile `Açık` olur; fazın gereksinimleri ve etkilenen `.claude/rules/*` aynı değişiklik kümesinde güncellenir. Ajanlar faz kapılı bileşeni kapısı `Açık` olmadan veya yalnız "roadmap'te var" diye eklemez.
-- **Teslim:** Her faz maddesi ayrı bir iş olarak `/deliver <madde>` ile yürür: `planner` `docs/designs/` altına tasarım yazar → insan onaylar → `data-` / `service-` / `web-implementer` kendi katmanını test-first uygular → ana oturum done gate'i (build + test + format) doğrular → `reviewer` taslak inceleme hazırlar → PR, merge insanda.
-- **Kütüphane bakımı:** Bir faz yeni bir konvansiyon getirdiğinde (ör. RowVersion/409 eşlemesi, ProblemDetails) `/curate-knowledge <yol>` ile kural veya skill'e dönüştürülür. Rol kapsamlarını değiştiren yapısal fazlardan sonra `agentic-repo-setup` update mode'da yeniden çalıştırılır.
-- **Onay gerektiren adımlar:** csproj/paket, `Program.cs`, `appsettings*.json`, `.github/workflows/**`, `scripts/*.ps1` ve `product-spec.md` değişiklikleri guard tarafından insan onayına bağlıdır; `dotnet ef database update|drop` ve `dotnet add package` da onay ister.
+Her faz, önceki fazın tüm testleri yeşilken başlar. Davranış değiştikçe [current-state.md](ai/current-state.md), kapsam veya mimari değiştikçe [product-spec.md](product-spec.md) ve ilgili ADR aynı değişiklik kümesinde güncellenir.
 
 ### Faz 0 — Zemin, Sözleşme v2, Depo Hijyeni ve CI/CD (1–2 gün)
-- [product-spec.md](product-spec.md) **v2** güncellemesi (portföy kapsamını ve Faz 1–6 kapılarını resmen aç). Aynı değişiklikte [CLAUDE.md](../CLAUDE.md) › Değişmez proje sınırları / Asla yapma listesi ve kapsam dışı bileşenleri anan `.claude/rules/*` maddeleri v2'ye uyarlanır; guard `policy.json` içindeki gerekçeler gözden geçirilir (`/curate-knowledge`, code owner incelemesi).
+- [product-spec.md](product-spec.md) **v2** güncellemesi (portföy kapsamını ve Faz 1–6 kapılarını resmen aç; gerekirse [validate-agent-context.ps1](../scripts/validate-agent-context.ps1) tablo/diyagram/AC kontrollerini yeni sürüme uyarla).
 - **4 gerçek mühendislik ADR'si:** *(1) Yalın 4 projeli mimari ve neden MediatR/Generic Repo kullanılmadığı, (2) Stok eşzamanlılık stratejisi, (3) `SaleOrder` vs `PurchaseOrder` model kararı, (4) Hibrit Cookie + JWT kimlik doğrulama.*
 - `System.Security.Cryptography.Pkcs` NU1902/NU1903 güvenlik uyarılarının giderilmesi.
 - Depo hijyeni: `docs/~$ockFlow_Proje_Tanitim_ve_Ozellikler.docx`, şablon artığı `HomeController.Privacy` / `Views/Home/Privacy.cshtml`, `StockFlow/ApplicationDbContext.dgml` ve ~8 MB `docs/presentation/` ikili dosyalarının temizlenmesi/arşivlenmesi.
-- **Testcontainers (MSSQL)** entegrasyonu ile ilişkisel testlerin Linux üzerinde çalışır hâle getirilmesi + **GitHub Actions CI** workflow'u. Bu, LocalDB kararını değiştirdiği için [ADR-0002](adr/0002-isolated-localdb-test-databases.md) yerine geçen yeni bir ADR ile birlikte `.claude/rules/testing.md` ve CLAUDE.md › Bilinen ortam gerçekleri güncellenir.
-- CI workflow'u build, test ve `dotnet format StockFlow.slnx --verify-no-changes --no-restore` yanında guard testlerini (`node .claude/hooks/agentic/test-guard.mjs`) ve repo hijyeni betiğini koşar. GitHub'da `main` için branch protection: PR zorunlu, CI zorunlu ve "Require review from Code Owners" (`.github/CODEOWNERS`).
+- **Testcontainers (MSSQL)** entegrasyonu ile ilişkisel testlerin Linux üzerinde çalışır hâle getirilmesi + **GitHub Actions CI** workflow'u.
 
-**Bittiğinin kanıtı:** Her push/PR'da Ubuntu runner üzerinde 0 hata, 0 uyarı ve tüm testler yeşil; depo hijyeni, format ve guard testleri temiz; `main` branch protection etkin.
+**Bittiğinin kanıtı:** Her push/PR'da Ubuntu runner üzerinde 0 hata, 0 uyarı ve tüm testler yeşil; depo hijyeni ve ajan bağlam doğrulamaları temiz.
 
 ### Faz 1 — Çekirdek Veri Bütünlüğü, Eşzamanlılık ve Stok Defteri (3–4 gün)
 - `Product` ve `Order` üzerine `RowVersion` (`IsRowVersion()`) eklenmesi; sipariş onayında deterministik ürün ID sırasıyla kilitleme / optimistic concurrency ve çakışmada güvenli `409 Conflict` dönüşü.
@@ -162,8 +154,6 @@ Her faz, önceki fazın tüm testleri yeşilken başlar. Kapsam veya mimari değ
 - Yeni ürün açılış stoğunun `OpeningBalance` hareketi üretmesi.
 - `OrderStockConfirmationPlanner`'ın ilk üründe durmak yerine **tüm yetersiz stok kalemlerini** (ürün adı, SKU, istenen, mevcut) raporlaması; `ServiceResult`'ın çoklu alan hatası taşıması.
 - GUID yerine insan-okunur sıralı sipariş numaraları (`SO-2026-00001`, `PO-2026-00001`); tüm tarihlerde tutarlı UTC `DateTimeOffset` ve yarı-açık tarih filtresi (`< EndDate + 1 gün`).
-
-- Stok defteri değişmezi, yeni hareket türleri ve 409 eşlemesi `.claude/rules/orders-stock.md`, `services.md` ve `web-layer.md` içine işlenir (bugünkü "StockMovement yalnız Confirm'de" kuralı `OpeningBalance` ile değişir).
 
 **Bittiğinin kanıtı:** Paralel `Task.WhenAll` eşzamanlı onay testleri (overselling ve double-confirm imkânsız) + *"tüm ürünler için hareket net toplamı == mevcut stok"* değişmez testi.
 
@@ -174,9 +164,7 @@ Her faz, önceki fazın tüm testleri yeşilken başlar. Kapsam veya mimari değ
 - DRY temizliği: `AppControllerBase`, merkezi `ServiceResult -> IActionResult` eşleyicisi, tek `Pagination` ViewComponent/TagHelper, tek parametreli `Shared/NotFound.cshtml`, merkezi enum display yardımcıları, aktif menü TagHelper'ı; `ProductService.UpdateAsync`'teki boşa atılan `CanDelete` sorgularının ve başarısız olamayan sorgulardaki gereksiz `ServiceResult` sarmalayıcılarının temizlenmesi.
 - 4.098 satırlık kırılgan controller stub testlerinin sadeleştirilip ağırlığın domain, eşzamanlılık ve gerçek HTTP entegrasyon testlerine kaydırılması.
 
-- **Ajan sistemi güncellemesi:** Proje ayrımı rol kapsamlarını ve kural glob'larını geçersiz kılar. Ayrımla aynı değişiklik kümesinde `agentic-repo-setup` update mode'da çalıştırılır: implementer rolleri yeni projelere göre yeniden tanımlanır (ör. domain / application / infrastructure / web), `.claude/hooks/agentic/policy.json` yazma kapsamları ve korumalı yollar (taşınan migration dosyaları), `.claude/rules/*` `paths:` glob'ları, `add-management-slice` tarifi ve CLAUDE.md mimari tablosu güncellenir. Implementer'lar kapsamları dışında kalan taşımayı yapamayacağı için proje ayrımının kendisi ana oturumda insan onaylı adımlarla yürütülür.
-
-**Bittiğinin kanıtı:** NetArchTest mimari kuralları yeşil; toplam kod tekrarı ciddi biçimde azalmış; mevcut davranışlarda sıfır regresyon; `agentic-repo-setup` doğrulayıcısı 0 hata ve guard testleri yeşil.
+**Bittiğinin kanıtı:** NetArchTest mimari kuralları yeşil; toplam kod tekrarı ciddi biçimde azalmış; mevcut davranışlarda sıfır regresyon.
 
 ### Faz 3 — Gerçek Envanter Domain Derinliği: 4 Çekirdek Paket (5–7 gün)
 1. **Alış Maliyeti, Ağırlıklı Ortalama Maliyet (MAC) ve Stok Değerlemesi:** `Product` üzerinde `UnitCost` (ağırlıklı ortalama maliyet) ve `SalePrice` (satış fiyatı) ayrımı. Purchase Order satırlarında gerçek tedarikçi alış birim maliyeti girilir; onayda MAC otomatik güncellenir; toplam envanter değeri ve satış brüt kâr marjı hesaplanır.
@@ -196,8 +184,6 @@ Her faz, önceki fazın tüm testleri yeşilken başlar. Kapsam veya mimari değ
 - Güncelleme/onay uçlarında `RowVersion` tabanlı **`ETag` / `If-Match`** optimistic concurrency (`412 Precondition Failed`).
 - **OpenAPI + Scalar/Swagger UI** etkileşimli sözleşme dokümantasyonu ve **Rate Limiting**.
 
-- API katmanı için `paths:` kapsamlı yeni bir `.claude/rules/` kuralı (ProblemDetails eşlemesi, JWT/Cookie ayrımı, idempotency, ETag) ve gerekirse ayrı bir API implementer rolü `/curate-knowledge` ile eklenir.
-
 **Bittiğinin kanıtı:** Gerçek HTTP API entegrasyon testleri (JWT 401/403, ProblemDetails, idempotency tekrar koruması, `If-Match` çakışma testi).
 
 ### Faz 5 — Modern, Operasyonel Razor + API Hibrit Arayüz (4–6 gün)
@@ -213,7 +199,5 @@ Her faz, önceki fazın tüm testleri yeşilken başlar. Kapsam veya mimari değ
 - **Tek Komutla Çalıştırma:** Multi-stage `Dockerfile` + `docker-compose.yml` (`stockflow-web` + `sqlserver` + otomatik geliştirme migration/demo seed profili) ile temiz makinede tek `docker compose up` komutuyla açılış.
 - **Observability:** Serilog yapılandırılmış JSON logging, `CorrelationId` middleware, `/health/live` ve `/health/ready` health check uçları.
 - **Portföy Vitrini:** Türkçe ana `README.md` içinde mimari diyagramlar, ekran görüntüleri / GIF akışları, *"Teknik Kararlar ve Ödünleşimler"* özeti (eşzamanlılık çözümü, stok defteri değişmezi, neden MediatR/Generic Repo seçilmediği) ve canlı demo / Swagger bağlantısı.
-
-- `Dockerfile` ve `docker-compose.yml` dağıtım yapılandırmasıdır; eklendiklerinde guard `approvalPaths` listesine alınır, `docker compose` ile veri silen komutlar (`down -v`) `shell.ask` kuralına eklenir.
 
 **Bittiğinin kanıtı:** Temiz bir makinede tek komutla ayağa kalkar; CI yeşil, health check'ler sağlıklı ve README portföy sunumuna hazırdır.
