@@ -165,6 +165,17 @@ public sealed class MvcAcceptanceTests : MvcIntegrationTestBase
     }
 
     [Fact]
+    public async Task TemplateLeftoverPrivacyPage_IsNotServed()
+    {
+        using var client = CreateClient();
+        await LoginSuccessfullyAsync(client, StockFlowWebApplicationFactory.AdminEmail);
+
+        using var response = await client.GetAsync("/Home/Privacy");
+
+        Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+    }
+
+    [Fact]
     public async Task AdminPost_RequiresAntiforgeryAndSuccessfulMutationShowsNotification()
     {
         using var client = CreateClient();

@@ -42,7 +42,7 @@ Hiçbir controller `ApplicationDbContext` kullanmaz. Beklenen Service sonucu eş
 | Dosya | Sorumluluk |
 |---|---|
 | `AccountController.cs` | Login/logout (`lockoutOnFailure: true`, `Url.IsLocalUrl` kontrolü), erişim reddi sayfası. |
-| `HomeController.cs` | Dashboard (`IDashboardService`, Admin/Employee), hata sayfası. `Privacy` şablon artığı hâlâ mevcut. |
+| `HomeController.cs` | Dashboard (`IDashboardService`, Admin/Employee), hata sayfası. |
 | `CategoriesController.cs` | Liste/detay Admin+Employee; create/edit/delete yalnız Admin. Bağlı ürünü olan kategoride silme 409. |
 | `ProductsController.cs` | `IProductService` + kategori seçimleri için `ICategoryService`. Yazma uçları yalnız Admin. Edit POST modeli `StockQuantity` taşımaz. |
 | `CustomersController.cs` | Liste/detay/create/edit Admin+Employee; Delete GET/POST yalnız Admin. |
@@ -139,7 +139,7 @@ Confirm (OrdersController POST, yalnız Admin)
 
 ## 6. Doğrulanmış Taban Çizgisi
 
-- **Build (2 Aralık 2026):** `dotnet build StockFlow.slnx --no-restore` → 0 hata. Uyarılar: geçişli `System.Security.Cryptography.Pkcs` 9.0.11 için NU1902 (orta) ve NU1903 (yüksek) güvenlik bildirimleri.
+- **Build (2 Aralık 2026):** `dotnet build StockFlow.slnx --no-restore` → 0 hata, 0 uyarı; `dotnet list package --vulnerable --include-transitive` temiz (geçişli `System.Security.Cryptography.Pkcs`, `StockFlow` ve `StockFlow.Tests` projelerinde `10.0.15` olarak doğrudan sabitlenmiştir).
 - **Testler:** 235 `[Fact]`/`[Theory]` metodu (teori vakalarıyla ~303 test). Son tam yeşil koşu LocalDB üzerinde raporlanmıştır; ilişkisel testler kurulu ve çalışan `(localdb)\MSSQLLocalDB` gerektirir. Bu makinede LocalDB otomatik örnek hatası daha önce görülmüştür — testleri çalıştırmadan "geçti" deme.
 
 ## 7. Bilinen Boşluklar (koddaki durum)
@@ -148,7 +148,6 @@ Confirm (OrdersController POST, yalnız Admin)
 
 - Controller'lar arasında tekrar eden yardımcılar (`NotFoundView`, `GetLocalReturnUrl`, hata modeli) ve 6 ayrı `NotFound.cshtml`; `Customer`/`Supplier` Service ve controller'ları yapısal olarak benzer.
 - UI'da teknik ad sızıntıları (`StockIn`/`StockOut`, `OrderService` ifadeleri) ve stok hareketi filtresinde ham ID girişi.
-- `Home/Privacy` şablon artığı ve `StockFlow/ApplicationDbContext.dgml` diyagram dosyası depoda.
 - Uygulama migration'ları otomatik uygulamaz; çalışma için dört `IdentitySeed` değeri ve bağlantı dizesi zorunludur.
 
 ## 8. Onaylı, Henüz Uygulanmamış Kararlar
