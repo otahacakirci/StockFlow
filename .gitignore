@@ -41,3 +41,10 @@ secrets.json
 .DS_Store
 Thumbs.db
 Desktop.ini
+
+# Visual Studio generated diagrams and Word lock files
+*.dgml
+~$*
+
+# Binary presentation exports
+docs/presentation/
