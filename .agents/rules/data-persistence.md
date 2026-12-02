@@ -11,6 +11,7 @@ description: "EF Core kalıcılık, migration, seed ve yapılandırma kuralları
 - Para alanları `decimal(18,2)`; uzunluklar mevcut sınırlarla (ViewModel doğrulaması ve Service kurallarıyla aynı) tanımlanır.
 - Tek tablo invariant'ları CHECK constraint (`CK_<Tablo>_<Kural>`), benzersizlik `UX_<Tablo>_<Alanlar>`, sorgu indeksleri `IX_<Tablo>_<Alanlar>` adını taşır.
 - Bütün FK'lar `DeleteBehavior.Restrict`; cascade silme ekleme. Geçmiş koruması hem FK hem Service kuralıyla sağlanır.
+- Kısıt ihlali sınıflandırması yalnız `Data/SqlServerConstraintViolation.cs` içindedir. Bir Service'in yarışabileceği benzersiz indeks veya FK eklenir ya da yeniden adlandırılırsa `Data/DatabaseConstraintNames.cs`, Service eşlemesi ve şema adı testi aynı değişiklikte güncellenir ([DEC-013](../../docs/DECISIONS.md)).
 - Zaman damgaları UTC'dir (`SYSUTCDATETIME()` varsayılanı).
 - Eşzamanlı yazılan entity'ler (`Product`, `Order`) `byte[] RowVersion` taşır ve configuration'da `IsRowVersion()` ile eşlenir (BR-CONC-01).
 - Kilit ipuçlu SQL (`WITH (UPDLOCK, ROWLOCK)`) yalnızca `Data/SqlServerConcurrency.cs` içindedir; Service'ler `LockOrderForUpdateAsync` / `LockProductsForUpdateAsync` kullanır, ham SQL yazmaz. Bu metotlar açık transaction ister ve önceden izlenen varlığı kilit sonrası yeniden yükler ([DEC-008](../../docs/DECISIONS.md)).

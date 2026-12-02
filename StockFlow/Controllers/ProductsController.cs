@@ -93,6 +93,7 @@ public sealed class ProductsController(
         if (IsFormError(result.Error))
         {
             AddValidationError(result.Error!);
+            Response.StatusCode = StatusCodes.Status400BadRequest;
             return await CreateFormViewAsync(
                 input,
                 cancellationToken,
@@ -172,6 +173,7 @@ public sealed class ProductsController(
         if (IsFormError(result.Error))
         {
             AddValidationError(result.Error!);
+            Response.StatusCode = StatusCodes.Status400BadRequest;
             return await ReloadEditFormAsync(
                 id,
                 input,

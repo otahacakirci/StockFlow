@@ -46,7 +46,7 @@ public sealed class TrackedPersistenceTests
     }
 
     [Fact]
-    public async Task TrySaveChangesAsync_WhenConcurrencyConflict_LogsConflictClearsTrackerAndReturnsFalse()
+    public async Task TrySaveChangesAsync_WhenConcurrencyConflict_LogsExpectedClearsTrackerAndReturnsError()
     {
         var conflict = new DbUpdateConcurrencyException("Test satır sürümü çakışması.");
         await using var dbContext = CreateThrowingContext(conflict);
@@ -54,15 +54,39 @@ public sealed class TrackedPersistenceTests
         Exception? loggedConflict = null;
         var unexpectedLogged = false;
 
-        var saved = await TrackedPersistence.TrySaveChangesAsync(
+        var error = await TrackedPersistence.TrySaveChangesAsync(
             dbContext,
-            exception => loggedConflict = exception,
+            ExpectingConcurrencyConflict(),
+            (exception, _) => loggedConflict = exception,
             _ => unexpectedLogged = true,
             CancellationToken.None);
 
-        Assert.False(saved);
+        Assert.Same(ConflictError, error);
         Assert.Same(conflict, loggedConflict);
         Assert.False(unexpectedLogged);
+        Assert.Empty(dbContext.ChangeTracker.Entries());
+    }
+
+    [Fact]
+    public async Task TrySaveChangesAsync_WhenConcurrencyConflictIsNotExpected_LogsUnexpectedAndRethrows()
+    {
+        var conflict = new DbUpdateConcurrencyException("Test satır sürümü çakışması.");
+        await using var dbContext = CreateThrowingContext(conflict);
+        dbContext.Customers.Add(new Customer { Name = "Tracked customer" });
+        var expectedLogged = false;
+        Exception? loggedException = null;
+
+        var thrown = await Assert.ThrowsAsync<DbUpdateConcurrencyException>(() =>
+            TrackedPersistence.TrySaveChangesAsync(
+                dbContext,
+                new ExpectedSaveFailures(new Dictionary<string, ServiceError>()),
+                (_, _) => expectedLogged = true,
+                exception => loggedException = exception,
+                CancellationToken.None));
+
+        Assert.Same(conflict, thrown);
+        Assert.Same(conflict, loggedException);
+        Assert.False(expectedLogged);
         Assert.Empty(dbContext.ChangeTracker.Entries());
     }
 
@@ -72,19 +96,20 @@ public sealed class TrackedPersistenceTests
         var failure = new TestPersistenceException();
         await using var dbContext = CreateThrowingContext(failure);
         dbContext.Customers.Add(new Customer { Name = "Tracked customer" });
-        var conflictLogged = false;
+        var expectedLogged = false;
         Exception? loggedException = null;
 
         var thrown = await Assert.ThrowsAsync<TestPersistenceException>(() =>
             TrackedPersistence.TrySaveChangesAsync(
                 dbContext,
-                _ => conflictLogged = true,
+                ExpectingConcurrencyConflict(),
+                (_, _) => expectedLogged = true,
                 exception => loggedException = exception,
                 CancellationToken.None));
 
         Assert.Same(failure, thrown);
         Assert.Same(failure, loggedException);
-        Assert.False(conflictLogged);
+        Assert.False(expectedLogged);
         Assert.Empty(dbContext.ChangeTracker.Entries());
     }
 
@@ -99,13 +124,24 @@ public sealed class TrackedPersistenceTests
         var thrown = await Assert.ThrowsAsync<OperationCanceledException>(() =>
             TrackedPersistence.TrySaveChangesAsync(
                 dbContext,
-                _ => logCalled = true,
+                ExpectingConcurrencyConflict(),
+                (_, _) => logCalled = true,
                 _ => logCalled = true,
                 CancellationToken.None));
 
         Assert.Same(cancellation, thrown);
         Assert.False(logCalled);
         Assert.Empty(dbContext.ChangeTracker.Entries());
+    }
+
+    private static readonly ServiceError ConflictError = new(
+        ServiceErrorCategory.Conflict,
+        "test.concurrency_conflict",
+        "Test çakışması.");
+
+    private static ExpectedSaveFailures ExpectingConcurrencyConflict()
+    {
+        return new ExpectedSaveFailures(new Dictionary<string, ServiceError>(), ConflictError);
     }
 
     private static ApplicationDbContext CreateThrowingContext(Exception exception)

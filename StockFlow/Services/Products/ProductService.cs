@@ -178,7 +178,15 @@ internal sealed class ProductService(
         };
 
         dbContext.Products.Add(product);
-        await PersistChangesAsync("create", product, cancellationToken);
+        var saveError = await TryPersistChangesAsync(
+            "create",
+            product,
+            new ExpectedSaveFailures(WriteConstraintErrors()),
+            cancellationToken);
+        if (saveError is not null)
+        {
+            return ServiceResult<ProductViewModel>.Failure(saveError);
+        }
 
         logger.LogInformation("Product {ProductId} created.", product.Id);
         return ServiceResult<ProductViewModel>.Success(ToViewModel(
@@ -240,9 +248,14 @@ internal sealed class ProductService(
         product.MinimumStockQuantity = validatedInput.MinimumStockQuantity;
         product.CategoryId = validatedInput.CategoryId;
 
-        if (!await TryPersistChangesAsync("update", product, cancellationToken))
+        var saveError = await TryPersistChangesAsync(
+            "update",
+            product,
+            new ExpectedSaveFailures(WriteConstraintErrors(), ProductConcurrencyConflictError()),
+            cancellationToken);
+        if (saveError is not null)
         {
-            return ServiceResult<ProductViewModel>.Failure(ProductConcurrencyConflictError());
+            return ServiceResult<ProductViewModel>.Failure(saveError);
         }
 
         var canDelete = !await dbContext.OrderItems.AnyAsync(
@@ -284,16 +297,24 @@ internal sealed class ProductService(
                 product.Id,
                 hasOrderItems,
                 hasStockMovements);
-            return ServiceResult.Failure(CreateError(
-                ServiceErrorCategory.BusinessRule,
-                ProductServiceErrorCodes.ProductHasHistory,
-                "Sipariş kalemi veya stok hareketi geçmişi bulunan ürün fiziksel olarak silinemez."));
+            return ServiceResult.Failure(ProductHasHistoryError());
         }
 
         dbContext.Products.Remove(product);
-        if (!await TryPersistChangesAsync("delete", product, cancellationToken))
+        var saveError = await TryPersistChangesAsync(
+            "delete",
+            product,
+            new ExpectedSaveFailures(
+                new Dictionary<string, ServiceError>
+                {
+                    [DatabaseConstraintNames.OrderItemProductForeignKey] = ProductHasHistoryError(),
+                    [DatabaseConstraintNames.StockMovementProductForeignKey] = ProductHasHistoryError()
+                },
+                ProductConcurrencyConflictError()),
+            cancellationToken);
+        if (saveError is not null)
         {
-            return ServiceResult.Failure(ProductConcurrencyConflictError());
+            return ServiceResult.Failure(saveError);
         }
 
         logger.LogInformation("Product {ProductId} deleted.", productId);
@@ -338,10 +359,7 @@ internal sealed class ProductService(
             .SingleOrDefaultAsync(cancellationToken);
 
         return categoryName is null
-            ? ServiceResult<string>.Failure(CreateError(
-                ServiceErrorCategory.NotFound,
-                CategoryServiceErrorCodes.CategoryNotFound,
-                "Kategori bulunamadı."))
+            ? ServiceResult<string>.Failure(CategoryNotFoundError())
             : ServiceResult<string>.Success(categoryName);
     }
 
@@ -356,41 +374,55 @@ internal sealed class ProductService(
             cancellationToken);
     }
 
-    private async Task PersistChangesAsync(
+    // Beklenen kısıt ihlali veya eşzamanlılık çakışmasında tipli hatayı döner; diğer hatalar yeniden fırlar.
+    private Task<ServiceError?> TryPersistChangesAsync(
         string operation,
         Product product,
-        CancellationToken cancellationToken)
-    {
-        await TrackedPersistence.SaveChangesAsync(
-            dbContext,
-            exception => logger.LogError(
-                exception,
-                "Product persistence operation {Operation} failed for product {ProductId}.",
-                operation,
-                product.Id),
-            cancellationToken);
-    }
-
-    // RowVersion uyuşmazlığı (ör. eşzamanlı onayın stok yazımı) veya deadlock kurbanında false döner; diğer hatalar yeniden fırlar.
-    private Task<bool> TryPersistChangesAsync(
-        string operation,
-        Product product,
+        ExpectedSaveFailures expectedFailures,
         CancellationToken cancellationToken)
     {
         var productId = product.Id;
         return TrackedPersistence.TrySaveChangesAsync(
             dbContext,
-            exception => logger.LogWarning(
+            expectedFailures,
+            (exception, error) => logger.LogWarning(
                 exception,
-                "Product persistence operation {Operation} for product {ProductId} rejected because of a concurrency conflict.",
+                "Product persistence operation {Operation} for product {ProductId} rejected with error code {ErrorCode}.",
                 operation,
-                productId),
+                productId,
+                error.Code),
             exception => logger.LogError(
                 exception,
                 "Product persistence operation {Operation} failed for product {ProductId}.",
                 operation,
                 productId),
             cancellationToken);
+    }
+
+    // Ön kontrol ile yazım arasındaki yarışlar, ön kontrolle aynı sonucu üretir (DEC-013).
+    private static Dictionary<string, ServiceError> WriteConstraintErrors()
+    {
+        return new Dictionary<string, ServiceError>
+        {
+            [DatabaseConstraintNames.ProductSkuUniqueIndex] = DuplicateSkuError(),
+            [DatabaseConstraintNames.ProductCategoryForeignKey] = CategoryNotFoundError()
+        };
+    }
+
+    private static ServiceError CategoryNotFoundError()
+    {
+        return CreateError(
+            ServiceErrorCategory.NotFound,
+            CategoryServiceErrorCodes.CategoryNotFound,
+            "Kategori bulunamadı.");
+    }
+
+    private static ServiceError ProductHasHistoryError()
+    {
+        return CreateError(
+            ServiceErrorCategory.BusinessRule,
+            ProductServiceErrorCodes.ProductHasHistory,
+            "Sipariş kalemi veya stok hareketi geçmişi bulunan ürün fiziksel olarak silinemez.");
     }
 
     private static ServiceError ProductConcurrencyConflictError()

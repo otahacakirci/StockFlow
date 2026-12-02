@@ -1,0 +1,195 @@
+using System.Net;
+using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.AspNetCore.TestHost;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+using StockFlow.Data;
+using StockFlow.Entities;
+using StockFlow.Tests.Infrastructure;
+
+namespace StockFlow.Tests.Integration;
+
+/// <summary>
+/// Benzersizlik ve FK yarışlarının gerçek pipeline'da 500 yerine 400/409 döndüğünü kanıtlar (AC-13).
+/// </summary>
+public sealed class MvcConstraintRaceTests : MvcIntegrationTestBase
+{
+    private const string RacingSku = "MVC-RACE-SKU";
+
+    [Fact]
+    public async Task ProductCreate_WhenSkuRaceOccurs_Returns400WithFieldMessage()
+    {
+        var categoryId = await SeedCategoryAsync();
+
+        var (status, html) = await PostDuringRaceAsync<Product>(
+            EntityState.Added,
+            async () => await SeedProductAsync(categoryId, RacingSku),
+            "/Products/Create",
+            ("Input.Name", "Yarışan ürün"),
+            ("Input.Sku", RacingSku),
+            ("Input.Price", "10,00"),
+            ("Input.StockQuantity", "0"),
+            ("Input.MinimumStockQuantity", "0"),
+            ("Input.CategoryId", categoryId.ToString()));
+
+        Assert.Equal(HttpStatusCode.BadRequest, status);
+        Assert.Contains("Bu SKU başka bir ürün tarafından kullanılıyor.", html, StringComparison.Ordinal);
+        Assert.Contains($"value=\"{RacingSku}\"", html, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task ProductEdit_WhenSkuRaceOccurs_Returns400WithFieldMessage()
+    {
+        var categoryId = await SeedCategoryAsync();
+        var productId = await SeedProductAsync(categoryId, "MVC-ORIGINAL-SKU");
+
+        var (status, html) = await PostDuringRaceAsync<Product>(
+            EntityState.Modified,
+            async () => await SeedProductAsync(categoryId, RacingSku),
+            $"/Products/Edit/{productId}",
+            ("Input.Name", "Yarışan ürün"),
+            ("Input.Sku", RacingSku),
+            ("Input.Price", "10,00"),
+            ("Input.MinimumStockQuantity", "0"),
+            ("Input.CategoryId", categoryId.ToString()));
+
+        Assert.Equal(HttpStatusCode.BadRequest, status);
+        Assert.Contains("Bu SKU başka bir ürün tarafından kullanılıyor.", html, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task ProductDelete_WhenHistoryRaceOccurs_Returns409()
+    {
+        var productId = await SeedProductAsync(await SeedCategoryAsync(), RacingSku);
+
+        var (status, html) = await PostDuringRaceAsync<Product>(
+            EntityState.Deleted,
+            () => SeedOrderAsync(productId, customerId: null, supplierId: null),
+            $"/Products/Delete/{productId}");
+
+        Assert.Equal(HttpStatusCode.Conflict, status);
+        Assert.Contains("geçmişi bulunan ürün fiziksel olarak silinemez", html, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task CategoryDelete_WhenProductRaceOccurs_Returns409()
+    {
+        var categoryId = await SeedCategoryAsync();
+
+        var (status, html) = await PostDuringRaceAsync<Category>(
+            EntityState.Deleted,
+            async () => await SeedProductAsync(categoryId, RacingSku),
+            $"/Categories/Delete/{categoryId}");
+
+        Assert.Equal(HttpStatusCode.Conflict, status);
+        Assert.Contains("Bağlı ürünü bulunan kategori", html, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task CustomerDelete_WhenOrderRaceOccurs_Returns409()
+    {
+        var productId = await SeedProductAsync(await SeedCategoryAsync(), RacingSku);
+        var customerId = await SeedAsync(new Customer { Name = "Yarışan müşteri" }, customer => customer.Id);
+
+        var (status, html) = await PostDuringRaceAsync<Customer>(
+            EntityState.Deleted,
+            () => SeedOrderAsync(productId, customerId, supplierId: null),
+            $"/Customers/Delete/{customerId}");
+
+        Assert.Equal(HttpStatusCode.Conflict, status);
+        Assert.Contains("Sipariş geçmişi bulunan müşteri", html, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task SupplierDelete_WhenOrderRaceOccurs_Returns409()
+    {
+        var productId = await SeedProductAsync(await SeedCategoryAsync(), RacingSku);
+        var supplierId = await SeedAsync(new Supplier { CompanyName = "Yarışan tedarikçi" }, supplier => supplier.Id);
+
+        var (status, html) = await PostDuringRaceAsync<Supplier>(
+            EntityState.Deleted,
+            () => SeedOrderAsync(productId, customerId: null, supplierId),
+            $"/Suppliers/Delete/{supplierId}");
+
+        Assert.Equal(HttpStatusCode.Conflict, status);
+        Assert.Contains("Sipariş geçmişi bulunan tedarikçi", html, StringComparison.Ordinal);
+    }
+
+    private async Task<(HttpStatusCode Status, string Html)> PostDuringRaceAsync<TEntity>(
+        EntityState state,
+        Func<Task> concurrentWrite,
+        string path,
+        params (string Key, string Value)[] fields)
+        where TEntity : class
+    {
+        var race = new ConcurrentWriteBeforeSaveInterceptor(
+            context => context.ChangeTracker.Entries<TEntity>().Any(entry => entry.State == state),
+            _ => concurrentWrite());
+        using var racingFactory = Factory.WithWebHostBuilder(builder =>
+            builder.ConfigureTestServices(services =>
+                services.ConfigureDbContext<ApplicationDbContext>(options => options.AddInterceptors(race))));
+        using var client = racingFactory.CreateClient(new WebApplicationFactoryClientOptions
+        {
+            AllowAutoRedirect = false,
+            BaseAddress = new Uri("https://localhost"),
+            HandleCookies = true
+        });
+        using var login = await MvcTestClient.LoginAsync(client, StockFlowWebApplicationFactory.AdminEmail);
+        Assert.Equal(HttpStatusCode.Redirect, login.StatusCode);
+        var token = await MvcTestClient.GetAntiforgeryTokenAsync(client, path);
+
+        using var response = await client.PostAsync(
+            path,
+            MvcTestClient.CreateForm([.. fields, ("__RequestVerificationToken", token)]));
+
+        Assert.True(race.HasFired);
+        return (response.StatusCode, WebUtility.HtmlDecode(await response.Content.ReadAsStringAsync()));
+    }
+
+    // Yarışan yazımlar interceptor taşımayan ana hostun bağlamıyla yapılır.
+    private async Task<int> SeedAsync<TEntity>(TEntity entity, Func<TEntity, int> getId)
+        where TEntity : class
+    {
+        await using var scope = Factory.Services.CreateAsyncScope();
+        var dbContext = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+        dbContext.Add(entity);
+        await dbContext.SaveChangesAsync();
+        return getId(entity);
+    }
+
+    private Task<int> SeedCategoryAsync()
+    {
+        return SeedAsync(new Category { Name = "Yarış kategorisi" }, category => category.Id);
+    }
+
+    private Task<int> SeedProductAsync(int categoryId, string sku)
+    {
+        return SeedAsync(
+            new Product { Name = "Mevcut ürün", Sku = sku, Price = 5m, CategoryId = categoryId },
+            product => product.Id);
+    }
+
+    private Task<int> SeedOrderAsync(int productId, int? customerId, int? supplierId)
+    {
+        var order = new Order
+        {
+            OrderNumber = Guid.NewGuid().ToString("N"),
+            Type = supplierId.HasValue ? OrderType.Purchase : OrderType.Sale,
+            Status = OrderStatus.Draft,
+            TotalAmount = 5m,
+            SupplierId = supplierId,
+            Items = [new OrderItem { ProductId = productId, Quantity = 1, UnitPrice = 5m }]
+        };
+
+        if (customerId.HasValue)
+        {
+            order.CustomerId = customerId;
+        }
+        else if (!supplierId.HasValue)
+        {
+            order.Customer = new Customer { Name = "Yarış siparişi müşterisi" };
+        }
+
+        return SeedAsync(order, saved => saved.Id);
+    }
+}

@@ -372,6 +372,7 @@ flowchart TD
 - **NFR-ERR-02 [ZORUNLU]** İş kuralı hatası genel 500 gibi davranmaz.
 - **NFR-ERR-03 [ZORUNLU]** Development ve production hata davranışları ayrılır; production yanıtı stack trace sızdırmaz.
 - **NFR-ERR-04 [ZORUNLU]** Eşzamanlılık çakışması (`Conflict`) ayrı bir beklenen hata kategorisidir. Beklenmeyen hata gibi 500 dönmez; kullanıcıya güvenli bir yeniden deneme mesajıyla 409 gösterilir. Teknik ayrıntı yalnızca structured logda bulunur (BR-CONC-06).
+- **NFR-ERR-05 [ZORUNLU]** Ürün, kategori, müşteri ve tedarikçi yazımlarında Service ön kontrolü ile kayıt arasındaki yarışın ürettiği SQL benzersizlik (2601, 2627) ve foreign key (547) ihlalleri, ön kontrolle aynı tipli sonuca eşlenir: yinelenen SKU `product.sku_duplicate` (Validation, 400); ürün yazılırken silinmiş kategori `category.not_found` (NotFound; ürün formunda kategori alanı hatası, 400); bağlı kaydı oluşan kategori, ürün, müşteri veya tedarikçi silme `category.has_products`, `product.has_history`, `customer.has_orders`, `supplier.has_orders` (BusinessRule, 409). Eşleme SQL hata numarası ve kısıt adıyla yapılır; sunucu mesajının cümleleri karşılaştırılmaz. Eşlenmeyen kısıtlar (CHECK dahil) ve diğer SQL hataları loglanıp yeniden fırlatılır ([DEC-013](DECISIONS.md#dec-013--sql-kısıt-ihlallerinin-tipli-sonuca-eşlenmesi)).
 - **NFR-LOG-01 [ZORUNLU]** Service operasyonları `OrderId`, `ProductId` gibi sorgulanabilir alanlarla structured log üretir.
 - **NFR-LOG-02 [ZORUNLU]** Parola, secret, connection string ve gereksiz kişisel veri loglanmaz.
 
@@ -399,6 +400,7 @@ flowchart TD
 | AC-10 Temiz kurulum ve test | Temiz geliştirme ortamı | Belgelenmiş yapılandırma, migration, build, test, run | Uygulama açılır; seed kopya üretmez; testler geliştirme verisine dokunmadan geçer |
 | AC-11 Eşzamanlı satış onayı | Aynı ürünü içeren iki Draft Sale; toplam miktar stoğu aşıyor | İki onay gerçek SQL Server'da eşzamanlı çalışır | Yalnız biri Confirmed olur; diğeri yetersiz stokla reddedilir ve Draft kalır; stok bir kez düşer; yalnız kazanan siparişin hareketi yazılır |
 | AC-12 Çift onay | Tek Draft Sale | Aynı sipariş iki istekle eşzamanlı onaylanır | Yalnız bir onay başarılı olur; diğeri terminal durum kuralıyla reddedilir; stok ve hareketler tek kez yazılır |
+| AC-13 Kısıt yarışı | Service ön kontrolü geçtikten sonra, kayıttan önce aynı SKU eklenir veya silinecek kayda bağlı kayıt oluşur | İşlem gerçek SQL Server'da kaydedilir | Çift SKU `Validation` (400); bağlı kayıt silme `BusinessRule` (409); kararlı hata kodu; kısmi değişiklik yok; 500 dönmez |
 
 ## 10. Tasarım Ödünleşimleri ve Bilinen Sınırlar
 
@@ -422,7 +424,6 @@ Bu bölüm, bilinçli tasarım tercihlerini ve mevcut tasarımın açıkça bili
 | Sınır | Bugünkü durum | Çözüm fazı |
 | --- | --- | --- |
 | **Form düzeyinde iyimser eşzamanlılık yok** | Ürün ve Draft düzenleme formları ile onay/iptal/silme sayfaları `RowVersion` taşımaz. İki kullanıcı aynı kaydı farklı zamanlarda açıp kaydederse son kaydeden kazanır (yalnız aynı istek içindeki yarış 409 üretir). Onay, sayfanın açıldığı andaki değil kilit anındaki kalemleri uygular. | Ayrı iş (form token'ı); API için Faz 4 `ETag`/`If-Match` |
-| **Benzersizlik yarışları** | SKU ve FK ihlallerinin eşzamanlı yarışta oluşan SQL hataları tipli sonuca eşlenmez. | Faz 1 |
 | **Hareket defteri tam değil** | Açılış stoğu hareket üretmez ve `StockMovement.OrderId` zorunludur; hareket toplamı mevcut stoğu tek başına kanıtlamaz. | Faz 1 |
 | **Sipariş numarası** | Kullanıcıya gösterilen numara 32 karakterlik GUID'dir. | Faz 1 |
 | **İş katmanı sunuma bağımlı** | Service sözleşmeleri `StockFlow.ViewModels.*` tiplerini kullanır. | Faz 2 |
