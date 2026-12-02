@@ -39,7 +39,7 @@ Yeni dosya açmadan önce mevcut bir dosyaya bölüm eklemenin yeterli olup olma
 
 ### Tek dizin kuralı
 - Her `docs/` belgesi `AGENTS.md` → **Hızlı Referans Haritası**'nda listelenir.
-- Her `.agents/rules/` dosyası `AGENTS.md` haritasında ve `CLAUDE.md` → yol eşlemesinde listelenir.
+- Her `.agents/rules/` dosyası `AGENTS.md` haritasında ve `CLAUDE.md` → Konu kuralları bölümünde (kapsam tablosu + `@.agents/rules/<dosya>.md` import satırı) listelenir.
 - Dosya eklemek, silmek, taşımak veya bölmek bu listeleri aynı değişiklikte güncellemeyi içerir. Listede olmayan bağlam dosyası, dosyası olmayan liste girdisi bırakılmaz.
 - Yeni kural dosyası mevcut kural dosyalarıyla aynı frontmatter'ı taşır: `trigger` (`glob` veya `model_decision`), gerekiyorsa `globs`, ve ne zaman uygulanacağını söyleyen `description`.
 
