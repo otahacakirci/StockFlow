@@ -391,6 +391,67 @@ public sealed class ProductServiceTests : SqlServerDatabaseTestBase
             product => product.Sku == "PERSISTENCE-FAILURE"));
     }
 
+    [Fact]
+    public async Task UpdateAsync_WhenProductChangesConcurrentlyBeforeSave_ReturnsConflictAndKeepsConcurrentWrite()
+    {
+        var categories = await SeedCategoriesAsync();
+        var productId = await SeedProductAsync(categories.FirstId, "Original", "ORIGINAL", 1.00m, 10, 0);
+
+        await using (var updateContext = CreateDbContext(new ConcurrentWriteBeforeSaveInterceptor(
+            () => SetStockQuantityConcurrentlyAsync(productId, 3))))
+        {
+            AssertFailure(
+                await CreateService(updateContext).UpdateAsync(productId, ValidUpdate(categories.SecondId)),
+                ServiceErrorCategory.Conflict,
+                ProductServiceErrorCodes.ConcurrencyConflict);
+            Assert.Empty(updateContext.ChangeTracker.Entries());
+        }
+
+        await using var verificationContext = CreateDbContext();
+        var product = await verificationContext.Products
+            .AsNoTracking()
+            .SingleAsync(candidate => candidate.Id == productId);
+        Assert.Equal("Original", product.Name);
+        Assert.Equal("ORIGINAL", product.Sku);
+        Assert.Equal(categories.FirstId, product.CategoryId);
+        Assert.Equal(3, product.StockQuantity);
+    }
+
+    [Fact]
+    public async Task DeleteAsync_WhenProductChangesConcurrentlyBeforeSave_ReturnsConflictAndPreservesProduct()
+    {
+        var categories = await SeedCategoriesAsync();
+        var productId = await SeedProductAsync(categories.FirstId, "Racing", "RACING", 1.00m, 10, 0);
+
+        await using (var deleteContext = CreateDbContext(new ConcurrentWriteBeforeSaveInterceptor(
+            () => SetStockQuantityConcurrentlyAsync(productId, 4))))
+        {
+            AssertFailure(
+                await CreateService(deleteContext).DeleteAsync(productId),
+                ServiceErrorCategory.Conflict,
+                ProductServiceErrorCodes.ConcurrencyConflict);
+            Assert.Empty(deleteContext.ChangeTracker.Entries());
+        }
+
+        await using var verificationContext = CreateDbContext();
+        Assert.Equal(
+            4,
+            await verificationContext.Products
+                .Where(product => product.Id == productId)
+                .Select(product => product.StockQuantity)
+                .SingleAsync());
+    }
+
+    private async Task SetStockQuantityConcurrentlyAsync(int productId, int stockQuantity)
+    {
+        await using var dbContext = CreateDbContext();
+        await dbContext.Products
+            .Where(product => product.Id == productId)
+            .ExecuteUpdateAsync(setters => setters.SetProperty(
+                product => product.StockQuantity,
+                stockQuantity));
+    }
+
     private async Task<CategorySeed> SeedCategoriesAsync()
     {
         await using var dbContext = CreateDbContext();
@@ -553,6 +614,27 @@ public sealed class ProductServiceTests : SqlServerDatabaseTestBase
             CancellationToken cancellationToken = default)
         {
             throw new TestPersistenceException();
+        }
+    }
+
+    // Service okuması ile kaydı arasında başka bir bağlamın aynı satırı değiştirmesini (ör. eşzamanlı onayın stok yazımı) simüle eder.
+    private sealed class ConcurrentWriteBeforeSaveInterceptor(Func<Task> concurrentWrite)
+        : SaveChangesInterceptor
+    {
+        private bool hasWritten;
+
+        public override async ValueTask<InterceptionResult<int>> SavingChangesAsync(
+            DbContextEventData eventData,
+            InterceptionResult<int> result,
+            CancellationToken cancellationToken = default)
+        {
+            if (!hasWritten)
+            {
+                hasWritten = true;
+                await concurrentWrite();
+            }
+
+            return result;
         }
     }
 

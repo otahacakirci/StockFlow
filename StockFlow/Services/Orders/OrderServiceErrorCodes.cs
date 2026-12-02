@@ -30,4 +30,5 @@ public static class OrderServiceErrorCodes
     public const string InsufficientStock = "stock.insufficient";
     public const string StockQuantityOutOfRange = "stock.quantity_out_of_range";
     public const string DraftHasStockMovements = "order.draft_has_stock_movements";
+    public const string ConcurrencyConflict = "order.concurrency_conflict";
 }

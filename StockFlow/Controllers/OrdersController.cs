@@ -195,7 +195,7 @@ public sealed class OrdersController(
             return NotFoundView();
         }
 
-        if (IsOrderNotDraft(result.Error))
+        if (IsOrderNotDraft(result.Error) || IsConcurrencyConflict(result.Error))
         {
             return await DraftConflictAsync(id, result.Error!, cancellationToken, "update_conflict");
         }
@@ -356,7 +356,9 @@ public sealed class OrdersController(
         }
 
         if (error?.Category is not (
-            ServiceErrorCategory.Validation or ServiceErrorCategory.BusinessRule))
+            ServiceErrorCategory.Validation
+            or ServiceErrorCategory.BusinessRule
+            or ServiceErrorCategory.Conflict))
         {
             return UnexpectedFailure(operation, error, orderId);
         }
@@ -373,7 +375,13 @@ public sealed class OrdersController(
         Response.StatusCode = error.Category == ServiceErrorCategory.Validation
             ? StatusCodes.Status400BadRequest
             : StatusCodes.Status409Conflict;
-        return View(viewName, detailResult.Value);
+
+        // Çakışmadan sonra sipariş artık Draft değilse eylem sayfası yerine güncel detay gösterilir.
+        var resultViewName = error.Category == ServiceErrorCategory.Conflict
+            && detailResult.Value.Status != OrderStatus.Draft
+                ? nameof(Details)
+                : viewName;
+        return View(resultViewName, detailResult.Value);
     }
 
     private async Task<IActionResult> ReloadEditFormAsync(
@@ -572,6 +580,11 @@ public sealed class OrdersController(
     {
         return error?.Category == ServiceErrorCategory.BusinessRule
             && error.Code == OrderServiceErrorCodes.OrderNotDraft;
+    }
+
+    private static bool IsConcurrencyConflict(ServiceError? error)
+    {
+        return error?.Category == ServiceErrorCategory.Conflict;
     }
 
     private IActionResult NotFoundView()

@@ -240,7 +240,10 @@ internal sealed class ProductService(
         product.MinimumStockQuantity = validatedInput.MinimumStockQuantity;
         product.CategoryId = validatedInput.CategoryId;
 
-        await PersistChangesAsync("update", product, cancellationToken);
+        if (!await TryPersistChangesAsync("update", product, cancellationToken))
+        {
+            return ServiceResult<ProductViewModel>.Failure(ProductConcurrencyConflictError());
+        }
 
         var canDelete = !await dbContext.OrderItems.AnyAsync(
                 item => item.ProductId == product.Id,
@@ -288,7 +291,10 @@ internal sealed class ProductService(
         }
 
         dbContext.Products.Remove(product);
-        await PersistChangesAsync("delete", product, cancellationToken);
+        if (!await TryPersistChangesAsync("delete", product, cancellationToken))
+        {
+            return ServiceResult.Failure(ProductConcurrencyConflictError());
+        }
 
         logger.LogInformation("Product {ProductId} deleted.", productId);
         return ServiceResult.Success();
@@ -363,6 +369,36 @@ internal sealed class ProductService(
                 operation,
                 product.Id),
             cancellationToken);
+    }
+
+    // RowVersion uyuşmazlığı (ör. eşzamanlı onayın stok yazımı) veya deadlock kurbanında false döner; diğer hatalar yeniden fırlar.
+    private Task<bool> TryPersistChangesAsync(
+        string operation,
+        Product product,
+        CancellationToken cancellationToken)
+    {
+        var productId = product.Id;
+        return TrackedPersistence.TrySaveChangesAsync(
+            dbContext,
+            exception => logger.LogWarning(
+                exception,
+                "Product persistence operation {Operation} for product {ProductId} rejected because of a concurrency conflict.",
+                operation,
+                productId),
+            exception => logger.LogError(
+                exception,
+                "Product persistence operation {Operation} failed for product {ProductId}.",
+                operation,
+                productId),
+            cancellationToken);
+    }
+
+    private static ServiceError ProductConcurrencyConflictError()
+    {
+        return CreateError(
+            ServiceErrorCategory.Conflict,
+            ProductServiceErrorCodes.ConcurrencyConflict,
+            "Ürün siz işlem yaparken başka bir işlemle değişti. Güncel bilgileri kontrol edip yeniden deneyin.");
     }
 
     private static NormalizedProductListQuery NormalizeQuery(ProductListQueryModel? query)

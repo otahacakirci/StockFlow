@@ -25,7 +25,7 @@ public interface IOrderService
         CancellationToken cancellationToken = default);
 
     /// <summary>
-    /// Geçerli Draft'ı Sale için StockOut, Purchase için StockIn etkisiyle atomik olarak onaylar. Herhangi bir doğrulama veya stok kuralı ihlalinde başarısız sonuç döner; kalıcılaştırma hatasında transaction geri alınır.
+    /// Geçerli Draft'ı Sale için StockOut, Purchase için StockIn etkisiyle atomik olarak onaylar. Eşzamanlı onaylar sipariş ve ürün kilitleriyle sıralanır; aynı Draft yalnız bir kez onaylanır ve toplam stok düşüşü mevcut stoğu aşamaz. Herhangi bir doğrulama veya stok kuralı ihlalinde başarısız sonuç, eşzamanlılık çakışmasında Conflict döner; kalıcılaştırma hatasında transaction geri alınır.
     /// </summary>
     Task<ServiceResult<OrderMutationResult>> ConfirmDraftAsync(
         int orderId,

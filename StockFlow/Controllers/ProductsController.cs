@@ -180,6 +180,19 @@ public sealed class ProductsController(
                 "edit_error");
         }
 
+        if (result.Error?.Category == ServiceErrorCategory.Conflict)
+        {
+            // Girilen değerler korunur; ürün özeti güncel veriyle yeniden yüklenir.
+            ModelState.AddModelError(string.Empty, result.Error.Message);
+            Response.StatusCode = StatusCodes.Status409Conflict;
+            return await ReloadEditFormAsync(
+                id,
+                input,
+                safeReturnUrl,
+                cancellationToken,
+                "edit_conflict");
+        }
+
         return UnexpectedFailure("update", result.Error, id);
     }
 
@@ -222,7 +235,7 @@ public sealed class ProductsController(
             return NotFoundView();
         }
 
-        if (result.Error?.Category == ServiceErrorCategory.BusinessRule)
+        if (result.Error?.Category is ServiceErrorCategory.BusinessRule or ServiceErrorCategory.Conflict)
         {
             ModelState.AddModelError(string.Empty, result.Error.Message);
             var productResult = await productService.GetByIdAsync(id, cancellationToken);

@@ -472,6 +472,64 @@ public sealed class ProductsControllerTests
     }
 
     [Fact]
+    public async Task Delete_WhenConcurrencyConflict_ReloadsCurrentConfirmationWithConflictStatus()
+    {
+        var product = Product(id: 43);
+        var productService = new StubProductService
+        {
+            DeleteHandler = (_, _) => Task.FromResult(ServiceResult.Failure(new ServiceError(
+                ServiceErrorCategory.Conflict,
+                ProductServiceErrorCodes.ConcurrencyConflict,
+                "Güvenli eşzamanlılık mesajı."))),
+            GetByIdHandler = (_, _) => Task.FromResult(
+                ServiceResult<ProductViewModel>.Success(product))
+        };
+        var controller = CreateController(productService);
+
+        var actionResult = await controller.DeleteConfirmed(product.Id, CancellationToken.None);
+
+        var viewResult = Assert.IsType<ViewResult>(actionResult);
+        Assert.Equal(nameof(ProductsController.Delete), viewResult.ViewName);
+        Assert.Same(product, viewResult.Model);
+        Assert.Equal(StatusCodes.Status409Conflict, controller.Response.StatusCode);
+        Assert.Equal(
+            "Güvenli eşzamanlılık mesajı.",
+            Assert.Single(controller.ModelState[string.Empty]!.Errors).ErrorMessage);
+    }
+
+    [Fact]
+    public async Task Edit_WhenConcurrencyConflict_ReloadsCurrentProductAndKeepsInputWithConflictStatus()
+    {
+        var product = Product(id: 37, stockQuantity: 3);
+        var productService = new StubProductService
+        {
+            UpdateHandler = (_, _, _) => Task.FromResult(
+                ServiceResult<ProductViewModel>.Failure(new ServiceError(
+                    ServiceErrorCategory.Conflict,
+                    ProductServiceErrorCodes.ConcurrencyConflict,
+                    "Güvenli eşzamanlılık mesajı."))),
+            GetByIdHandler = (_, _) => Task.FromResult(
+                ServiceResult<ProductViewModel>.Success(product))
+        };
+        var controller = CreateController(productService);
+        var input = ValidUpdate();
+
+        var actionResult = await controller.Edit(
+            product.Id,
+            null,
+            input,
+            CancellationToken.None);
+
+        var viewResult = Assert.IsType<ViewResult>(actionResult);
+        var page = Assert.IsType<ProductEditPageViewModel>(viewResult.Model);
+        Assert.Same(input, page.Input);
+        Assert.Equal(StatusCodes.Status409Conflict, controller.Response.StatusCode);
+        Assert.Equal(
+            "Güvenli eşzamanlılık mesajı.",
+            Assert.Single(controller.ModelState[string.Empty]!.Errors).ErrorMessage);
+    }
+
+    [Fact]
     public async Task Delete_WhenSuccessful_RedirectsToIndexAndSetsSuccessMessage()
     {
         var productService = new StubProductService
