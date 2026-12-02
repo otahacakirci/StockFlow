@@ -26,12 +26,12 @@ Kayıtlar hafif **ADR (Architecture Decision Record)** formatındadır; bu dosya
 
 ## DEC-001 · Veritabanı testlerinde test başına izole LocalDB
 - **Tarih:** 2026-08-24
-- **Durum:** Onaylandı
+- **Durum:** Geçersiz kılındı ([DEC-011](#dec-011--testcontainers-mssql-ile-test-başına-izole-veritabanı))
 - **İlgili DESIGN:** §8.3 (NFR-TEST-01, NFR-TEST-03), AC-10
 - **Bağlam:** Sipariş ve stok kuralları SQL Server constraint, migration ve transaction davranışına dayanır. EF Core InMemory bunları kanıtlamaz; testlerin geliştirme veya production verisine bağlanması ise veri kaybı ve test sırası riski taşır.
 - **Karar:** Veritabanına dokunan xUnit testleri yalnız `(localdb)\MSSQLLocalDB` üzerinde çalışır. Her test `StockFlow_Tests_<guid>` veritabanı oluşturur, migration zincirini uygular ve sonunda veritabanını siler (`SqlServerTestDatabase`, `SqlServerDatabaseTestBase`). Test altyapısı uygulamanın `DefaultConnection`, User Secrets veya ortam bağlantılarını okumaz ve dışarıdan connection string kabul etmez. Migration/silme öncesinde sabit örnek, ad öneki ve GUID son eki doğrulanır; bağlantı Windows tümleşik kimlik doğrulaması kullanır ve pooling kapalıdır. Veritabanı gerektirmeyen testler veritabanı açmaz. LocalDB kullanılamıyorsa testler InMemory'ye veya geliştirme veritabanına düşmeden açıkça başarısız olur.
 - **Gerekçe ve Alternatifler:** InMemory hızlıdır fakat ilişkisel davranışı temsil etmez. Paylaşılan test veritabanı reset altyapısı ve sıra bağımlılığı yaratır. Harici SQL Server/Docker çapraz platform için esnektir ancak ek secret ve servis kapsamı gerektirdiği için ilk aşamaya alınmadı. Bedel: testler Windows + LocalDB gerektirir; CI/çapraz platform ihtiyacında bu karar gözden geçirilir ([roadmap.md](roadmap.md) Faz 0).
-- **Planlanan gözden geçirme (2026-12-02):** Faz 0'daki Testcontainers (MSSQL) geçişiyle (#102) yeni bir DEC açılır ve bu kayıt `Geçersiz kılındı (DEC-YYY)` olur. Gerçek SQL Server, test başına izole veritabanı ve uygulama bağlantısının test sürecine yüklenmemesi ilkeleri korunur. Durum değişikliği o PR'da yapılır; o zamana kadar bu kayıt geçerlidir.
+- **Gözden geçirme sonucu (2026-12-02):** Faz 0'daki Testcontainers (MSSQL) geçişiyle (#102) [DEC-011](#dec-011--testcontainers-mssql-ile-test-başına-izole-veritabanı) bu kaydın yerini aldı. Gerçek SQL Server, test başına izole veritabanı ve uygulama bağlantısının test sürecine yüklenmemesi ilkeleri korundu; LocalDB test hedefi kaldırıldı.
 
 ## DEC-002 · Development ortamına kapılı runtime demo verisi
 - **Tarih:** 2026-09-03
@@ -146,3 +146,23 @@ Kayıtlar hafif **ADR (Architecture Decision Record)** formatındadır; bu dosya
   - *ASP.NET Core Identity'nin opak bearer token'ları (`MapIdentityApi`)* elendi: daha az kod gerektirir, ama Minimal API uçlarına bağlar, JWT hedefinden sapar ve süre, rotasyon ve iptal politikası üzerindeki kontrolü azaltır.
   - *API'de cookie kimlik doğrulaması* elendi: CSRF koruması gerektirir ve tarayıcı dışı istemcilere uygun değildir.
   - Bedel: refresh token tablosu, rotasyon ve iptal mantığı ile ek yapılandırma anahtarları.
+
+## DEC-011 · Testcontainers MSSQL ile test başına izole veritabanı
+- **Tarih:** 2026-12-02
+- **Durum:** Onaylandı
+- **İlgili DESIGN:** §2.3 Faz 0, §8.3 (NFR-TEST-01, NFR-TEST-03), AC-10, §10
+- **Bağlam:** [DEC-001](#dec-001--veritabanı-testlerinde-test-başına-izole-localdb) ilişkisel testleri Windows `(localdb)\MSSQLLocalDB`'ye bağlıyordu. Faz 0'ın bitiş kanıtı Ubuntu CI'da bütün testlerin yeşil olmasını istiyor (#102, #103). Gerçek SQL Server ve test başına izolasyon ilkeleri korunarak test altyapısının çapraz platform çalışması gerekiyordu.
+- **Karar:**
+  - Veritabanına dokunan testler `Testcontainers.MsSql` ile başlatılan bir SQL Server konteynerinde çalışır. İmaj sabit bir etikettir (`SqlServerTestContainer.Image`, şu an `mcr.microsoft.com/mssql/server:2022-CU28-ubuntu-22.04`).
+  - Test koşusu başına tek konteyner vardır. İlk veritabanı testi konteyneri tembel olarak başlatır; süreç sonunda Testcontainers kaynak temizleyicisi (Ryuk) konteyneri kaldırır. Veritabanı gerektirmeyen testler konteyner başlatmaz.
+  - İzolasyon modeli değişmez: her test `StockFlow_Tests_<guid>` veritabanı oluşturur, migration zincirini uygular ve sonunda yalnız bu veritabanını siler (`SqlServerTestDatabase`, `SqlServerDatabaseTestBase`).
+  - Bağlantı bilgisi yalnızca konteyner nesnesinden gelir. Test altyapısı uygulamanın `DefaultConnection`'ını, User Secrets'ı veya ortamdan connection string'i okumaz; kodda parola yazılmaz. Migration ve silme öncesinde hedefin bu koşunun konteyner adresi olduğu, ad öneki ve GUID son eki, tümleşik kimlik doğrulamanın ve pooling'in kapalı olduğu doğrulanır.
+  - Docker erişilemezse veritabanı testleri InMemory'ye, SQLite'a veya geliştirme veritabanına düşmeden, Docker gereksinimini söyleyen açık bir Türkçe mesajla başarısız olur; atlanmaz.
+  - LocalDB'ye geri dönüş yoktur. Yerel geliştirmede de Docker (Linux konteyner modu) gerekir. Uygulamanın kendi geliştirme veritabanı LocalDB olarak kalabilir; bu karar yalnızca testleri kapsar.
+- **Gerekçe ve Alternatifler:**
+  - *LocalDB'yi korumak* elendi: Linux ve CI'da çalışmaz.
+  - *Ortam değişkeniyle isteğe bağlı LocalDB geri dönüşü* elendi: iki yol ve iki güvenlik doğrulaması bakımı gerektirir, test sürecinin ortamdan yapılandırma okumasına yol açar ve yerel koşu ile CI arasında motor farkı yaratır.
+  - *Dışarıdan verilen paylaşılan SQL Server (CI servis konteyneri)* elendi: bağlantı secret'ı ve ortam yapılandırması gerektirir; yerel ve CI kurulumları ayrışır.
+  - *Test başına ayrı konteyner* elendi: izolasyonu artırmaz (veritabanı zaten test başına ayrı), her test için onlarca saniyelik başlatma maliyeti getirir.
+  - *EF Core InMemory / SQLite* elendi: constraint, transaction ve migration davranışını kanıtlamaz.
+  - Bedel: testler çalışan Docker gerektirir ve ilk koşuda imaj indirilir.

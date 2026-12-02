@@ -34,7 +34,7 @@ StockFlow; küçük ve orta ölçekli işletmeler için kategori, ürün, müşt
 - ASP.NET Core Identity ve güvenli cookie oturumu
 - EF Core 10 ve Microsoft SQL Server provider
 - SQL Server LocalDB veya desteklenen tam SQL Server örneği
-- xUnit ve `Microsoft.AspNetCore.Mvc.Testing`
+- xUnit, `Microsoft.AspNetCore.Mvc.Testing` ve `Testcontainers.MsSql`
 
 Uygulama tek MVC hostu içinde çalışır. Controller sınıfları doğrudan `ApplicationDbContext` kullanmaz; HTTP giriş/çıkışları ViewModel, iş ve stok kuralları Service katmanı üzerinden yürütülür.
 
@@ -44,8 +44,9 @@ Uygulama tek MVC hostu içinde çalışır. Controller sınıfları doğrudan `A
 - Windows geliştirme ortamında SQL Server LocalDB veya erişilebilir bir SQL Server örneği
 - PowerShell 5.1 ya da PowerShell 7
 - HTTPS geliştirme sertifikası
+- Testler için çalışan Docker Desktop veya Docker Engine (Linux konteyner modu)
 
-LocalDB, yerel geliştirme ve test için önerilir. Tam SQL Server kullanılırken bağlantı hesabının mevcut `StockFlow` veritabanında migration uygulama yetkisi bulunmalıdır. LocalDB production veya çok kullanıcılı deployment hedefi değildir.
+LocalDB, yerel geliştirme için önerilir; testler LocalDB kullanmaz. Tam SQL Server kullanılırken bağlantı hesabının mevcut `StockFlow` veritabanında migration uygulama yetkisi bulunmalıdır. LocalDB production veya çok kullanıcılı deployment hedefi değildir.
 
 ## İlk kurulum
 
@@ -161,7 +162,7 @@ git diff --check
 git status --short
 ```
 
-Veritabanına dokunan testler yalnız `(localdb)\MSSQLLocalDB` üzerinde, test başına benzersiz `StockFlow_Tests_<guid>` veritabanı oluşturur; migration uygular ve test sonunda yalnız bu geçici veritabanını siler. Test altyapısı uygulamanın bağlantı ayarlarını veya User Secrets değerlerini okumaz. LocalDB kullanılamıyorsa testler geliştirme veritabanına ya da EF Core InMemory sağlayıcısına geri dönmeden açıkça başarısız olur.
+Veritabanına dokunan testler, test koşusu başına bir kez başlatılan SQL Server konteynerinde (Testcontainers, sabit `mcr.microsoft.com/mssql/server` imajı) çalışır. Her test benzersiz bir `StockFlow_Tests_<guid>` veritabanı oluşturur, migration uygular ve test sonunda yalnız bu geçici veritabanını siler. Konteyner koşu bitince otomatik kaldırılır. İlk koşuda imaj indirildiği için süre uzayabilir. Test altyapısı uygulamanın bağlantı ayarlarını veya User Secrets değerlerini okumaz. Docker çalışmıyorsa veritabanı testleri geliştirme veritabanına, LocalDB'ye ya da EF Core InMemory sağlayıcısına geri dönmeden, Docker gereksinimini söyleyen bir mesajla açıkça başarısız olur ([DEC-011](docs/DECISIONS.md#dec-011--testcontainers-mssql-ile-test-başına-izole-veritabanı)).
 
 ## Veri ve migration notları
 

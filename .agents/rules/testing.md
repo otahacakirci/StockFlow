@@ -1,15 +1,15 @@
 ---
 trigger: glob
 globs: "StockFlow.Tests/**"
-description: "xUnit test kuralları: izole LocalDB test veritabanları, test türü seçimi, kritik iş kuralı kapsamı ve sonuç raporlama. Test yazarken veya incelerken uygula."
+description: "xUnit test kuralları: Testcontainers SQL Server üzerinde izole test veritabanları, test türü seçimi, kritik iş kuralı kapsamı ve sonuç raporlama. Test yazarken veya incelerken uygula."
 ---
 
 # Test Kuralları
 
-## Test veritabanı ([DEC-001](../../docs/DECISIONS.md), NFR-TEST-01, NFR-TEST-03)
-- Veritabanına dokunan testler `SqlServerDatabaseTestBase`'den türetilir ve `CreateDbContext()` / `AddTestDbContext()` kullanır; her test kendi `StockFlow_Tests_<guid>` LocalDB veritabanını alır.
-- EF Core InMemory, SQLite veya geliştirme veritabanı kullanma; uygulama connection string'ini veya User Secrets'ı test sürecine yükleme. LocalDB yoksa test açıkça başarısız olmalı.
-- Veritabanı gerektirmeyen testler (saf politika, planner, ViewModel doğrulama, controller stub) veritabanı açmaz.
+## Test veritabanı ([DEC-011](../../docs/DECISIONS.md), NFR-TEST-01, NFR-TEST-03)
+- Veritabanına dokunan testler `SqlServerDatabaseTestBase`'den türetilir ve `CreateDbContext()` / `AddTestDbContext()` kullanır; her test, koşu başına tek SQL Server konteynerinde (`SqlServerTestContainer`) kendi `StockFlow_Tests_<guid>` veritabanını alır.
+- EF Core InMemory, SQLite, LocalDB veya geliştirme veritabanı kullanma; uygulama connection string'ini, User Secrets'ı veya ortamdan bağlantı değerini test sürecine yükleme. Bağlantı yalnızca konteynerden gelir. Docker yoksa test açıkça başarısız olmalı, atlanmamalı.
+- Veritabanı gerektirmeyen testler (saf politika, planner, ViewModel doğrulama, controller stub) veritabanı açmaz ve konteyner başlatmaz; DI kaydı gerekiyorsa `SqlServerTestDatabase.AddUninitializedDbContext` kullanılır.
 - Testler birbirinden bağımsızdır; paylaşılan statik durum veya sıra bağımlılığı yok.
 
 ## Hangi test türü
@@ -32,4 +32,4 @@ Ağırlığı Service ve gerçek HTTP entegrasyon testlerine ver; yalnızca stub
 
 ## Çalıştırma ve raporlama
 - Önce değişikliğe en yakın testleri çalıştır (`dotnet test StockFlow.slnx --no-restore --filter "FullyQualifiedName~<Sınıf>"`), sonra tam paket.
-- LocalDB hatası gibi ortam sorunlarında testleri "geçti" diye raporlama; hangi testlerin çalıştırılamadığını ve nedenini açıkça yaz.
+- Docker'a erişilememesi gibi ortam sorunlarında testleri "geçti" diye raporlama; hangi testlerin çalıştırılamadığını ve nedenini açıkça yaz.
