@@ -10,6 +10,7 @@ Bu belge kod tabanının **şu anki gerçek yapısını**, modül sorumluluklar�
 - **Test paketleri:** xUnit 2.9.3, `xunit.runner.visualstudio`, `Microsoft.AspNetCore.Mvc.Testing` 10.0.11, EF Core SQL Server 10.0.11, `Testcontainers.MsSql` 4.17.0, `coverlet.collector`. İlişkisel testler çalışan Docker (Linux konteyner) gerektirir.
 - **Yerel araç:** `.config/dotnet-tools.json` → `dotnet-ef` 10.0.11.
 - **Depo betiği:** `scripts/validate-repository-hygiene.ps1` — staged (yoksa tracked) dosyalarda yasaklı yol (`bin/obj`, `.env`, sertifika, yerel DB, log) ve yüksek güvenli secret desenlerini arar.
+- **CI:** `.github/workflows/ci.yml` — `main` push'u ve PR'larda `ubuntu-latest`, .NET 10 SDK (NuGet önbellekli); sırayla `dotnet restore`, `dotnet build --no-restore -warnaserror`, `dotnet test` (Testcontainers, TRX `test-results-trx` artefaktı), `dotnet format --verify-no-changes`, `pwsh` ile `validate-repository-hygiene.ps1`. Uyarı veya format sapması iş akışını kırar.
 - **Komutlar:**
 
 ```powershell
@@ -140,7 +141,7 @@ Confirm (OrdersController POST, yalnız Admin)
 ## 6. Doğrulanmış Taban Çizgisi
 
 - **Build (2 Aralık 2026):** `dotnet build StockFlow.slnx --no-restore` → 0 hata, 0 uyarı; `dotnet list package --vulnerable --include-transitive` temiz (geçişli `System.Security.Cryptography.Pkcs`, `StockFlow` ve `StockFlow.Tests` projelerinde `10.0.15` olarak doğrudan sabitlenmiştir).
-- **Testler (2 Aralık 2026):** Teori vakalarıyla 310 test. Windows + Docker Desktop'ta `dotnet test` 310/310 yeşil (~45 sn, imaj önceden indirilmiş). Linux'ta (`mcr.microsoft.com/dotnet/sdk:10.0` konteyneri, Docker socket'i bağlı) 310/310 yeşil koşu alındı. Bu düzende `host.docker.internal` yönlendirmesinden kaynaklı aralıklı TCP bağlantı zaman aşımları görüldü; kesin Ubuntu kanıtı GitHub Actions CI ile alınacaktır. İlişkisel testler çalışan Docker gerektirir — testleri çalıştırmadan "geçti" deme.
+- **Testler (2 Aralık 2026):** Teori vakalarıyla 310 test. Windows + Docker Desktop'ta `dotnet test` 310/310 yeşil (~45 sn, imaj önceden indirilmiş). Linux'ta (`mcr.microsoft.com/dotnet/sdk:10.0` konteyneri, Docker socket'i bağlı) 310/310 yeşil koşu alındı. Bu düzende `host.docker.internal` yönlendirmesinden kaynaklı aralıklı TCP bağlantı zaman aşımları görüldü; kesin Ubuntu kanıtı GitHub Actions CI koşusudur (§1). İlişkisel testler çalışan Docker gerektirir — testleri çalıştırmadan "geçti" deme.
 
 ## 7. Bilinen Boşluklar (koddaki durum)
 

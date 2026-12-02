@@ -36,6 +36,8 @@ powershell -NoProfile -ExecutionPolicy Bypass -File scripts/validate-repository-
 
 İlişkisel testler çalışan Docker (Linux konteyner modu) gerektirir; SQL Server'ı Testcontainers başlatır ([DEC-011](docs/DECISIONS.md)). Çalıştırılamayan testleri başarılı gibi raporlama.
 
+CI (`.github/workflows/ci.yml`) her `main` push'unda ve PR'da Ubuntu üzerinde aynı sırayı koşar; build `-warnaserror` ile yapılır, yani uyarı ve format sapması CI'ı kırar. Yerelde PR öncesi build'i `-warnaserror` ile de çalıştır.
+
 ## Hızlı Referans Haritası
 
 | Konu | Kaynak |

@@ -1,5 +1,7 @@
 # StockFlow
 
+[![CI](https://github.com/otahacakirci/StockFlow/actions/workflows/ci.yml/badge.svg)](https://github.com/otahacakirci/StockFlow/actions/workflows/ci.yml)
+
 StockFlow; küçük ve orta ölçekli işletmeler için kategori, ürün, müşteri, tedarikçi, satış/satın alma siparişi ve stok hareketlerini tek ASP.NET Core MVC uygulamasında yöneten örnek bir mini ERP projesidir. Uygulamanın temel değeri, Draft siparişlerin stoğu etkilememesi ve Confirm işleminin sipariş durumu, ürün stokları ile hareket geçmişini tek SQL transaction içinde tutarlı biçimde değiştirmesidir.
 
 ## Temel özellikler
@@ -161,6 +163,8 @@ powershell -NoProfile -ExecutionPolicy Bypass -File scripts/validate-repository-
 git diff --check
 git status --short
 ```
+
+GitHub Actions iş akışı ([ci.yml](.github/workflows/ci.yml)) `main` push'unda ve her PR'da Ubuntu üzerinde aynı adımları sırayla çalıştırır: restore, `dotnet build -warnaserror` (uyarı hata sayılır), `dotnet test` (Testcontainers), `dotnet format --verify-no-changes` ve `pwsh` ile depo hijyeni betiği. Test sonuçları TRX artefaktı (`test-results-trx`) olarak yüklenir. PR'ı açmadan önce aynı kontrolleri yerelde çalıştırmak için build adımında `-warnaserror` ekleyin.
 
 Veritabanına dokunan testler, test koşusu başına bir kez başlatılan SQL Server konteynerinde (Testcontainers, sabit `mcr.microsoft.com/mssql/server` imajı) çalışır. Her test benzersiz bir `StockFlow_Tests_<guid>` veritabanı oluşturur, migration uygular ve test sonunda yalnız bu geçici veritabanını siler. Konteyner koşu bitince otomatik kaldırılır. İlk koşuda imaj indirildiği için süre uzayabilir. Test altyapısı uygulamanın bağlantı ayarlarını veya User Secrets değerlerini okumaz. Docker çalışmıyorsa veritabanı testleri geliştirme veritabanına, LocalDB'ye ya da EF Core InMemory sağlayıcısına geri dönmeden, Docker gereksinimini söyleyen bir mesajla açıkça başarısız olur ([DEC-011](docs/DECISIONS.md#dec-011--testcontainers-mssql-ile-test-başına-izole-veritabanı)).
 

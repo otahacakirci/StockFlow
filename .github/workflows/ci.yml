@@ -1,0 +1,65 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  DOTNET_NOLOGO: true
+  DOTNET_CLI_TELEMETRY_OPTOUT: true
+  DOTNET_SKIP_FIRST_TIME_EXPERIENCE: true
+
+jobs:
+  build-test:
+    name: Build, test, format ve depo hijyeni
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: .NET SDK kurulumu
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+          cache: true
+          cache-dependency-path: '**/*.csproj'
+
+      - name: Restore
+        run: dotnet restore StockFlow.slnx
+
+      - name: Build (uyarılar hata sayılır)
+        run: dotnet build StockFlow.slnx --no-restore -warnaserror
+
+      # İlişkisel testler Testcontainers ile SQL Server konteyneri başlatır (DEC-011);
+      # ubuntu-latest üzerinde Docker hazır gelir.
+      - name: Test
+        run: >
+          dotnet test StockFlow.slnx --no-restore --no-build
+          --logger "trx;LogFileName=test-results.trx"
+          --results-directory ${{ github.workspace }}/TestResults
+
+      - name: Test sonuçlarını (TRX) yükle
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-results-trx
+          path: TestResults/**/*.trx
+          if-no-files-found: warn
+          retention-days: 14
+
+      - name: Format denetimi
+        run: dotnet format StockFlow.slnx --verify-no-changes --no-restore
+
+      - name: Depo hijyeni
+        shell: pwsh
+        run: ./scripts/validate-repository-hygiene.ps1
