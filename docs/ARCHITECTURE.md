@@ -144,9 +144,20 @@ Confirm (OrdersController POST, yalnız Admin)
 
 ## 7. Bilinen Boşluklar (koddaki durum)
 
-[DESIGN.md §10.2](DESIGN.md#102-bilinen-sınırlar) sınırlarına ek olarak:
+[DESIGN.md §10.2](DESIGN.md#102-bilinen-sınırlar) sınırlarına ek olarak (onaylı çözüm kararları için bkz. §8):
 
 - Controller'lar arasında tekrar eden yardımcılar (`NotFoundView`, `GetLocalReturnUrl`, hata modeli) ve 6 ayrı `NotFound.cshtml`; `Customer`/`Supplier` Service ve controller'ları yapısal olarak benzer.
 - UI'da teknik ad sızıntıları (`StockIn`/`StockOut`, `OrderService` ifadeleri) ve stok hareketi filtresinde ham ID girişi.
 - `Home/Privacy` şablon artığı ve `StockFlow/ApplicationDbContext.dgml` diyagram dosyası depoda.
 - Uygulama migration'ları otomatik uygulamaz; çalışma için dört `IdentitySeed` değeri ve bağlantı dizesi zorunludur.
+
+## 8. Onaylı, Henüz Uygulanmamış Kararlar
+
+Aşağıdaki kararlar onaylıdır ancak koda henüz yansımamıştır; yukarıdaki bölümler bugünkü kodu anlatmaya devam eder. Karar uygulandığında ilgili bölüm güncellenir ve satır bu tablodan çıkarılır.
+
+| Karar | Etkileyeceği yapı | Uygulanacağı faz |
+|---|---|---|
+| [DEC-007](DECISIONS.md#dec-007--yalın-4-projeli-modüler-monolit-ve-aggregatee-özel-portlar) · 4 projeli modüler monolit, aggregate'e özel port'lar | §1 çözüm yapısı, §3 modül haritası (Service → Application, `Data/` → Infrastructure), DI kayıtları | Faz 2 (#110, #111) |
+| [DEC-008](DECISIONS.md#dec-008--stok-eşzamanlılığı-rowversion-ve-sıralı-pesimistik-kilit) · `RowVersion` + sıralı `UPDLOCK` kilidi, `ServiceErrorCategory.Conflict` | §3.2 `Orders/OrderService.cs` onay akışı, §4 `Products`/`Orders` sütunları, §5 Confirm akışı | Faz 1 (#104) |
+| [DEC-009](DECISIONS.md#dec-009--sipariş-modeli-tek-tablo-ve-tph-saleorder--purchaseorder) · Tek tablo + TPH `SaleOrder` / `PurchaseOrder` | §3.4 `Entities/`, §4 `Orders` tablosu (`Type` ayırıcı sütun) | Faz 3 (#117) |
+| [DEC-010](DECISIONS.md#dec-010--hibrit-kimlik-doğrulama-mvc-için-cookie-apiv1-için-jwt-bearer-ve-refresh-token) · MVC Cookie + `/api/v1` JWT Bearer + Refresh Token | §2 kimlik doğrulama ve yetki, §4 yeni `RefreshTokens` tablosu | Faz 4 (#127) |

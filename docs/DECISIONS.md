@@ -31,6 +31,7 @@ Kayıtlar hafif **ADR (Architecture Decision Record)** formatındadır; bu dosya
 - **Bağlam:** Sipariş ve stok kuralları SQL Server constraint, migration ve transaction davranışına dayanır. EF Core InMemory bunları kanıtlamaz; testlerin geliştirme veya production verisine bağlanması ise veri kaybı ve test sırası riski taşır.
 - **Karar:** Veritabanına dokunan xUnit testleri yalnız `(localdb)\MSSQLLocalDB` üzerinde çalışır. Her test `StockFlow_Tests_<guid>` veritabanı oluşturur, migration zincirini uygular ve sonunda veritabanını siler (`SqlServerTestDatabase`, `SqlServerDatabaseTestBase`). Test altyapısı uygulamanın `DefaultConnection`, User Secrets veya ortam bağlantılarını okumaz ve dışarıdan connection string kabul etmez. Migration/silme öncesinde sabit örnek, ad öneki ve GUID son eki doğrulanır; bağlantı Windows tümleşik kimlik doğrulaması kullanır ve pooling kapalıdır. Veritabanı gerektirmeyen testler veritabanı açmaz. LocalDB kullanılamıyorsa testler InMemory'ye veya geliştirme veritabanına düşmeden açıkça başarısız olur.
 - **Gerekçe ve Alternatifler:** InMemory hızlıdır fakat ilişkisel davranışı temsil etmez. Paylaşılan test veritabanı reset altyapısı ve sıra bağımlılığı yaratır. Harici SQL Server/Docker çapraz platform için esnektir ancak ek secret ve servis kapsamı gerektirdiği için ilk aşamaya alınmadı. Bedel: testler Windows + LocalDB gerektirir; CI/çapraz platform ihtiyacında bu karar gözden geçirilir ([roadmap.md](roadmap.md) Faz 0).
+- **Planlanan gözden geçirme (2026-12-02):** Faz 0'daki Testcontainers (MSSQL) geçişiyle (#102) yeni bir DEC açılır ve bu kayıt `Geçersiz kılındı (DEC-YYY)` olur. Gerçek SQL Server, test başına izole veritabanı ve uygulama bağlantısının test sürecine yüklenmemesi ilkeleri korunur. Durum değişikliği o PR'da yapılır; o zamana kadar bu kayıt geçerlidir.
 
 ## DEC-002 · Development ortamına kapılı runtime demo verisi
 - **Tarih:** 2026-09-03
@@ -71,3 +72,77 @@ Kayıtlar hafif **ADR (Architecture Decision Record)** formatındadır; bu dosya
 - **Bağlam:** DESIGN 1.2, staj MVP sözleşmesiydi ve yol haritasının açtığı bileşenlerin (proje ayrımı, çoklu depo, maliyet, REST API, JWT, Docker vb.) çoğunu `[KAPSAM DIŞI]` veya `[BONUS]` sayıyordu. SCOPE-03 gereği hiçbir faz bu kapsam resmîleşmeden koda geçemezdi. Fazların nasıl açılacağı, hangi bileşenlerin kalıcı olarak dışarıda kalacağı ve ayrıntılı gereksinimlerin ne zaman yazılacağı belirsizdi.
 - **Karar:** DESIGN 2.0'a yükseltildi. (1) Roadmap Faz 0–6 ve opsiyonel Faz 3.5'in kapsamı onaylıdır ve `[FAZ-n]` olarak etiketlenir. Bir faz; önceki fazın "bittiğinin kanıtı" yeşilken ve fazın dayandığı mimari DEC kayıtları `Onaylandı` iken başlar. Fazın ayrıntılı FR/BR/AC maddeleri fazın ilk PR'ında DESIGN'a eklenir (GATE-01…04). (2) Dışlama iki katmanlıdır: MediatR, CQRS ayrımı, generic Repository/Unit of Work, AutoMapper ve mikroservis **bilinçli olarak eklenmez** (§2.4.1). FluentValidation, mesajlaşma, Redis/caching, background service, SPA/Blazor, SignalR, gRPC, Kubernetes, ödeme ve kargo **açık karar olmadan eklenmez** (§2.4.2). Controller tabanlı veya Minimal API seçimi Faz 4 açılışına bırakıldı. (3) `[BONUS]` etiketi ve bonus backlog kaldırıldı; her bonus maddesi ilgili faza taşındı (optimistic concurrency → Faz 1, stok düzeltmesi → Faz 3, API/OpenAPI → Faz 4, Docker → Faz 6). (4) §10'daki her tercih ve bilinen sınır onu değiştirecek faza bağlandı. (5) `AGENTS.md` Değişmez Kural 7 ile `.agents/rules/` içindeki kapsam ifadeleri faz kapısına göre yeniden yazıldı. Faz 0'ın dört mühendislik kararı (4 projeli mimari, stok eşzamanlılığı, `SaleOrder`/`PurchaseOrder` modeli, hibrit kimlik doğrulama) bu kayda dahil değildir; ayrı DEC kayıtları olarak açılır ve Faz 1–4 kapılarının açılış koşuludur.
 - **Gerekçe ve Alternatifler:** Faz 1–6'nın bütün FR/BR/AC maddelerini şimdi yazmak elendi: DESIGN aşırı büyür ve her faz başlarken kod gerçeğine göre yeniden yazılması gerekir. Her faz için ayrıca bir "faz açılış" DEC'i istemek elendi: kapsam zaten bu kayıtla onaylıdır, ek kayıt bilgi üretmeden süreç yükü getirir. Bütün dışlamaları tek kalıcı listede toplamak da elendi: mimari olarak reddedilen kalıplar ile yalnızca henüz ihtiyaç duyulmayan bileşenler farklı kesinlikte kararlardır.
+
+## DEC-007 · Yalın 4 projeli modüler monolit ve aggregate'e özel port'lar
+- **Tarih:** 2026-12-02
+- **Durum:** Onaylandı
+- **İlgili DESIGN:** §2.3 Faz 2, §2.4.1, §3.3 (ARCH-04…06), §10.1
+- **Bağlam:** Tek MVC host'ta katmanlar yalnızca namespace düzeyinde; bağımlılık yönünü derleyici zorlamıyor ve 16 Service dosyası `StockFlow.ViewModels.*` tiplerine bağımlı. Faz 2 çözümü projelere bölecek; Faz 4'te Razor UI ve `/api/v1` aynı uygulama çekirdeğini çağıracak. Application'ın veriye EF Core'a bağlanmadan nasıl erişeceği ve hangi kalıpların bilinçli olarak kullanılmayacağı karara bağlanmalıydı ([DEC-006](#dec-006--design-v2-faz-kapılı-portföy-kapsamı)).
+- **Karar:** Çözüm dört uygulama projesine ve tek test projesine bölünür:
+  - `StockFlow.Domain`: dış NuGet bağımlılığı yok. Entity'ler, invariant'lar, durum geçişleri, stok ve maliyet kuralları burada. `ApplicationUser`'ı bilmez; yalnız `CreatedByUserId` değerini taşır.
+  - `StockFlow.Application`: use-case servisleri, request/response DTO'ları ve port arayüzleri. ASP.NET Core MVC ve EF Core'a bağlı değildir.
+  - `StockFlow.Infrastructure`: `ApplicationDbContext`, configuration'lar, migration'lar, Identity (`ApplicationUser`), seeder'lar ve port implementasyonları.
+  - `StockFlow.Web`: controller'lar, ViewModel'ler, `TurkishDecimalModelBinder`, `/api/v1` uçları ve composition root.
+  - Referans yönü: Web → Application + Infrastructure; Infrastructure → Application + Domain; Application → Domain. NetArchTest kurallarıyla test edilir.
+  - Veri erişimi aggregate'e özel dar port'larla yapılır. Yazma tarafı için `IOrderRepository`, `IProductRepository` gibi aggregate başına arayüzler, okuma tarafı için DTO döndüren sorgu port'ları (ör. `IProductQueries`) Application'da tanımlanır. Infrastructure bunları EF Core ile uygular; salt-okunur sorgular `AsNoTracking` ve projection kullanmaya devam eder. Transaction sınırı use-case'te kalır ve dar bir transaction port'uyla sağlanır; bu port repository veya genel unit of work değildir.
+  - Testler tek `StockFlow.Tests` projesinde kalır (domain, Application, mimari, ilişkisel ve HTTP entegrasyon testleri).
+- **Gerekçe ve Alternatifler:**
+  - *Tek host'u korumak* elendi: bağımlılık yönü yalnızca gözden geçirmeyle korunur. Mevcut Service → ViewModel bağımlılığı bunun yetmediğini gösterdi.
+  - *Application'da `IApplicationDbContext`* elendi: daha az kod gerektirir, ama Application'ı EF Core'a bağlar ve ARCH-05'i gevşetir.
+  - *Generic `IRepository<T>` / `IUnitOfWork`* elendi: `DbContext`'i değer üretmeden tekrar eder ve sorgu yeteneğini daraltır. Aggregate'e özel port'lar yalnızca use-case'in ihtiyaç duyduğu işlemleri açar.
+  - *MediatR / CQRS ayrımı* elendi: tek süreçli bir uygulamada akış izlenebilirliğini azaltır ve seremoni ekler. Okuma ve yazma port'larının ayrılması ayrı modeller veya veri deposu gerektirmez.
+  - *AutoMapper* elendi: açık ve derleyicinin denetlediği mapping tercih edildi.
+  - *Mikroservis* elendi: problem boyutu ve tek veritabanı transaction'ı gerektiren atomik onay sözleşmesi buna uygun değil.
+  - Bedel: port arayüzleri, implementasyonları ve elle yazılmış mapping kodu.
+
+## DEC-008 · Stok eşzamanlılığı: RowVersion ve sıralı pesimistik kilit
+- **Tarih:** 2026-12-02
+- **Durum:** Onaylandı
+- **İlgili DESIGN:** §2.3 Faz 1, §7.1 (BR-ATOM-01…06), §8.2 (NFR-ERR-01), §10.2
+- **Bağlam:** `OrderService.ConfirmDraftAsync` varsayılan `READ COMMITTED` ile stoğu okuyor, bellekte hesaplıyor ve mutlak değer olarak geri yazıyor. `Product` ve `Order` üzerinde concurrency token veya kilit yok. Aynı ürünü içeren eşzamanlı satış onayları kayıp güncellemeye (overselling), aynı taslağın eşzamanlı çift onayı çift stok düşüşüne ve çift harekete yol açabilir. Faz 3'teki transfer, düzeltme, iade ve maliyet güncellemesi de aynı oku-hesapla-yaz kalıbını kullanacak.
+- **Karar:**
+  - `Product` ve `Order` `RowVersion` (`IsRowVersion()`) taşır. Düzenleme formlarında son yazanın kazanmasını önler ve Faz 4'teki `ETag`/`If-Match` desteğinin temelidir.
+  - Onay ve bütün stok değiştiren akışlar tek transaction içinde önce siparişi, sonra ilgili ürünleri **artan `Id` sırasıyla** `UPDLOCK, ROWLOCK` ipucuyla kilitler. Draft durumu ve stok yeterliliği kilit altında yeniden doğrulanır; ardından `OrderStockConfirmationPlanner` planı, entity değişiklikleri, tek `SaveChangesAsync` ve commit gelir. İkinci istek kilidi bekler ve güncel veriyi görür.
+  - Deadlock önleme: her akış aynı sırayla kilitler (Order → Product `Id` artan). Faz 3'te depo stokları (ProductId, WarehouseId) artan sırayla, ürünlerden sonra kilitlenir. Kilit ipuçlu sorgular Infrastructure'da kalır.
+  - Yeni `ServiceErrorCategory.Conflict` eklenir. `RowVersion` uyuşmazlığı (`DbUpdateConcurrencyException`) ve deadlock kurbanı hatası (SQL 1205) bu kategoriye eşlenir: MVC'de güncel veriyle yeniden oluşturulan güvenli 409, API'de 409 (`If-Match` uyuşmazlığı Faz 4'te 412). Kilit alındıktan sonra fark edilen "sipariş artık Draft değil" ve "stok yetersiz" durumları mevcut `BusinessRule` (409) olarak kalır.
+  - Kanıt: gerçek SQL Server üzerinde paralel `Task.WhenAll` testleri. Aynı ürünü içeren iki satış onayı stoğu aşamaz; aynı taslağın iki onayından yalnızca biri başarılı olur. Başarısız tarafta kalıcı durum yeni bir `DbContext` ile doğrulanır.
+- **Gerekçe ve Alternatifler:**
+  - *Koşullu `UPDATE … WHERE StockQuantity >= @q`* elendi: kilit süresi en kısadır, ama change tracker ve Faz 2 zengin domain modelinin dışında çalışır. Faz 3'teki ağırlıklı ortalama maliyet gibi oku-hesapla-yaz kurallarını zorlaştırır.
+  - *Yalnız optimistic concurrency* elendi: kilit yoktur, ama yoğun satılan ürünlerde kullanıcılar sık 409 görür ya da yeniden deneme mantığı gerekir.
+  - *`SERIALIZABLE` izolasyon* elendi: range kilitleri ve deadlock olasılığı gereğinden fazladır.
+  - Bedel: Infrastructure'da kilit ipuçlu sorgular ve kilit bekleme süresi; bekleme yalnızca aynı ürünleri içeren eşzamanlı onaylarda oluşur.
+
+## DEC-009 · Sipariş modeli: tek tablo ve TPH `SaleOrder` / `PurchaseOrder`
+- **Tarih:** 2026-12-02
+- **Durum:** Onaylandı
+- **İlgili DESIGN:** §2.3 Faz 3, §5.4 (FR-ORD-04/05), §6, §7
+- **Bağlam:** Sale ve Purchase bugün tek `Orders` tablosunda; nullable `CustomerId`/`SupplierId` ve `CK_Orders_PartyMatchesType` ile ayrılıyor. Davranış farkları `OrderType` üzerinden dallanan Service koduyla yönetiliyor. Faz 3'te alış maliyeti (Purchase kaleminde kullanıcı girdili birim maliyet), ağırlıklı ortalama maliyet, depo seçimi ve iade davranışları iki tür arasında daha fazla ayrışacak.
+- **Karar:**
+  - Veritabanında tek `Orders` ve `OrderItems` tablosu korunur; `OrderType` sütunu EF Core TPH ayırıcısı olur (mevcut `Sale = 1`, `Purchase = 2` değerleri).
+  - Domain'de soyut `Order` ile `SaleOrder` (Customer zorunlu, satış fiyatı sunucu snapshot'ı) ve `PurchaseOrder` (Supplier zorunlu; Faz 3'te kullanıcı girdili alış birim maliyeti) alt tipleri bulunur. Tipe özel kurallar alt tiplerin davranışındadır.
+  - Tipe özel alanlar nullable sütun ve `CK_<Tablo>_<Kural>` constraint'leriyle korunur; `CK_Orders_PartyMatchesType` kalır.
+  - `StockMovement.OrderId` FK'sı, birleşik sipariş listesi ve dashboard sorguları ile `UX_Orders_OrderNumber` değişmez.
+  - `OrderItem` tek tip kalır; satış fiyatı ile alış maliyeti arasındaki sütun düzeyindeki ayrım Faz 3 Paket 1'in açılışında tanımlanır.
+  - Onaylı sipariş iadesi, orijinal siparişe bağlı ayrı bir kayıt olarak modellenir; orijinal sipariş ve hareketleri değişmez. İade durum modeli Faz 3 Paket 4'ün açılışında belirlenir.
+- **Gerekçe ve Alternatifler:**
+  - *Bugünkü tek entity* elendi: Faz 3 ile birlikte tipe özel kurallar `if`/`switch` dallarına dağılır ve tip bazlı invariant'lar entity tarafından korunamaz.
+  - *Ayrı tablolar / aggregate'ler* elendi: en sıkı şemayı verir (non-null taraf FK'ları), ama büyük veri migration'ı gerektirir, `StockMovement` referansını ikiye böler, birleşik liste ve dashboard için UNION ister, Service ve View tekrarını artırır.
+  - Bedel: TPH'de tipe özel sütunlar nullable olur; tutarlılık CHECK constraint'leri ve domain invariant'larıyla korunur.
+
+## DEC-010 · Hibrit kimlik doğrulama: MVC için Cookie, `/api/v1` için JWT Bearer ve Refresh Token
+- **Tarih:** 2026-12-02
+- **Durum:** Onaylandı
+- **İlgili DESIGN:** §2.3 Faz 4, §4 (SEC-01…06), §5.1 (FR-AUTH-01)
+- **Bağlam:** MVC ekranları cookie tabanlı ASP.NET Core Identity kullanıyor (`.StockFlow.Auth`, 8 saat kayan süre). Faz 4'teki `/api/v1` istemcileri token tabanlı kimlik doğrulama gerektirir. İki şemanın birbirine karışmaması, API'nin login yönlendirmesi ve CSRF yüzeyi taşımaması, token iptal ve saklama politikasının netleşmesi gerekiyordu.
+- **Karar:**
+  - Policy scheme: `/api/v1/*` istekleri JWT Bearer ile, diğer bütün istekler mevcut Identity cookie'siyle doğrulanır. API cookie kabul etmez ve login sayfasına yönlendirmez; kimliksiz istek 401, yetkisiz istek 403 döner.
+  - Access token: JWT, HS256, 15 dakika ömür; `sub`, `role` ve `jti` claim'leri. İmza anahtarı `Jwt:SigningKey` (en az 32 bayt), `Jwt:Issuer` ve `Jwt:Audience` yalnız User Secrets veya ortam değişkeninden gelir; eksik veya geçersizse uygulama `ValidateOnStart` ile değer göstermeden açılışta durur ([DEC-003](#dec-003--otomatik-migration-yok-ve-yapılandırmada-fail-fast) ile uyumlu).
+  - Refresh token: 256 bit kriptografik rastgele değer, 7 gün **mutlak** ömür. `RefreshTokens` tablosunda yalnızca SHA-256 özeti saklanır (kullanıcı, aile kimliği, oluşturma/bitiş/iptal zamanı, yerine geçen token).
+  - Rotasyon: her yenileme yeni bir token üretir, eskisini iptal eder. İptal edilmiş bir token yeniden kullanılırsa aynı ailedeki bütün token'lar iptal edilir.
+  - İptal: `/revoke` ucu; parola sıfırlama, rol değişikliği ve hesap kilitlenmesi kullanıcının bütün refresh token'larını iptal eder.
+  - `AppRoles` yetkileri ve Identity lockout politikası API uçlarında da uygulanır. Token, refresh token ve imza anahtarı loglanmaz, yanıtlarda tekrarlanmaz.
+- **Gerekçe ve Alternatifler:**
+  - *RS256 asimetrik anahtar* elendi: token'ları yalnızca aynı uygulama doğruluyor; anahtar çifti yönetimi ek yük getirir. Harici bir doğrulayıcı ihtiyacı doğarsa yeniden değerlendirilir.
+  - *ASP.NET Core Identity'nin opak bearer token'ları (`MapIdentityApi`)* elendi: daha az kod gerektirir, ama Minimal API uçlarına bağlar, JWT hedefinden sapar ve süre, rotasyon ve iptal politikası üzerindeki kontrolü azaltır.
+  - *API'de cookie kimlik doğrulaması* elendi: CSRF koruması gerektirir ve tarayıcı dışı istemcilere uygun değildir.
+  - Bedel: refresh token tablosu, rotasyon ve iptal mantığı ile ek yapılandırma anahtarları.
