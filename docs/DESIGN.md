@@ -2,9 +2,11 @@
 
 Bu belge StockFlow'un **ne olduğunu, ne yapması gerektiğini ve hangi sınırlar içinde kaldığını** tanımlayan tek normatif kaynaktır. Kodun bugünkü yapısı için [ARCHITECTURE.md](ARCHITECTURE.md), onaylı kararlar için [DECISIONS.md](DECISIONS.md), terim karşılıkları için [GLOSSARY.md](GLOSSARY.md) esas alınır. Gelecek fazların yönü kullanıcının kişisel yol haritasındadır: [roadmap.md](roadmap.md).
 
-- **Sürüm:** 1.2 (1.1 MVP sözleşmesinin Markdown'a sıkıştırılmış ve tasarım ödünleşimleriyle genişletilmiş hâli)
-- **Değişiklik kuralı:** Bu belge normal çalışmada değiştirilmez. Yalnızca kullanıcının onayladığı bir kapsam/ürün kararı (`DEC-XXX`) veya belgenin kod gerçeğiyle açıkça uyumsuzlaştığı durumlarda güncellenir; yapılan değişiklik görev özetinde belirtilir.
-- **Gereksinim dili:** `[ZORUNLU]` mevcut kapsamda uygulanması gereken davranış; `[BONUS]` yalnızca zorunlu kapsam temiz doğrulandıktan sonra açılabilen davranış; `[KAPSAM DIŞI]` açık kapsam kararı olmadan eklenmeyen teknoloji/özellik. Çelişkide iş kuralları ve kabul senaryoları genel tanıtım cümlelerinden daha bağlayıcıdır.
+- **Sürüm:** 2.0 — 1.2 MVP sözleşmesinin faz kapılı portföy sürümü ([DEC-006](DECISIONS.md#dec-006--design-v2-faz-kapılı-portföy-kapsamı)). v1 MVP davranışı aynen korunur; yol haritasının açtığı kapsam §2.2–§2.3'teki faz kapılarıyla tanımlanır.
+- **Portföy hedefi:** StockFlow, staj MVP'sinden **.NET Backend / Fullstack-Lite** portföy projesine dönüşür. Mühendislik ağırlığı veri bütünlüğü, eşzamanlılık, zengin domain modeli, REST API tasarımı, gerçek veritabanıyla test ve tekrarlanabilir çalıştırmadadır; ayrı SPA yerine mevcut Razor arayüzü API destekli bir yönetim paneline yükseltilir.
+- **Dil stratejisi:** Arayüz metinleri, doğrulama mesajları, README, bu belge ve karar kayıtları **Türkçe**; kod sembolleri, dosya/dizin adları, şema, enum ve hata kodları **İngilizce**dir ([GLOSSARY.md](GLOSSARY.md)).
+- **Değişiklik kuralı:** Bu belge normal çalışmada değiştirilmez. Yalnızca kullanıcının onayladığı bir kapsam/ürün kararı (`DEC-XXX`), bir fazın açılış PR'ı (GATE-03) veya belgenin kod gerçeğiyle açıkça uyumsuzlaştığı durumlarda güncellenir; yapılan değişiklik görev özetinde belirtilir.
+- **Gereksinim dili:** `[ZORUNLU]` bugünkü kodda uygulanması gereken davranış; ilgili faz onu açıkça güncelleyene kadar bağlayıcıdır. `[FAZ-n]` kapsamı onaylanmış, ancak yalnızca n. fazın kapısı açıldığında (§2.2) bağlayıcı olan davranış veya teknoloji. `[KAPSAM DIŞI]` hiçbir fazın açmadığı, açık kapsam kararı olmadan eklenmeyen teknoloji/özellik. Çelişkide iş kuralları ve kabul senaryoları genel tanıtım cümlelerinden daha bağlayıcıdır.
 
 ## İçindekiler
 
@@ -29,6 +31,8 @@ Merkezi davranış sipariş yaşam döngüsüdür: Sipariş önce **Draft** olar
 
 > **Değer önerisi:** StockFlow'un değeri ekran sayısından değil; sipariş onayında stok bütünlüğünü korumasından, yetkileri ayırmasından ve kritik davranışları otomatik testlerle kanıtlamasından gelir.
 
+**Hedef yön (v2):** Faz kapıları açıldıkça ürün, stok sayaçlı bir CRUD'dan gerçek bir envanter sistemine derinleşir: eşzamanlılığa dayanıklı onay ve gerçeğin kaynağı olan hareket defteri, alış maliyeti ve stok değerlemesi, çoklu depo ve atomik transfer, audit'li sayım/düzeltme ve onaylı sipariş iadesi. Aynı uygulama çekirdeği hem Razor yönetim paneline hem `/api/v1` REST API'sine hizmet eder.
+
 ## 2. Kapsam
 
 ### 2.1 Mevcut kapsam (v1 MVP — uygulandı)
@@ -42,34 +46,49 @@ Merkezi davranış sipariş yaşam döngüsüdür: Sipariş önce **Draft** olar
 - Merkezi hata yönetimi, güvenli mesajlar, yapılandırılmış logging ve odaklanmış xUnit testleri.
 - Temiz kurulum, migration, güvenli örnek yapılandırma ve tekrarlanabilir demo verisi.
 
-### 2.2 Kapsam genişletme kuralı
+### 2.2 Faz kapıları
 
-- **SCOPE-01 [ZORUNLU]** Sipariş onayı ve stok hareketi doğru çalışmıyorsa API, OpenAPI, Docker veya deployment kapsamı açılmaz.
-- **SCOPE-02 [ZORUNLU]** Bonus veya yeni faz geliştirmeleri mevcut davranışı ve MVC akışını bozmaz.
-- **SCOPE-03 [ZORUNLU]** [roadmap.md](roadmap.md) fazlarından biri mevcut kapsamın dışına çıkan bir bileşen açacaksa (ör. proje ayrımı, REST API, JWT, çoklu depo), önce bu belgenin ilgili bölümü güncellenir ve kararı [DECISIONS.md](DECISIONS.md) içinde `DEC-XXX` olarak kaydedilir; ardından koda geçilir.
+[roadmap.md](roadmap.md) fazlarının kapsamı bu sürümle onaylanmıştır; bir fazın bileşenleri `[KAPSAM DIŞI]` değil `[FAZ-n]`'dir. Kapsamın onaylı olması koda geçmek için tek başına yetmez; faz ancak kapısı açıldığında başlar:
 
-### 2.3 Bonus backlog
+- **GATE-01 [ZORUNLU] Sıra:** Bir faz, önceki fazın §2.3'teki "bittiğinin kanıtı" yeşilken başlar. Sipariş onayı ve stok hareketi doğru çalışmıyorsa sonraki fazların hiçbiri açılmaz. Faz 3.5 opsiyoneldir; yalnızca Faz 3'ün dört çekirdek paketi tamamlandıktan sonra açılabilir ve Faz 4–6'yı bloklamaz.
+- **GATE-02 [ZORUNLU] Karar:** Mimari veya altyapı kararına dayanan faz, o kararın [DECISIONS.md](DECISIONS.md) kaydı `Onaylandı` olmadan koda geçmez (§2.3 "Açılış koşulu" sütunu).
+- **GATE-03 [ZORUNLU] Açılış PR'ı:** Fazın ilk PR'ı, fazın ayrıntılı FR/BR/AC maddelerini bu belgenin ilgili bölümlerine ekler ve bağlam dosyalarının nasıl değişeceğini (kural glob'ları, yeni kural dosyası/belge) planlar.
+- **GATE-04 [ZORUNLU] Gerilemesizlik:** Hiçbir faz mevcut davranışı ve MVC akışını bozmaz. Bir faz `[ZORUNLU]` bir maddeyi bilinçli olarak değiştiriyorsa (ör. açılış stoğunun hareket üretmesi) o maddeyi aynı PR'da günceller ve testleriyle kanıtlar.
+- **SCOPE-03 [ZORUNLU] Kapı dışı kapsam:** §2.3'te bulunmayan veya §2.4'te listelenen bir bileşen gerekirse, önce bu belge güncellenir ve karar `DEC-XXX` olarak kaydedilir; ardından koda geçilir.
 
-| Bonus | Başlama koşulu | Çözdüğü problem |
-| --- | --- | --- |
-| Salt-okunur ürün API (`GET /api/products`, `/{id}`, `/low-stock`) | MVP regresyonu temiz | MVC View ile JSON response farkı |
-| Swagger/OpenAPI | API uçları hazır | Sözleşme keşfi ve deneme |
-| Optimistic concurrency | Temel confirm testleri temiz | Aynı stoğu onaylayan eşzamanlı istekler |
-| Manuel stok düzeltmesi (`Adjustment`) | StockMovement audit'i stabil | Yetkili düzeltme ve audit kaydı |
-| Docker / deployment | Kurulum tanımı doğrulanmış | Ortam tekrarı, secret ve migration kontrolleri |
-| Geniş integration testleri | Kritik Service testleri stabil | SQL Server davranışının daha gerçekçi kanıtı |
+### 2.3 Faz kapı tablosu
 
-- **BONUS-API-01 [BONUS]** API Entity nesnelerini dışarı açmaz; ayrı response modelleri kullanır.
-- **BONUS-API-02 [BONUS]** Bonus API salt-okunurdur; create/update/delete ve JWT içermez.
+Ayrıntılı iş listesi ve süre tahminleri [roadmap.md](roadmap.md) §6'dadır; bu tablo her fazın onaylı kapsam sınırını ve açılış koşulunu tanımlar.
 
-### 2.4 Açık karar olmadan eklenmeyenler `[KAPSAM DIŞI]`
+| Faz | Açılan kapsam `[FAZ-n]` | Açılış koşulu | Bittiğinin kanıtı |
+| --- | --- | --- | --- |
+| **0** — Zemin ve sözleşme v2 | DESIGN v2; Faz 0 mimari DEC'leri (4 projeli modüler monolit, stok eşzamanlılık stratejisi, `SaleOrder`/`PurchaseOrder` modeli, hibrit Cookie + JWT kimlik doğrulama); güvenlik uyarısı veren geçişli paketin giderilmesi; depo hijyeni; Testcontainers (MSSQL) ile çapraz platform ilişkisel testler; GitHub Actions CI | v1 MVP testleri yeşil | Her push/PR'da Ubuntu runner üzerinde 0 hata, 0 uyarı, tüm testler yeşil; depo hijyeni temiz |
+| **1** — Veri bütünlüğü, eşzamanlılık, stok defteri | `Product`/`Order` üzerinde `RowVersion`, deterministik kilitleme ve çakışmada 409; SQL unique/FK ihlallerinin tipli sonuca eşlenmesi; opsiyonel `StockMovement.OrderId` ve genişletilmiş hareket türleri (`OpeningBalance`, alış/satış, düzeltme, iade, transfer); açılış stoğu hareketi; bütün yetersiz kalemleri raporlayan çoklu hata `ServiceResult`; insan-okunur sıralı sipariş numarası; tutarlı UTC `DateTimeOffset` ve yarı-açık tarih filtresi | Faz 0 kanıtı; eşzamanlılık DEC'i `Onaylandı` | Paralel eşzamanlı onay testleri (overselling ve çift onay imkânsız); "her ürün için hareket net toplamı = mevcut stok" değişmez testi |
+| **2** — Proje ayrımı, zengin domain, DRY | `StockFlow.Domain` / `Application` / `Infrastructure` / `Web` projeleri ve NetArchTest bağımlılık kuralları; Service'lerden ViewModel bağımlılığının kaldırılması ve Application DTO'ları; zengin entity davranışları ve kontrollü factory'ler; ince `OrderService`; controller/view DRY temizliği; test piramidinin dengelenmesi | Faz 1 kanıtı; 4 projeli mimari DEC'i `Onaylandı` | NetArchTest kuralları yeşil; mevcut davranışta sıfır regresyon |
+| **3** — Envanter domain derinliği (4 çekirdek paket) | (1) Alış maliyeti, ağırlıklı ortalama maliyet (`UnitCost`/`SalePrice` ayrımı), stok değerlemesi ve brüt kâr; (2) `Warehouse`/`WarehouseStock`, siparişte depo seçimi ve atomik `TransferOut` + `TransferIn`; (3) gerekçe kodlu, audit'li `StockAdjustment`/`StockCount`; (4) onaylı siparişin ters kayıtla kısmi/tam iadesi (`ReturnIn`/`ReturnOut`) ve düşük stoktan tedarikçiye göre gruplanmış Purchase Draft | Faz 2 kanıtı; `SaleOrder`/`PurchaseOrder` model DEC'i `Onaylandı` | Her domain kuralı için saf Domain birim testleri; çoklu depo, maliyet ve ters kayıt için SQL Server atomiklik ve defter mutabakat testleri |
+| **3.5** — Opsiyonel | Onaylı satış için stok rezervasyonu (`OnHand`/`Reserved`/`Available`); depo içi lokasyon/raf (Bin) takibi | Faz 3'ün dört paketi tamamlanmış; ayrı DEC | Rezervasyon ve lokasyon için atomiklik ve defter mutabakat testleri |
+| **4** — REST API (`/api/v1`) | Aynı Application katmanı üzerinde okuma ve yazma uçları; RFC 9457 `ProblemDetails` hata eşlemesi; hibrit kimlik doğrulama (MVC için Cookie, API için JWT Bearer + Refresh Token); kritik yazma uçlarında `Idempotency-Key`; `RowVersion` tabanlı `ETag`/`If-Match` (412); OpenAPI + Scalar/Swagger UI; rate limiting. API Entity açmaz, ayrı request/response DTO'ları kullanır. Controller tabanlı veya Minimal API uç stili faz açılışında kararlaştırılır | Faz 2 kanıtı (Application katmanı); hibrit kimlik doğrulama DEC'i `Onaylandı` | Gerçek HTTP API entegrasyon testleri (JWT 401/403, ProblemDetails, idempotency tekrar koruması, `If-Match` çakışması) |
+| **5** — Operasyonel Razor + API hibrit arayüz | Daraltılabilir yan menü, breadcrumb, hızlı arama; Admin Kullanıcı Yönetimi; tıklanabilir KPI'lar ve grafik kütüphanesiyle dashboard; API destekli asenkron arama ve canlı önizlemeli sipariş formu; isimle aranabilen stok defteri, ürün zaman çizelgesi, CSV dışa aktarım; teknik ad sızıntılarının temizliği ve gerçekçi sentetik demo kataloğu | Faz 4 kanıtı (API destekli ekranlar için) | Bütün akışların güncel ekran görüntüleri README'de; sınırsız `<select>` yüklemesi kalmamış |
+| **6** — Üretim kalitesi ve portföy vitrini | Multi-stage `Dockerfile` + `docker-compose.yml` ile tek komutla çalıştırma (geliştirme profili migration/demo seed); Serilog JSON logging, `CorrelationId`, `/health/live` ve `/health/ready`; Türkçe README vitrini, mimari diyagramlar, "Teknik Kararlar ve Ödünleşimler" ve varsa canlı demo / API dokümantasyonu bağlantısı | Faz 5 kanıtı; geliştirme profilinde otomatik migration için [DEC-003](DECISIONS.md#dec-003--otomatik-migration-yok-ve-yapılandırmada-fail-fast) yeniden değerlendirilir | Temiz makinede tek komutla açılış; CI yeşil; health check'ler sağlıklı |
 
-- MediatR, CQRS ayrımı, generic Repository/Unit of Work, AutoMapper, FluentValidation.
-- Mikroservis, mesajlaşma, Redis/caching, background service, rate limiting.
-- SPA/Blazor/ayrı frontend, SignalR, gRPC, Minimal API.
-- JWT/API Identity ve yazma amaçlı Web API.
-- Kubernetes; zorunlu Docker/deployment.
-- Ödeme, kargo, rezervasyon, depo transferi, onaylı sipariş iadesi (reversal), manuel stok düzeltmesi.
+- Faz 0'daki Testcontainers geçişi [DEC-001](DECISIONS.md#dec-001--veritabanı-testlerinde-test-başına-izole-localdb) kararını etkiler; geçişle birlikte o kayıt `Geçersiz kılındı` olarak işaretlenir veya güncellenir.
+- Bir fazın bileşeni, o fazın kapısı açılmadan erkenden eklenmez; örneğin Faz 4 kapısı açılmadan JWT veya yazma amaçlı API eklenmez.
+
+### 2.4 Eklenmeyenler `[KAPSAM DIŞI]`
+
+#### 2.4.1 Bilinçli olarak eklenmez
+
+- MediatR, CQRS ayrımı, generic Repository/Unit of Work, AutoMapper, mikroservis.
+
+Bu kalıcı bir mimari tercihtir: problem boyutu için ek seremoni ve dolaylılık getirirler, akış izlenebilirliğini azaltırlar ve `DbContext` zaten unit of work'tür (§10.1). Bu tercih Faz 0'daki 4 projeli mimari DEC'inde gerekçelendirilir; geri alınması yeni bir `DEC` ve bu belgenin güncellenmesini gerektirir.
+
+#### 2.4.2 Açık karar olmadan eklenmez
+
+- FluentValidation.
+- Mesajlaşma/kuyruk, Redis/dağıtık caching, background service.
+- SPA/Blazor/ayrı frontend, SignalR, gRPC.
+- Kubernetes ve konteyner orkestrasyonu.
+- Ödeme ve kargo entegrasyonları.
 
 Bu listedeki bir maddeyi açmak SCOPE-03 sürecine tabidir.
 
@@ -87,9 +106,23 @@ Bu listedeki bir maddeyi açmak SCOPE-03 sürecine tabidir.
 | xUnit + `Microsoft.AspNetCore.Mvc.Testing` | Otomatik test |
 | Git + GitHub | Sürüm kontrolü |
 
+Faz kapılı teknolojiler (`[FAZ-n]`; yalnızca ilgili faz açıldığında eklenir):
+
+| Teknoloji | Rol | Faz |
+| --- | --- | --- |
+| Testcontainers (MSSQL) + GitHub Actions | Çapraz platform ilişkisel testler ve CI | 0 |
+| NetArchTest | Proje bağımlılık yönünün testle zorlanması | 2 |
+| JWT Bearer + Refresh Token | `/api/v1` kimlik doğrulaması (MVC cookie'de kalır) | 4 |
+| OpenAPI + Scalar/Swagger UI, ASP.NET Core rate limiting | API sözleşme dokümantasyonu ve istek sınırlama | 4 |
+| Grafik kütüphanesi (Chart.js / ApexCharts) | Dashboard ve stok grafikleri | 5 |
+| Docker + Docker Compose | Tek komutla çalıştırma | 6 |
+| Serilog + ASP.NET Core health checks | JSON structured logging ve sağlık uçları | 6 |
+
 > **Mimari ilke:** Teknoloji seçimi mevcut problemi çözmelidir. Kapsam, sırf popüler olduğu için yeni katman veya altyapı eklenerek genişletilmez.
 
 ### 3.2 Sorumluluk sınırları
+
+Bu bölümdeki sınırlar bugünkü tek MVC host için bağlayıcıdır ve Faz 2'ye kadar geçerlidir; Faz 2 bunları §3.3'teki proje sınırlarına taşır.
 
 ```mermaid
 flowchart LR
@@ -111,6 +144,23 @@ flowchart LR
 - **ARCH-01 [ZORUNLU]** Controller sınıfları `ApplicationDbContext`'e doğrudan bağımlı olmaz; iş ve veri kuralları Service katmanındadır.
 - **ARCH-02 [ZORUNLU]** Form girdileri ve ekran çıktıları ViewModel ile taşınır; Entity nesneleri kullanıcı girdisi olarak kabul edilmez.
 - **ARCH-03 [ZORUNLU]** SQL Server kalıcı veritabanıdır; SSMS yalnızca geliştirme/yönetim aracıdır.
+
+### 3.3 Hedef mimari `[FAZ-2]`
+
+Yalın 4 projeli modüler monolit; bağımlılık yönü derleyici ve NetArchTest ile zorlanır. Ayrıntılı gerekçe Faz 0'daki 4 projeli mimari DEC'indedir.
+
+```mermaid
+flowchart TD
+    Web["StockFlow.Web<br/>Razor UI + /api/v1 + Cookie/JWT"] --> App["StockFlow.Application<br/>Uygulama servisleri + DTO'lar"]
+    Web --> Infra["StockFlow.Infrastructure<br/>EF Core + Identity + Migration"]
+    Infra --> App
+    App --> Domain["StockFlow.Domain<br/>Zengin entity'ler + stok/maliyet kuralları"]
+    Infra --> Domain
+```
+
+- **ARCH-04 [FAZ-2]** `StockFlow.Domain` dış NuGet bağımlılığı taşımaz; invariant'lar, durum geçişleri, maliyet ve defter kuralları buradadır.
+- **ARCH-05 [FAZ-2]** `StockFlow.Application` ASP.NET Core MVC ve EF Core'a bağımlı olmaz; Razor UI ve `/api/v1` aynı uygulama servislerini çağırır.
+- **ARCH-06 [FAZ-2]** `StockFlow.Infrastructure` `ApplicationDbContext`, concurrency/kilitleme, Identity ve migration'ları taşır; generic repository eklenmez (§2.4.1).
 
 ## 4. Roller ve Erişim
 
@@ -137,7 +187,7 @@ flowchart LR
 ## 5. Fonksiyonel Gereksinimler
 
 ### 5.1 Kimlik ve oturum
-- **FR-AUTH-01 [ZORUNLU]** Login/logout cookie tabanlı ASP.NET Core Identity ile yapılır.
+- **FR-AUTH-01 [ZORUNLU]** Login/logout cookie tabanlı ASP.NET Core Identity ile yapılır. *(Faz 4: MVC cookie'de kalır, `/api/v1` için JWT Bearer eklenir.)*
 - **FR-AUTH-02 [ZORUNLU]** Kullanıcı rolüne göre izinli navigasyonu görür; görünmeyen işlevler endpoint düzeyinde de korunur.
 
 ### 5.2 Category ve Product
@@ -147,7 +197,7 @@ flowchart LR
 - **FR-PROD-04 [ZORUNLU]** Price > 0; StockQuantity ve MinimumStockQuantity ≥ 0.
 - **FR-PROD-05 [ZORUNLU]** Product listesinde Category bilgisi görünür.
 - **FR-PROD-06 [ZORUNLU]** Ürünü bulunan Category ile OrderItem veya StockMovement geçmişi bulunan Product fiziksel olarak silinmez.
-- **FR-PROD-07 [ZORUNLU]** Yeni Product sıfır veya pozitif başlangıç stoğuyla oluşturulabilir; bu ilk durum `StockMovement` üretmez. Standart düzenleme akışı stoğu değiştirmez; sonraki stok değişiklikleri yalnızca sipariş onayıyla (bonus açılırsa audit'li düzeltmeyle) yapılır.
+- **FR-PROD-07 [ZORUNLU]** Yeni Product sıfır veya pozitif başlangıç stoğuyla oluşturulabilir; bu ilk durum `StockMovement` üretmez. Standart düzenleme akışı stoğu değiştirmez; sonraki stok değişiklikleri yalnızca sipariş onayıyla yapılır. *(Faz 1: açılış stoğu `OpeningBalance` hareketi üretir. Faz 3: audit'li düzeltme, transfer ve iade akışları eklenir.)*
 
 ### 5.3 Supplier ve Customer
 - **FR-PARTY-01 [ZORUNLU]** Admin Supplier kayıtlarını yönetir; geçmiş sipariş yoksa siler.
@@ -161,7 +211,7 @@ flowchart LR
 - **FR-ORD-02 [ZORUNLU]** Yeni sipariş Draft oluşur ve en az bir OrderItem içerir.
 - **FR-ORD-03 [ZORUNLU]** Her OrderItem var olan bir Product ve pozitif Quantity taşır.
 - **FR-ORD-04 [ZORUNLU]** Sale: CustomerId zorunlu, SupplierId boş. Purchase: SupplierId zorunlu, CustomerId boş.
-- **FR-ORD-05 [ZORUNLU]** UnitPrice istemciden kabul edilmez; `Product.Price` sunucuda snapshot olarak kopyalanır.
+- **FR-ORD-05 [ZORUNLU]** UnitPrice istemciden kabul edilmez; `Product.Price` sunucuda snapshot olarak kopyalanır. *(Faz 3: Purchase kalemlerinde tedarikçi alış maliyeti girilir; Sale fiyatı sunucu snapshot'ı olarak kalır.)*
 - **FR-ORD-06 [ZORUNLU]** `Order.TotalAmount` = Σ(Quantity × UnitPrice), sunucuda hesaplanır.
 - **FR-ORD-07 [ZORUNLU]** Draft; Admin ve Employee tarafından düzenlenir (kalem ekle/çıkar); yalnız Admin onaylar, iptal eder, siler.
 - **FR-ORD-08 [ZORUNLU]** Confirmed ve Cancelled siparişler düzenlenmez, kalemleri değişmez, fiziksel olarak silinmez.
@@ -172,7 +222,7 @@ flowchart LR
 - **FR-STOCK-03 [ZORUNLU]** Confirmed Sale her kalem için stoğu azaltır ve StockOut hareketi oluşturur.
 - **FR-STOCK-04 [ZORUNLU]** Sale onayından önce bütün kalemlerin stok yeterliliği doğrulanır; tek kalem yetersizse işlem bütünüyle reddedilir.
 - **FR-STOCK-05 [ZORUNLU]** `StockMovement.Quantity` her zaman pozitiftir; yön hareket türünden okunur.
-- **FR-STOCK-06 [ZORUNLU]** Her hareket Product, tür, miktar, tarih, açıklama ve ilgili sipariş numarasını taşır.
+- **FR-STOCK-06 [ZORUNLU]** Her hareket Product, tür, miktar, tarih, açıklama ve ilgili sipariş numarasını taşır. *(Faz 1: sipariş bağı opsiyonel olur; açılış, düzeltme ve transfer hareketleri siparişsiz kaydedilir.)*
 - **FR-STOCK-07 [ZORUNLU]** Onayda `Order.Status`, Product stokları ve StockMovement kayıtları tek atomik sınırda kalıcılaşır.
 
 ### 5.6 Arama, filtreleme, sayfalama
@@ -226,7 +276,7 @@ erDiagram
 | --- | --- | --- |
 | `OrderType` | `Sale`, `Purchase` | Siparişin satış veya satın alma tarafı |
 | `OrderStatus` | `Draft`, `Confirmed`, `Cancelled` | Sipariş yaşam döngüsü |
-| `StockMovementType` | `StockIn`, `StockOut` | Pozitif miktarın stok üzerindeki yönü |
+| `StockMovementType` | `StockIn`, `StockOut` | Pozitif miktarın stok üzerindeki yönü *(Faz 1'de genişletilir)* |
 
 ### 6.2 Veri invariant'ları
 - `Product.Sku` benzersizdir; `Product.Price > 0`; stok ve minimum stok negatif değildir.
@@ -266,7 +316,7 @@ stateDiagram-v2
 
 - **BR-STATE-01 [ZORUNLU]** Confirmed sipariş yeniden onaylanmaz, düzenlenmez, iptal edilmez, silinmez.
 - **BR-STATE-02 [ZORUNLU]** Cancelled sipariş yeniden açılmaz, düzenlenmez, onaylanmaz, silinmez.
-- **BR-STATE-03 [ZORUNLU]** Mevcut kapsam onaylı siparişi ters kayıtla geri alma davranışı içermez.
+- **BR-STATE-03 [ZORUNLU]** Mevcut kapsam onaylı siparişi ters kayıtla geri alma davranışı içermez. *(Faz 3: onaylı sipariş bozulmadan ters kayıtla kısmi/tam iade edilir; durum modeli faz açılışında belirlenir.)*
 
 ### 7.1 Atomik onay sözleşmesi
 
@@ -334,26 +384,28 @@ flowchart TD
 
 ## 10. Tasarım Ödünleşimleri ve Bilinen Sınırlar
 
-Bu bölüm, bilinçli tasarım tercihlerini ve mevcut tasarımın açıkça bilinen sınırlarını özetler. Sınırların çözüm yönü [roadmap.md](roadmap.md) içindedir; bir sınır kapatıldığında bu bölüm ve [DECISIONS.md](DECISIONS.md) güncellenir.
+Bu bölüm, bilinçli tasarım tercihlerini ve mevcut tasarımın açıkça bilinen sınırlarını özetler. Her satır, onu değiştirecek veya kapatacak fazı (§2.3) gösterir; bir sınır kapatıldığında bu bölüm aynı PR'da güncellenir ve gerekiyorsa [DECISIONS.md](DECISIONS.md) kaydı eklenir.
 
 ### 10.1 Bilinçli tercihler
 
-| Tercih | Gerekçe | Bedeli |
-| --- | --- | --- |
-| Tek MVC host, katmanlar namespace düzeyinde | Problem boyutu için yeterli; dağıtım ve hata ayıklama basit | Bağımlılık yönü derleyiciyle zorlanmaz |
-| Service + doğrudan `ApplicationDbContext` (Repository/UoW yok) | `DbContext` zaten unit of work; ek soyutlama değer üretmez | Service'ler EF Core'a bağımlı |
-| MediatR/CQRS/AutoMapper yok | Akış izlenebilirliği ve açık mapping; ek seremoni yok | Elle yazılmış projection kodu |
-| Tipli `ServiceResult` (Validation / NotFound / BusinessRule) | Beklenen hataları exception'dan ayırır; HTTP eşlemesi deterministik | Tek hata taşır; çok alanlı hata birleştirilemez |
-| Bağımlılıksız `OrderStockConfirmationPlanner` | Stok hesabı DB'siz test edilebilir; kalıcılaştırma ayrı tutulur | Planlama ve uygulama iki adımda |
-| Gerçek SQL Server (LocalDB) testleri, InMemory yok | Constraint, transaction ve migration davranışı gerçek motorda kanıtlanır | Testler Windows + LocalDB gerektirir ([DEC-001](DECISIONS.md#dec-001--veritabanı-testlerinde-test-başına-izole-localdb)) |
-| Otomatik migration yok, secret'larda fail-fast | Şema değişikliği bilinçli adımdır; eksik yapılandırma sessizce geçmez | Kurulumda manuel `dotnet ef database update` |
+| Tercih | Gerekçe | Bedeli | Değişeceği faz |
+| --- | --- | --- | --- |
+| Tek MVC host, katmanlar namespace düzeyinde | Problem boyutu için yeterli; dağıtım ve hata ayıklama basit | Bağımlılık yönü derleyiciyle zorlanmaz | Faz 2 (4 projeli modüler monolit, §3.3) |
+| Service + doğrudan `ApplicationDbContext` (Repository/UoW yok) | `DbContext` zaten unit of work; ek soyutlama değer üretmez | Service'ler EF Core'a bağımlı | Kalıcı (§2.4.1); Faz 2'de EF Core erişimi Infrastructure'a taşınır |
+| MediatR/CQRS/AutoMapper yok | Akış izlenebilirliği ve açık mapping; ek seremoni yok | Elle yazılmış projection kodu | Kalıcı (§2.4.1) |
+| Tipli `ServiceResult` (Validation / NotFound / BusinessRule) | Beklenen hataları exception'dan ayırır; HTTP eşlemesi deterministik | Tek hata taşır; çok alanlı hata birleştirilemez | Faz 1 (çoklu hata) |
+| Bağımlılıksız `OrderStockConfirmationPlanner` | Stok hesabı DB'siz test edilebilir; kalıcılaştırma ayrı tutulur | Planlama ve uygulama iki adımda | Korunur; Faz 2'de domain davranışına taşınabilir |
+| Gerçek SQL Server (LocalDB) testleri, InMemory yok | Constraint, transaction ve migration davranışı gerçek motorda kanıtlanır | Testler Windows + LocalDB gerektirir ([DEC-001](DECISIONS.md#dec-001--veritabanı-testlerinde-test-başına-izole-localdb)) | Faz 0 (Testcontainers; gerçek SQL Server ilkesi korunur) |
+| Otomatik migration yok, secret'larda fail-fast | Şema değişikliği bilinçli adımdır; eksik yapılandırma sessizce geçmez | Kurulumda manuel `dotnet ef database update` | Faz 6'da yalnız geliştirme profili için yeniden değerlendirilir ([DEC-003](DECISIONS.md#dec-003--otomatik-migration-yok-ve-yapılandırmada-fail-fast)) |
 
 ### 10.2 Bilinen sınırlar
 
-- **Eşzamanlı onay:** Onay transaction'ı varsayılan izolasyonla stoğu okuyup yazar; `RowVersion`/kilitleme yoktur. Aynı ürünü içeren eşzamanlı onaylarda kayıp güncelleme riski vardır.
-- **Tek fiyat modeli:** Product yalnızca `Price` taşır; Purchase siparişleri de bu değeri snapshot alır. Alış maliyeti, stok değerlemesi ve brüt kâr hesaplanamaz.
-- **Hareket defteri tam değil:** Açılış stoğu hareket üretmez ve `StockMovement.OrderId` zorunludur; hareket toplamı mevcut stoğu tek başına kanıtlamaz.
-- **İş katmanı sunuma bağımlı:** Service sözleşmeleri `StockFlow.ViewModels.*` tiplerini kullanır.
-- **Benzersizlik yarışları:** SKU ve FK ihlallerinin eşzamanlı yarışta oluşan SQL hataları tipli sonuca eşlenmez.
-- **Sipariş numarası:** Kullanıcıya gösterilen numara 32 karakterlik GUID'dir.
-- **Test platformu:** İlişkisel testler yalnızca Windows LocalDB'de çalışır; CI yoktur.
+| Sınır | Bugünkü durum | Çözüm fazı |
+| --- | --- | --- |
+| **Eşzamanlı onay** | Onay transaction'ı varsayılan izolasyonla stoğu okuyup yazar; `RowVersion`/kilitleme yoktur. Aynı ürünü içeren eşzamanlı onaylarda kayıp güncelleme, aynı taslağın eşzamanlı onayında çift stok düşüşü riski vardır. | Faz 1 (Faz 0 eşzamanlılık DEC'ine göre) |
+| **Benzersizlik yarışları** | SKU ve FK ihlallerinin eşzamanlı yarışta oluşan SQL hataları tipli sonuca eşlenmez. | Faz 1 |
+| **Hareket defteri tam değil** | Açılış stoğu hareket üretmez ve `StockMovement.OrderId` zorunludur; hareket toplamı mevcut stoğu tek başına kanıtlamaz. | Faz 1 |
+| **Sipariş numarası** | Kullanıcıya gösterilen numara 32 karakterlik GUID'dir. | Faz 1 |
+| **İş katmanı sunuma bağımlı** | Service sözleşmeleri `StockFlow.ViewModels.*` tiplerini kullanır. | Faz 2 |
+| **Tek fiyat modeli** | Product yalnızca `Price` taşır; Purchase siparişleri de bu değeri snapshot alır. Alış maliyeti, stok değerlemesi ve brüt kâr hesaplanamaz. | Faz 3, Paket 1 |
+| **Test platformu** | İlişkisel testler yalnızca Windows LocalDB'de çalışır; CI yoktur. | Faz 0 |
