@@ -25,10 +25,16 @@ description: "xUnit test kuralları: Testcontainers SQL Server üzerinde izole t
 Ağırlığı Service ve gerçek HTTP entegrasyon testlerine ver; yalnızca stub etkileşimini doğrulayan kırılgan controller testlerini çoğaltma.
 
 ## Zorunlu kapsam (DESIGN §9, NFR-TEST-02, NFR-TEST-04)
-- Sipariş/stok davranışını değiştiren her iş AC-01…AC-05 senaryolarından etkilenenleri test eder.
+- Sipariş/stok davranışını değiştiren her iş AC-01…AC-05 ve AC-11/AC-12 senaryolarından etkilenenleri test eder.
 - Başarısızlık testleri yalnızca sonucu değil **kalıcı durumu** doğrular: yeni bir `DbContext` ile sipariş durumu, ürün stokları ve `StockMovement` sayısının değişmediğini kanıtla.
 - Rol değişikliğinde hem öznitelik/policy testi hem gerçek pipeline testi (AC-06).
 - Hata sonucu testlerinde kategori ve kararlı hata kodu doğrulanır; mesaj metnine bağlanma.
+
+## Eşzamanlılık testleri (DESIGN §7.2, AC-11, AC-12)
+- Yarış, aynı test veritabanına bağlı **iki ayrı** `DbContext` ve iki Service örneğiyle `Task.WhenAll` içinde kurulur; tek bağlamı paylaşma.
+- Zamanlamaya `Task.Delay` ile güvenme; `SaveChangesInterceptor` tabanlı buluşma noktası (`OrderServiceTests.Concurrency.cs` → `SavingChangesRendezvous`, zaman aşımlı) kullan. Kilitsiz uygulamada iki işlem buluşup yazar ve test kırmızıya döner; kilitli uygulamada ikinci işlem SQL kilidinde bekler.
+- Beklenen sonuç tam olarak bir başarı ve bir tipli hatadır (`BusinessRule` veya `Conflict`); ardından yeni bir `DbContext` ile stok, durum ve `StockMovement` sayısının tek geçişi yansıttığı doğrulanır.
+- RowVersion uyuşmazlığı ve deadlock dalları interceptor ile üretilen `DbUpdateConcurrencyException` veya gerçek SQL hatasıyla (`Data/SqlServerConcurrencyTests`) kanıtlanır; tracker'ın temizlendiğini ve kalıcı durumun değişmediğini doğrula.
 
 ## Çalıştırma ve raporlama
 - Önce değişikliğe en yakın testleri çalıştır (`dotnet test StockFlow.slnx --no-restore --filter "FullyQualifiedName~<Sınıf>"`), sonra tam paket.

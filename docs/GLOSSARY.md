@@ -23,6 +23,9 @@
 | Stok hareketi | `StockMovement` | Pozitif `Quantity`; yön `Type` ile |
 | Atomik onay | `ConfirmDraftAsync` | Stok + hareket + durum tek transaction'da |
 | Onay planı | `OrderStockConfirmationPlanner` | DB'siz stok hesabı |
+| Satır sürümü | `Product.RowVersion`, `Order.RowVersion` (`rowversion`) | EF Core concurrency token; her yazımda SQL Server değiştirir |
+| Güncelleme kilidi | `SqlServerConcurrency.LockOrderForUpdateAsync` / `LockProductsForUpdateAsync` | `UPDLOCK, ROWLOCK`; sıra Order → Product (artan `Id`) |
+| Eşzamanlılık çakışması | `SqlServerConcurrency.IsConcurrencyConflict` | RowVersion uyuşmazlığı veya SQL 1205 (deadlock kurbanı) |
 | Oluşturan kullanıcı | `Order.CreatedByUserId` | `ApplicationUser` audit bağı |
 | Kullanıcı | `ApplicationUser` | Identity kullanıcısı |
 
@@ -63,9 +66,10 @@
 | Doğrulama hatası | `ServiceErrorCategory.Validation` | 400 + alan bazlı form hatası |
 | Kayıt bulunamadı | `ServiceErrorCategory.NotFound` | 404 güvenli görünüm |
 | İş kuralı ihlali | `ServiceErrorCategory.BusinessRule` | 409 güncel görünüm |
+| Eşzamanlılık çakışması | `ServiceErrorCategory.Conflict` (`order.concurrency_conflict`, `product.concurrency_conflict`) | 409 güncel görünüm + yeniden deneme mesajı; asla 500 |
 | Hata kodu kataloğu | `<Domain>ServiceErrorCodes` | Kararlı `domain.reason` biçimli kodlar (ör. `product.price_invalid`); her kod tek domain kataloğuna aittir |
 | Sayfalama politikası | `ListPagingPolicy` | Varsayılan 20, en fazla 100 |
-| İzlenen kalıcılaştırma | `TrackedPersistence` | Hata: log + tracker temizliği + yeniden fırlat |
+| İzlenen kalıcılaştırma | `TrackedPersistence` | Hata: log + tracker temizliği + yeniden fırlat; `TrySaveChangesAsync` eşzamanlılık çakışmasında `false` döner |
 
 ## 5. Ekran Modeli Adlandırması
 

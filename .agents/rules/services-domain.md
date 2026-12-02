@@ -17,22 +17,24 @@ description: "Service katmanı ve domain: sipariş yaşam döngüsü, atomik ona
 - Sale yalnız Customer, Purchase yalnız Supplier taşır (FR-ORD-04); en az bir kalem, her kalemde var olan Product ve pozitif miktar (FR-ORD-02/03).
 - `UnitPrice` yalnızca sunucuda `Product.Price`'tan kopyalanır; mevcut Draft kalemlerinde önceki snapshot korunur. `TotalAmount` her yazımda sunucuda yeniden hesaplanır (FR-ORD-05/06).
 
-## Atomik onay (DESIGN §7.1, BR-ATOM-01…06)
-1. Siparişi kalemler ve ürünlerle yükle; var mı ve Draft mı?
-2. Taraf, kalem, miktar, Product ve fiyat kurallarını doğrula.
-3. `OrderStockConfirmationPlanner` ile yeni stokları **herhangi bir entity'yi değiştirmeden önce** planla; Sale'de tek bir yetersiz kalem bütün işlemi reddeder.
-4. Açık transaction içinde stokları uygula, her kalem için tek `StockIn`/`StockOut` ekle, `Status = Confirmed` yap; tek `SaveChangesAsync` + commit.
-5. Herhangi bir hatada rollback; sipariş Draft, stoklar ve hareket geçmişi değişmemiş kalır.
-- Stok mutasyonu yalnızca bu akıştadır. Yeni bir stok değiştiren akış (düzeltme, iade, transfer) ancak ilgili faz kapısı açıldığında (DESIGN §2.3: açılış hareketi Faz 1; düzeltme, iade, transfer Faz 3) eklenir ve aynı atomiklik sözleşmesine uyar.
+## Atomik onay ve eşzamanlılık (DESIGN §7.1–§7.2, BR-ATOM-*, BR-CONC-*, DEC-008)
+1. Transaction aç; siparişi `LockOrderForUpdateAsync` ile kilitleyerek oku; var mı ve Draft mı? (Durum kontrolü kilit altında yapılır.)
+2. Kalemleri yükle; kalem ürünlerini `LockProductsForUpdateAsync` ile **artan `Id` sırasıyla** kilitle. Ürünleri kilitten önce izlemeye alan sorgu (`Include(Product)` vb.) yazma.
+3. Taraf, kalem, miktar, Product ve fiyat kurallarını doğrula.
+4. `OrderStockConfirmationPlanner` ile yeni stokları **herhangi bir entity'yi değiştirmeden önce** planla; Sale'de tek bir yetersiz kalem bütün işlemi reddeder.
+5. Stokları uygula, her kalem için tek `StockIn`/`StockOut` ekle, `Status = Confirmed` yap; tek `SaveChangesAsync` + commit.
+6. Herhangi bir hatada rollback; sipariş Draft, stoklar ve hareket geçmişi değişmemiş kalır. `SqlServerConcurrency.IsConcurrencyConflict` (RowVersion uyuşmazlığı, SQL 1205) → `Conflict`.
+- Draft düzenleme, iptal ve silme de transaction içinde önce sipariş satırını kilitler (`OrderService.ExecuteLockedOrderOperationAsync`). Kilit sırası her akışta Order → Product (artan `Id`); Faz 3'te depo stokları ürünlerden sonra gelir.
+- Stok mutasyonu yalnızca bu akıştadır. Yeni bir stok değiştiren akış (düzeltme, iade, transfer) ancak ilgili faz kapısı açıldığında (DESIGN §2.3: açılış hareketi Faz 1; düzeltme, iade, transfer Faz 3) eklenir ve aynı atomiklik ve kilit sözleşmesine uyar.
 
 ## Silme politikası (DESIGN §6.3)
 - Category: bağlı Product yoksa. Product: OrderItem ve StockMovement geçmişi yoksa. Customer/Supplier: bağlı Order yoksa. Order: yalnız Draft.
 - Kural, UI'da gizlense bile silme anında yarış koşuluna karşı Service'te yeniden doğrulanır.
 
-## Hata sonuçları (NFR-ERR-01, NFR-ERR-02)
-- Beklenen hatalar exception değil, `ServiceResult.Failure(new ServiceError(category, code, message))` döner. Kategori: `Validation`, `NotFound`, `BusinessRule`.
+## Hata sonuçları (NFR-ERR-01…04)
+- Beklenen hatalar exception değil, `ServiceResult.Failure(new ServiceError(category, code, message))` döner. Kategori: `Validation`, `NotFound`, `BusinessRule`, `Conflict` (yalnız eşzamanlılık çakışması: RowVersion uyuşmazlığı veya deadlock kurbanı; kilit sonrası görülen terminal durum ve stok yetersizliği `BusinessRule` kalır).
 - `code` kararlı `domain.reason` biçimindedir ve yalnızca sahibi olan domain'in `*ServiceErrorCodes` kataloğunda tanımlanır (bkz. `ServiceErrorCodeOwnershipTests`). `message` güvenli Türkçe kullanıcı mesajıdır.
-- Transaction dışı beklenmeyen kalıcılaştırma hataları `TrackedPersistence` ile loglanır, tracker temizlenir ve yeniden fırlatılır.
+- Transaction dışı beklenmeyen kalıcılaştırma hataları `TrackedPersistence` ile loglanır, tracker temizlenir ve yeniden fırlatılır. `RowVersion` taşıyan entity'lerin (`Product`, `Order`) transaction dışı güncelleme/silmesi `TrackedPersistence.TrySaveChangesAsync` kullanır ve `false` sonucunu `Conflict`'e çevirir.
 
 ## Sorgular (FR-QUERY-01…05, FR-DASH-*)
 - Salt-okunur sorgular `AsNoTracking` + yalnızca gereken alanlara projection kullanır; entity grafiği açma.

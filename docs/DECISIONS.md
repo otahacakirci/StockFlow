@@ -72,6 +72,7 @@ Kayıtlar hafif **ADR (Architecture Decision Record)** formatındadır; bu dosya
 - **Bağlam:** DESIGN 1.2, staj MVP sözleşmesiydi ve yol haritasının açtığı bileşenlerin (proje ayrımı, çoklu depo, maliyet, REST API, JWT, Docker vb.) çoğunu `[KAPSAM DIŞI]` veya `[BONUS]` sayıyordu. SCOPE-03 gereği hiçbir faz bu kapsam resmîleşmeden koda geçemezdi. Fazların nasıl açılacağı, hangi bileşenlerin kalıcı olarak dışarıda kalacağı ve ayrıntılı gereksinimlerin ne zaman yazılacağı belirsizdi.
 - **Karar:** DESIGN 2.0'a yükseltildi. (1) Roadmap Faz 0–6 ve opsiyonel Faz 3.5'in kapsamı onaylıdır ve `[FAZ-n]` olarak etiketlenir. Bir faz; önceki fazın "bittiğinin kanıtı" yeşilken ve fazın dayandığı mimari DEC kayıtları `Onaylandı` iken başlar. Fazın ayrıntılı FR/BR/AC maddeleri fazın ilk PR'ında DESIGN'a eklenir (GATE-01…04). (2) Dışlama iki katmanlıdır: MediatR, CQRS ayrımı, generic Repository/Unit of Work, AutoMapper ve mikroservis **bilinçli olarak eklenmez** (§2.4.1). FluentValidation, mesajlaşma, Redis/caching, background service, SPA/Blazor, SignalR, gRPC, Kubernetes, ödeme ve kargo **açık karar olmadan eklenmez** (§2.4.2). Controller tabanlı veya Minimal API seçimi Faz 4 açılışına bırakıldı. (3) `[BONUS]` etiketi ve bonus backlog kaldırıldı; her bonus maddesi ilgili faza taşındı (optimistic concurrency → Faz 1, stok düzeltmesi → Faz 3, API/OpenAPI → Faz 4, Docker → Faz 6). (4) §10'daki her tercih ve bilinen sınır onu değiştirecek faza bağlandı. (5) `AGENTS.md` Değişmez Kural 7 ile `.agents/rules/` içindeki kapsam ifadeleri faz kapısına göre yeniden yazıldı. Faz 0'ın dört mühendislik kararı (4 projeli mimari, stok eşzamanlılığı, `SaleOrder`/`PurchaseOrder` modeli, hibrit kimlik doğrulama) bu kayda dahil değildir; ayrı DEC kayıtları olarak açılır ve Faz 1–4 kapılarının açılış koşuludur.
 - **Gerekçe ve Alternatifler:** Faz 1–6'nın bütün FR/BR/AC maddelerini şimdi yazmak elendi: DESIGN aşırı büyür ve her faz başlarken kod gerçeğine göre yeniden yazılması gerekir. Her faz için ayrıca bir "faz açılış" DEC'i istemek elendi: kapsam zaten bu kayıtla onaylıdır, ek kayıt bilgi üretmeden süreç yükü getirir. Bütün dışlamaları tek kalıcı listede toplamak da elendi: mimari olarak reddedilen kalıplar ile yalnızca henüz ihtiyaç duyulmayan bileşenler farklı kesinlikte kararlardır.
+- **Netleştirme (2026-12-02):** (1) numaralı maddedeki "ayrıntılı maddeler fazın ilk PR'ında eklenir" ifadesi [DEC-012](#dec-012--faz-gereksinimlerinin-ilgili-prda-eklenmesi) ile netleştirildi: maddeler ilgili kapsamı uygulayan PR'da eklenir.
 
 ## DEC-007 · Yalın 4 projeli modüler monolit ve aggregate'e özel port'lar
 - **Tarih:** 2026-12-02
@@ -98,7 +99,8 @@ Kayıtlar hafif **ADR (Architecture Decision Record)** formatındadır; bu dosya
 ## DEC-008 · Stok eşzamanlılığı: RowVersion ve sıralı pesimistik kilit
 - **Tarih:** 2026-12-02
 - **Durum:** Onaylandı
-- **İlgili DESIGN:** §2.3 Faz 1, §7.1 (BR-ATOM-01…06), §8.2 (NFR-ERR-01), §10.2
+- **İlgili DESIGN:** §2.3 Faz 1, §7.1 (BR-ATOM-01…06), §7.2 (BR-CONC-01…06), §8.2 (NFR-ERR-01, NFR-ERR-04), AC-11, AC-12, §10.2
+- **Uygulama notu (2026-12-02, #104):** RowVersion, sıralı kilit ve `Conflict` eşlemesi uygulandı. Kilit ipuçlu sorgular Faz 2'deki Infrastructure ayrımına kadar `StockFlow/Data/SqlServerConcurrency.cs` içindedir. Kullanıcı kararıyla düzenleme ve onay formları bu adımda `RowVersion` taşımaz; formlar arası "son yazan kazanır" sınırı DESIGN §10.2'de bilinen sınır olarak duruyor ve ayrı işe bırakıldı.
 - **Bağlam:** `OrderService.ConfirmDraftAsync` varsayılan `READ COMMITTED` ile stoğu okuyor, bellekte hesaplıyor ve mutlak değer olarak geri yazıyor. `Product` ve `Order` üzerinde concurrency token veya kilit yok. Aynı ürünü içeren eşzamanlı satış onayları kayıp güncellemeye (overselling), aynı taslağın eşzamanlı çift onayı çift stok düşüşüne ve çift harekete yol açabilir. Faz 3'teki transfer, düzeltme, iade ve maliyet güncellemesi de aynı oku-hesapla-yaz kalıbını kullanacak.
 - **Karar:**
   - `Product` ve `Order` `RowVersion` (`IsRowVersion()`) taşır. Düzenleme formlarında son yazanın kazanmasını önler ve Faz 4'teki `ETag`/`If-Match` desteğinin temelidir.
@@ -166,3 +168,14 @@ Kayıtlar hafif **ADR (Architecture Decision Record)** formatındadır; bu dosya
   - *Test başına ayrı konteyner* elendi: izolasyonu artırmaz (veritabanı zaten test başına ayrı), her test için onlarca saniyelik başlatma maliyeti getirir.
   - *EF Core InMemory / SQLite* elendi: constraint, transaction ve migration davranışını kanıtlamaz.
   - Bedel: testler çalışan Docker gerektirir ve ilk koşuda imaj indirilir.
+
+## DEC-012 · Faz gereksinimlerinin ilgili PR'da eklenmesi
+- **Tarih:** 2026-12-02
+- **Durum:** Onaylandı
+- **İlgili DESIGN:** §2.2 (GATE-03), belge başlığı "Değişiklik kuralı"
+- **Bağlam:** GATE-03, fazın ilk PR'ının fazın bütün ayrıntılı FR/BR/AC maddelerini DESIGN'a eklemesini istiyordu. Faz 1 altı bağımsız işten oluşuyor (#104–#109). İlk iş (#104, eşzamanlılık) yalnız kendi maddelerini kanıtlayabiliyordu. Diğer maddeleri önceden yazmak ek karar gerektiriyordu (ör. sipariş numarası biçimi, `DateTimeOffset` şema geçişi) ve bu maddeler kanıtsız kalacaktı.
+- **Karar:** Bir fazın ayrıntılı FR/BR/AC maddeleri, ilgili kapsamı uygulayan PR'da DESIGN'a eklenir ve aynı PR'daki kod ve testlerle kanıtlanır. Fazın ilk PR'ı ayrıca bağlam dosyalarının faz boyunca nasıl değişeceğini planlar (kural glob'ları, yeni kural dosyası/belge). Faz kapsamı [DEC-006](#dec-006--design-v2-faz-kapılı-portföy-kapsamı) ile onaylı kalır. Kapı koşulları (GATE-01, GATE-02) değişmez.
+- **Gerekçe ve Alternatifler:**
+  - *GATE-03'ü harfiyen uygulamak* elendi: ilk PR, uygulamadığı işlerin gereksinimlerini kanıtsız yazar ve henüz verilmemiş kararları öne çeker. DESIGN de kod gerçeğinden kopar.
+  - *GATE-03 metnine dokunmadan yalnız ilgili maddeleri eklemek* elendi: kural ile uygulama sessizce ayrışırdı.
+  - Bedel: fazın bütün gereksinimleri, fazın son PR'ı birleşene kadar DESIGN'da tek seferde görünmez. Faz kapsamı §2.3 tablosunda özetli olarak durmaya devam eder.
