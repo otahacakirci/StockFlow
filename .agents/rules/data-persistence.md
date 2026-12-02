@@ -24,7 +24,7 @@ description: "EF Core kalıcılık, migration, seed ve yapılandırma kuralları
 - Şema değiştiğinde `docs/ARCHITECTURE.md` §4 ve gerekiyorsa `docs/DESIGN.md` §6 aynı değişiklikte güncellenir.
 
 ## Seed'ler ([DEC-002](../../docs/DECISIONS.md), SEC-02)
-- `HasData` veya migration içinde veri yok. Identity ve demo verisi runtime seeder'larla yüklenir.
+- `HasData` veya migration içinde seed verisi yok. Identity ve demo verisi runtime seeder'larla yüklenir. Mevcut satırları yeni şemaya dönüştüren tek seferlik backfill SQL'i yalnız onaylı bir DEC ile migration'a yazılır ve eski şemadan veriyle test edilir (ör. [DEC-014](../../docs/DECISIONS.md) açılış farkı).
 - Seeder'lar idempotenttir: tekrar çalıştırma kopya üretmez, mevcut kaydı silmez/ezmez, parola değiştirmez.
 - Demo seed yalnız `Development` + `DemoData:Enabled=true`; domain tablolarından biri doluysa tamamen atlar; tek transaction ve tek `SaveChangesAsync`. Demo kişi/şirket verileri kurgusal, iletişim değerleri `@example.com`/güvenli örneklerdir.
 

@@ -195,3 +195,22 @@ Kayıtlar hafif **ADR (Architecture Decision Record)** formatındadır; bu dosya
   - *Her FK ihlalini `BusinessRule` yapmak* elendi: yazım sırasında kaybolan kategori "geçmişi olan kayıt silinemez" kuralı değildir ve ön kontrolden farklı bir sonuç üretirdi.
   - *Kısıt ihlallerini ortak bir exception filtresiyle HTTP katmanında çevirmek* elendi: hata kodu ve alan seçimi domain bilgisidir ve Service sözleşmesinde kalmalıdır (DESIGN §3.2).
   - Bedel: eşlenen kısıt adları kodda sabittir (`Data/DatabaseConstraintNames`); şemayla uyum testle korunur. Yeni benzersiz indeks veya FK ekleyen iş eşlemesini de eklemelidir.
+
+## DEC-014 · Stok hareket defteri: opsiyonel sipariş bağı, genişletilmiş türler ve açılış bakiyesi geçişi
+- **Tarih:** 2026-12-02
+- **Durum:** Onaylandı
+- **İlgili DESIGN:** §2.3 Faz 1, §5.2 (FR-PROD-06/07), §5.5 (FR-STOCK-02…08), §6, §6.1, §6.3, AC-14, §10.2
+- **Bağlam:** Ürün açılış stoğu hareket üretmiyordu ve `StockMovement.OrderId` zorunluydu; hareket toplamı `Product.StockQuantity`'yi kanıtlayamıyordu (#106). Yeni türlerin saklanan değerleri, türe göre sipariş bağı, açılış hareketinin silme politikasına etkisi ve mevcut verinin deftere taşınma biçimi karara bağlanmalıydı.
+- **Karar:**
+  - `StockMovementType` dokuz değer taşır ve saklanan `int` değerleri kalıcı sözleşmedir: `PurchaseIn = 1`, `SaleOut = 2` (eski `StockIn`/`StockOut`'un yeniden adlandırılması; mevcut satırlar güncellenmez), `OpeningBalance = 3`, `AdjustmentIn = 4`, `AdjustmentOut = 5`, `ReturnIn = 6`, `ReturnOut = 7`, `TransferIn = 8`, `TransferOut = 9`. Yön ve sipariş bağı `Entities/StockMovementTypeExtensions` içinde tek C# kaynağındadır.
+  - `StockMovement.OrderId` opsiyoneldir (FK `Restrict` korunur). `CK_StockMovements_OrderReference_MatchesType`: alış, satış ve iade (1, 2, 6, 7) siparişe bağlıdır; açılış, düzeltme ve transfer (3, 4, 5, 8, 9) siparişsizdir. İade hareketinin orijinal siparişe bağlanması [DEC-009](#dec-009--sipariş-modeli-tek-tablo-ve-tph-saleorder--purchaseorder) ile uyumludur; Faz 3 Paket 4 farklı bir bağ gerektirirse yeni migration ile değişir.
+  - Yeni ürünün başlangıç stoğu > 0 ise ürünle aynı `SaveChangesAsync` (tek transaction) içinde siparişsiz bir `OpeningBalance` hareketi yazılır; stok 0 ise hareket yazılmaz.
+  - Silme politikası katıdır: `OpeningBalance` dahil her hareket ürünün fiziksel silinmesini engeller (FR-PROD-06 değişmez). Stoğu 0 açılan ve geçmişi olmayan ürün silinebilir kalır.
+  - Backfill (`ExpandStockMovementLedger` migration'ı): her ürün için fark = `StockQuantity − (giriş toplamı − çıkış toplamı)`. Fark > 0 ise tek siparişsiz `OpeningBalance` yazılır (tarih: ürünün en eski hareketi, hareketi yoksa migration anı; açıklama "Defter geçişi: açılış bakiyesi."). Fark < 0 yalnız elle bozulmuş veride oluşur; migration `THROW 50001` ile durur, transaction geri alınır ve veri elle incelenir. Bu, seed verisi değil mevcut satırları dönüştüren tek seferlik geçiştir ([DEC-002](#dec-002--development-ortamına-kapılı-runtime-demo-verisi) seed yasağı korunur).
+  - Migration'ın `Down`'u eski şemaya dönerken siparişsiz veya yeni türlü hareketleri siler (eski şema bunları temsil edemez).
+- **Gerekçe ve Alternatifler:**
+  - *Issue sırasıyla yeniden numaralandırma (`OpeningBalance = 1` …)* elendi: mevcut satırları `UPDATE` ile yeniden eşlemeyi gerektirir, ek risk getirir ve değer üretmez.
+  - *Yalnız açılışı olan ürünün hareketiyle birlikte silinmesi* elendi: "geçmişi olan kayıt silinmez" kuralını gevşetir ve defter kaydını fiziksel olarak yok eder.
+  - *Negatif farkı `AdjustmentOut` ile kapatmak* elendi: tutarsız veriyi sessizce "düzeltir"; sorunun kaynağı görünmez olur.
+  - *İade hareketinde sipariş bağını serbest bırakmak* elendi: kısıt Faz 3'e kadar zayıf kalırdı.
+  - Bedel: açılış stoklu ürün oluşturulduğu anda silinemez; yanlış girilen açılış stoğu Faz 3'teki düzeltme akışıyla giderilir.

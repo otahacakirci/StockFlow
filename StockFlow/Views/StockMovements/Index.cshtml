@@ -14,7 +14,7 @@
     <div>
         <p class="page-eyebrow">STOK DENETİMİ</p>
         <h1>Stok hareketleri</h1>
-        <p class="page-intro">Sipariş onaylarında oluşan stok giriş ve çıkışlarını UTC zamanlarıyla inceleyin.</p>
+        <p class="page-intro">Açılış stoğu ve sipariş onaylarıyla oluşan stok giriş ve çıkışlarını UTC zamanlarıyla inceleyin.</p>
     </div>
 </div>
 
@@ -34,8 +34,10 @@
             <label asp-for="Type" class="form-label">Hareket türü</label>
             <select asp-for="Type" class="form-select">
                 <option value="">Tüm türler</option>
-                <option value="@StockMovementType.StockIn">Stok girişi</option>
-                <option value="@StockMovementType.StockOut">Stok çıkışı</option>
+                @foreach (var movementType in StockMovementTypeDisplay.FilterOrder)
+                {
+                    <option value="@movementType">@StockMovementTypeDisplay.GetLabel(movementType)</option>
+                }
             </select>
         </div>
         <div>
@@ -129,8 +131,8 @@ else
                                     </time>
                                 </td>
                                 <td>
-                                    <span class="badge @GetMovementBadgeClass(movement.Type)">
-                                        @GetMovementTypeLabel(movement.Type)
+                                    <span class="badge @StockMovementTypeDisplay.GetBadgeClass(movement.Type)">
+                                        @StockMovementTypeDisplay.GetLabel(movement.Type)
                                     </span>
                                 </td>
                                 <td>
@@ -139,8 +141,15 @@ else
                                     <span class="entity-subtitle">@movement.ProductSku</span>
                                 </td>
                                 <td>
-                                    <a asp-controller="Orders" asp-action="Details" asp-route-id="@movement.OrderId"
-                                       class="order-number">@movement.OrderNumber</a>
+                                    @if (movement.OrderId is { } orderId)
+                                    {
+                                        <a asp-controller="Orders" asp-action="Details" asp-route-id="@orderId"
+                                           class="order-number">@movement.OrderNumber</a>
+                                    }
+                                    else
+                                    {
+                                        <span class="text-body-secondary" title="Siparişe bağlı olmayan hareket">—</span>
+                                    }
                                 </td>
                                 <td class="text-end fw-semibold">@movement.Quantity</td>
                                 <td>@movement.Description</td>
@@ -198,20 +207,4 @@ else
             </nav>
         }
     </section>
-}
-
-@functions {
-    private static string GetMovementTypeLabel(StockMovementType type) => type switch
-    {
-        StockMovementType.StockIn => "Stok girişi",
-        StockMovementType.StockOut => "Stok çıkışı",
-        _ => "Bilinmiyor"
-    };
-
-    private static string GetMovementBadgeClass(StockMovementType type) => type switch
-    {
-        StockMovementType.StockIn => "text-bg-success",
-        StockMovementType.StockOut => "text-bg-danger",
-        _ => "text-bg-secondary"
-    };
 }

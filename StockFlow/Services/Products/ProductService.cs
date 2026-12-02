@@ -12,8 +12,10 @@ namespace StockFlow.Services.Products;
 /// </summary>
 internal sealed class ProductService(
     ApplicationDbContext dbContext,
+    TimeProvider timeProvider,
     ILogger<ProductService> logger) : IProductService
 {
+    private const string OpeningBalanceDescription = "Açılış stoğu.";
     private const int MaximumNameLength = 150;
     private const int MaximumSkuLength = 64;
     private const decimal MaximumDatabaseAmount = 9_999_999_999_999_999.99m;
@@ -177,6 +179,21 @@ internal sealed class ProductService(
             CategoryId = validatedInput.CategoryId
         };
 
+        // Açılış stoğu defterin ilk kaydıdır; ürünle aynı SaveChangesAsync içinde (tek transaction) yazılır (FR-PROD-07).
+        var hasOpeningBalance = input.StockQuantity > 0;
+        if (hasOpeningBalance)
+        {
+            product.StockMovements.Add(new StockMovement
+            {
+                Product = product,
+                OrderId = null,
+                Type = StockMovementType.OpeningBalance,
+                Quantity = input.StockQuantity,
+                Description = OpeningBalanceDescription,
+                MovementDate = timeProvider.GetUtcNow().UtcDateTime
+            });
+        }
+
         dbContext.Products.Add(product);
         var saveError = await TryPersistChangesAsync(
             "create",
@@ -188,10 +205,14 @@ internal sealed class ProductService(
             return ServiceResult<ProductViewModel>.Failure(saveError);
         }
 
-        logger.LogInformation("Product {ProductId} created.", product.Id);
+        logger.LogInformation(
+            "Product {ProductId} created with opening balance {OpeningQuantity}.",
+            product.Id,
+            input.StockQuantity);
         return ServiceResult<ProductViewModel>.Success(ToViewModel(
             product,
-            categoryNameResult.Value!));
+            categoryNameResult.Value!,
+            canDelete: !hasOpeningBalance));
     }
 
     public async Task<ServiceResult<ProductViewModel>> UpdateAsync(

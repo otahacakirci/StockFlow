@@ -16,14 +16,14 @@ public sealed class StockMovementQueryServiceTests : SqlServerDatabaseTestBase
         var expectedMovementId = await SeedMovementAsync(
             seed.FirstProductId,
             seed.PurchaseOrderId,
-            StockMovementType.StockIn,
+            StockMovementType.PurchaseIn,
             4,
             "Purchase stock receipt.",
             UtcDate(2, 10));
         await SeedMovementAsync(
             seed.SecondProductId,
             seed.SaleOrderId,
-            StockMovementType.StockOut,
+            StockMovementType.SaleOut,
             2,
             "Sale stock issue.",
             UtcDate(2, 12));
@@ -34,14 +34,14 @@ public sealed class StockMovementQueryServiceTests : SqlServerDatabaseTestBase
             {
                 ProductId = seed.FirstProductId,
                 OrderId = seed.PurchaseOrderId,
-                Type = StockMovementType.StockIn,
+                Type = StockMovementType.PurchaseIn,
                 StartDate = new DateOnly(2026, 8, 2),
                 EndDate = new DateOnly(2026, 8, 2)
             }));
 
         Assert.Equal(seed.FirstProductId, result.ProductId);
         Assert.Equal(seed.PurchaseOrderId, result.OrderId);
-        Assert.Equal(StockMovementType.StockIn, result.Type);
+        Assert.Equal(StockMovementType.PurchaseIn, result.Type);
         Assert.Equal(new DateOnly(2026, 8, 2), result.StartDate);
         Assert.Equal(new DateOnly(2026, 8, 2), result.EndDate);
         var movement = Assert.Single(result.Items);
@@ -49,12 +49,57 @@ public sealed class StockMovementQueryServiceTests : SqlServerDatabaseTestBase
         Assert.Equal(seed.FirstProductName, movement.ProductName);
         Assert.Equal(seed.FirstProductSku, movement.ProductSku);
         Assert.Equal(seed.PurchaseOrderNumber, movement.OrderNumber);
-        Assert.Equal(StockMovementType.StockIn, movement.Type);
+        Assert.Equal(StockMovementType.PurchaseIn, movement.Type);
         Assert.Equal(4, movement.Quantity);
         Assert.Equal("Purchase stock receipt.", movement.Description);
         Assert.Equal(UtcDate(2, 10), movement.MovementDateUtc.UtcDateTime);
         Assert.Equal(TimeSpan.Zero, movement.MovementDateUtc.Offset);
         Assert.Empty(dbContext.ChangeTracker.Entries());
+    }
+
+    [Fact]
+    public async Task GetListAndGetById_ProjectOrderlessOpeningBalanceWithNullOrderReference()
+    {
+        var seed = await SeedAsync();
+        var openingId = await SeedMovementAsync(
+            seed.FirstProductId,
+            orderId: null,
+            StockMovementType.OpeningBalance,
+            9,
+            "Açılış stoğu.",
+            UtcDate(1, 6));
+        await SeedMovementAsync(
+            seed.FirstProductId,
+            seed.PurchaseOrderId,
+            StockMovementType.PurchaseIn,
+            1,
+            "Purchase stock receipt.",
+            UtcDate(1, 10));
+
+        await using var dbContext = CreateDbContext();
+        var service = new StockMovementQueryService(dbContext);
+        var list = AssertSuccess(await service.GetListAsync(new StockMovementListQueryModel
+        {
+            Type = StockMovementType.OpeningBalance
+        }));
+
+        var listed = Assert.Single(list.Items);
+        Assert.Equal(openingId, listed.Id);
+        Assert.Null(listed.OrderId);
+        Assert.Null(listed.OrderNumber);
+        Assert.Equal(seed.FirstProductName, listed.ProductName);
+        Assert.Equal(StockMovementType.OpeningBalance, listed.Type);
+
+        var detail = AssertSuccess(await service.GetByIdAsync(openingId));
+        Assert.Null(detail.OrderId);
+        Assert.Null(detail.OrderNumber);
+        Assert.Equal(9, detail.Quantity);
+
+        var orderFiltered = AssertSuccess(await service.GetListAsync(new StockMovementListQueryModel
+        {
+            OrderId = seed.PurchaseOrderId
+        }));
+        Assert.DoesNotContain(orderFiltered.Items, movement => movement.Id == openingId);
     }
 
     [Fact]
@@ -70,21 +115,21 @@ public sealed class StockMovementQueryServiceTests : SqlServerDatabaseTestBase
         var startId = await SeedMovementAsync(
             seed.FirstProductId,
             seed.PurchaseOrderId,
-            StockMovementType.StockIn,
+            StockMovementType.PurchaseIn,
             1,
             "Start boundary.",
             start);
         var endId = await SeedMovementAsync(
             seed.SecondProductId,
             seed.SaleOrderId,
-            StockMovementType.StockOut,
+            StockMovementType.SaleOut,
             1,
             "End boundary.",
             end);
         await SeedMovementAsync(
             seed.FirstProductId,
             seed.PurchaseOrderId,
-            StockMovementType.StockIn,
+            StockMovementType.PurchaseIn,
             1,
             "Outside range.",
             UtcDate(3, 0));
@@ -110,21 +155,21 @@ public sealed class StockMovementQueryServiceTests : SqlServerDatabaseTestBase
         var oldestId = await SeedMovementAsync(
             seed.FirstProductId,
             seed.PurchaseOrderId,
-            StockMovementType.StockIn,
+            StockMovementType.PurchaseIn,
             1,
             "Oldest movement.",
             UtcDate(1, 9));
         var firstTiedId = await SeedMovementAsync(
             seed.FirstProductId,
             seed.PurchaseOrderId,
-            StockMovementType.StockIn,
+            StockMovementType.PurchaseIn,
             1,
             "First tied movement.",
             UtcDate(3, 9));
         var secondTiedId = await SeedMovementAsync(
             seed.SecondProductId,
             seed.SaleOrderId,
-            StockMovementType.StockOut,
+            StockMovementType.SaleOut,
             1,
             "Second tied movement.",
             UtcDate(3, 9));
@@ -172,14 +217,14 @@ public sealed class StockMovementQueryServiceTests : SqlServerDatabaseTestBase
         var olderId = await SeedMovementAsync(
             seed.FirstProductId,
             seed.PurchaseOrderId,
-            StockMovementType.StockIn,
+            StockMovementType.PurchaseIn,
             1,
             "Older movement.",
             UtcDate(1, 9));
         var newerId = await SeedMovementAsync(
             seed.SecondProductId,
             seed.SaleOrderId,
-            StockMovementType.StockOut,
+            StockMovementType.SaleOut,
             1,
             "Newer movement.",
             UtcDate(2, 9));
@@ -246,7 +291,7 @@ public sealed class StockMovementQueryServiceTests : SqlServerDatabaseTestBase
         var movementId = await SeedMovementAsync(
             seed.SecondProductId,
             seed.SaleOrderId,
-            StockMovementType.StockOut,
+            StockMovementType.SaleOut,
             3,
             "Detailed movement.",
             UtcDate(4, 14));
@@ -261,7 +306,7 @@ public sealed class StockMovementQueryServiceTests : SqlServerDatabaseTestBase
         Assert.Equal(seed.SecondProductSku, movement.ProductSku);
         Assert.Equal(seed.SaleOrderId, movement.OrderId);
         Assert.Equal(seed.SaleOrderNumber, movement.OrderNumber);
-        Assert.Equal(StockMovementType.StockOut, movement.Type);
+        Assert.Equal(StockMovementType.SaleOut, movement.Type);
         Assert.Equal(3, movement.Quantity);
         Assert.Equal("Detailed movement.", movement.Description);
         Assert.Equal(UtcDate(4, 14), movement.MovementDateUtc.UtcDateTime);
@@ -281,7 +326,7 @@ public sealed class StockMovementQueryServiceTests : SqlServerDatabaseTestBase
         var movementId = await SeedMovementAsync(
             seed.FirstProductId,
             seed.PurchaseOrderId,
-            StockMovementType.StockIn,
+            StockMovementType.PurchaseIn,
             2,
             "Immutable audit movement.",
             UtcDate(5, 11));
@@ -393,7 +438,7 @@ public sealed class StockMovementQueryServiceTests : SqlServerDatabaseTestBase
 
     private async Task<int> SeedMovementAsync(
         int productId,
-        int orderId,
+        int? orderId,
         StockMovementType type,
         int quantity,
         string description,

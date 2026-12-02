@@ -40,7 +40,7 @@ Merkezi davranış sipariş yaşam döngüsüdür: Sipariş önce **Draft** olar
 - Login/logout, yerel kullanıcı hesapları ve Admin/Employee rol ayrımı.
 - Category, Product, Supplier ve Customer kayıtlarının doğrulamalı yönetimi.
 - Sale ve Purchase türünde, birden fazla `OrderItem` içeren Draft siparişler; Draft düzenleme, onaylama, iptal ve terminal durum koruması.
-- Stok yeterlilik kontrolü, StockIn/StockOut etkisi ve `StockMovement` geçmişi.
+- Stok yeterlilik kontrolü, satın alma girişi / satış çıkışı etkisi ve `StockMovement` geçmişi.
 - Arama, filtreleme, sıralama, sunucu taraflı sayfalama ve dashboard.
 - Controller, Service ve `ApplicationDbContext` arasında açık sorumluluk ayrımı.
 - Merkezi hata yönetimi, güvenli mesajlar, yapılandırılmış logging ve odaklanmış xUnit testleri.
@@ -196,8 +196,8 @@ flowchart TD
 - **FR-PROD-03 [ZORUNLU]** SKU benzersizliği hem uygulama doğrulamasında hem veritabanı constraint'inde korunur.
 - **FR-PROD-04 [ZORUNLU]** Price > 0; StockQuantity ve MinimumStockQuantity ≥ 0.
 - **FR-PROD-05 [ZORUNLU]** Product listesinde Category bilgisi görünür.
-- **FR-PROD-06 [ZORUNLU]** Ürünü bulunan Category ile OrderItem veya StockMovement geçmişi bulunan Product fiziksel olarak silinmez.
-- **FR-PROD-07 [ZORUNLU]** Yeni Product sıfır veya pozitif başlangıç stoğuyla oluşturulabilir; bu ilk durum `StockMovement` üretmez. Standart düzenleme akışı stoğu değiştirmez; sonraki stok değişiklikleri yalnızca sipariş onayıyla yapılır. *(Faz 1: açılış stoğu `OpeningBalance` hareketi üretir. Faz 3: audit'li düzeltme, transfer ve iade akışları eklenir.)*
+- **FR-PROD-06 [ZORUNLU]** Ürünü bulunan Category ile OrderItem veya StockMovement geçmişi bulunan Product fiziksel olarak silinmez. `OpeningBalance` hareketi de geçmiştir; başlangıç stoğu sıfırdan büyük oluşturulan ürün silinemez ([DEC-014](DECISIONS.md#dec-014--stok-hareket-defteri-opsiyonel-sipariş-bağı-genişletilmiş-türler-ve-açılış-bakiyesi-geçişi)).
+- **FR-PROD-07 [ZORUNLU]** Yeni Product sıfır veya pozitif başlangıç stoğuyla oluşturulabilir. Başlangıç stoğu sıfırdan büyükse ürünle aynı transaction içinde, siparişe bağlı olmayan ve miktarı başlangıç stoğuna eşit tek bir `OpeningBalance` hareketi yazılır; sıfırsa hareket yazılmaz. Standart düzenleme akışı stoğu değiştirmez; sonraki stok değişiklikleri yalnızca sipariş onayıyla yapılır. *(Faz 3: audit'li düzeltme, transfer ve iade akışları eklenir.)*
 
 ### 5.3 Supplier ve Customer
 - **FR-PARTY-01 [ZORUNLU]** Admin Supplier kayıtlarını yönetir; geçmiş sipariş yoksa siler.
@@ -218,12 +218,13 @@ flowchart TD
 
 ### 5.5 Stok ve hareket geçmişi
 - **FR-STOCK-01 [ZORUNLU]** Draft oluşturma/düzenleme `Product.StockQuantity` değiştirmez.
-- **FR-STOCK-02 [ZORUNLU]** Confirmed Purchase her kalem için stoğu artırır ve StockIn hareketi oluşturur.
-- **FR-STOCK-03 [ZORUNLU]** Confirmed Sale her kalem için stoğu azaltır ve StockOut hareketi oluşturur.
+- **FR-STOCK-02 [ZORUNLU]** Confirmed Purchase her kalem için stoğu artırır ve `PurchaseIn` hareketi oluşturur.
+- **FR-STOCK-03 [ZORUNLU]** Confirmed Sale her kalem için stoğu azaltır ve `SaleOut` hareketi oluşturur.
 - **FR-STOCK-04 [ZORUNLU]** Sale onayından önce bütün kalemlerin stok yeterliliği doğrulanır; tek kalem yetersizse işlem bütünüyle reddedilir.
 - **FR-STOCK-05 [ZORUNLU]** `StockMovement.Quantity` her zaman pozitiftir; yön hareket türünden okunur.
-- **FR-STOCK-06 [ZORUNLU]** Her hareket Product, tür, miktar, tarih, açıklama ve ilgili sipariş numarasını taşır. *(Faz 1: sipariş bağı opsiyonel olur; açılış, düzeltme ve transfer hareketleri siparişsiz kaydedilir.)*
+- **FR-STOCK-06 [ZORUNLU]** Her hareket Product, tür, miktar, tarih ve açıklama taşır. Sipariş bağı türe göredir: alış, satış ve iade (`PurchaseIn`, `SaleOut`, `ReturnIn`, `ReturnOut`) ilgili siparişe bağlıdır; açılış, düzeltme ve transfer (`OpeningBalance`, `AdjustmentIn/Out`, `TransferIn/Out`) siparişsizdir. Kural veritabanında `CK_StockMovements_OrderReference_MatchesType` ile korunur; arayüz siparişsiz harekette sipariş bağlantısı göstermez.
 - **FR-STOCK-07 [ZORUNLU]** Onayda `Order.Status`, Product stokları ve StockMovement kayıtları tek atomik sınırda kalıcılaşır.
+- **FR-STOCK-08 [ZORUNLU]** Hareket defteri stoğun gerçeğin kaynağıdır: her ürün için hareketlerin işaretli net toplamı (giriş türleri +, çıkış türleri −) `Product.StockQuantity`'ye eşittir. Stoğu değiştiren her akış, değişikliği aynı transaction'da eşleşen hareketle yazar. Defter öncesi veride açıklanamayan stok, geçişte tek `OpeningBalance` kaydıyla deftere işlenir ([DEC-014](DECISIONS.md#dec-014--stok-hareket-defteri-opsiyonel-sipariş-bağı-genişletilmiş-türler-ve-açılış-bakiyesi-geçişi)).
 
 ### 5.6 Arama, filtreleme, sayfalama
 - **FR-QUERY-01 [ZORUNLU]** Product listesi ad/SKU ile aranır; Category ve düşük stok durumuna göre filtrelenir.
@@ -256,7 +257,7 @@ flowchart TD
 | Supplier | CompanyName ve iletişim alanları | Purchase Order; geçmiş varken silinmez |
 | Order | OrderNumber, Type, Status, OrderDate, TotalAmount, CreatedByUserId, RowVersion | Customer veya Supplier; birçok OrderItem |
 | OrderItem | ProductId, Quantity, UnitPrice | Fiyatın sipariş anındaki sunucu snapshot'ı |
-| StockMovement | OrderId, ProductId, Type, Quantity, Description, MovementDate | İlgili siparişe bağlı; pozitif miktar; yön Type ile |
+| StockMovement | OrderId (opsiyonel), ProductId, Type, Quantity, Description, MovementDate | Sipariş bağı türe göre (FR-STOCK-06); pozitif miktar; yön Type ile |
 
 ```mermaid
 erDiagram
@@ -264,7 +265,7 @@ erDiagram
     PRODUCT ||--o{ ORDER_ITEM : kullanılır
     PRODUCT ||--o{ STOCK_MOVEMENT : hareketleri
     ORDER ||--|{ ORDER_ITEM : içerir
-    ORDER ||--o{ STOCK_MOVEMENT : üretir
+    ORDER |o--o{ STOCK_MOVEMENT : üretir
     CUSTOMER o|--o{ ORDER : "Sale tarafı"
     SUPPLIER o|--o{ ORDER : "Purchase tarafı"
     APPLICATION_USER o|--o{ ORDER : oluşturur
@@ -276,14 +277,15 @@ erDiagram
 | --- | --- | --- |
 | `OrderType` | `Sale`, `Purchase` | Siparişin satış veya satın alma tarafı |
 | `OrderStatus` | `Draft`, `Confirmed`, `Cancelled` | Sipariş yaşam döngüsü |
-| `StockMovementType` | `StockIn`, `StockOut` | Pozitif miktarın stok üzerindeki yönü *(Faz 1'de genişletilir)* |
+| `StockMovementType` | Giriş: `PurchaseIn`, `OpeningBalance`, `AdjustmentIn`, `ReturnIn`, `TransferIn`; çıkış: `SaleOut`, `AdjustmentOut`, `ReturnOut`, `TransferOut` | Hareketin kaynağı ve pozitif miktarın stok üzerindeki yönü; saklanan değerler [DEC-014](DECISIONS.md#dec-014--stok-hareket-defteri-opsiyonel-sipariş-bağı-genişletilmiş-türler-ve-açılış-bakiyesi-geçişi) ve [GLOSSARY.md](GLOSSARY.md) §2'de. Düzeltme, iade ve transfer türleri Faz 3 akışlarıyla üretilir |
 
 ### 6.2 Veri invariant'ları
 - `Product.Sku` benzersizdir; `Product.Price > 0`; stok ve minimum stok negatif değildir.
 - `OrderItem.Quantity > 0`; `UnitPrice` sunucudaki `Product.Price` değerinden kopyalanır.
 - Sale Order yalnız Customer, Purchase Order yalnız Supplier ile ilişkilidir.
 - `Order.TotalAmount` sunucuda hesaplanan satır toplamıdır.
-- `StockMovement.Quantity > 0`; yön hareket türüyle belirlenir.
+- `StockMovement.Quantity > 0`; yön hareket türüyle belirlenir; sipariş bağı türle uyumludur (FR-STOCK-06).
+- Her ürün için hareketlerin işaretli net toplamı `Product.StockQuantity`'ye eşittir (FR-STOCK-08).
 - Confirmed ve Cancelled siparişler audit geçmişidir; düzenlenmez ve silinmez.
 - `Product` ve `Order` veritabanının ürettiği `RowVersion` satır sürümünü taşır; her güncelleme ve silme bu sürümü doğrular (§7.2).
 
@@ -292,7 +294,7 @@ erDiagram
 | Kayıt | Fiziksel silme koşulu | Gerekçe |
 | --- | --- | --- |
 | Category | Bağlı Product yoksa | Kullanımdaki ilişki korunur |
-| Product | OrderItem ve StockMovement geçmişi yoksa | Sipariş ve stok geçmişi korunur |
+| Product | OrderItem ve StockMovement (`OpeningBalance` dahil) geçmişi yoksa | Sipariş ve stok geçmişi korunur |
 | Customer | Yalnız Admin ve bağlı Order yoksa | Satış geçmişi korunur |
 | Supplier | Bağlı Order yoksa | Satın alma geçmişi korunur |
 | Order | Yalnız Admin ve yalnız Draft ise | Confirmed/Cancelled audit geçmişidir |
@@ -324,8 +326,8 @@ stateDiagram-v2
 > **Hepsi veya hiçbiri:** Önce bütün kalemler ve iş kuralları doğrulanır; ardından stoklar, StockMovement kayıtları ve `Order.Status` aynı çalışma biriminde kalıcılaştırılır. Herhangi bir hata kısmi değişiklik bırakmaz.
 
 - **BR-ATOM-01 [ZORUNLU]** Sale onayında herhangi bir Product değişmeden önce bütün kalemlerin stok yeterliliği doğrulanır.
-- **BR-ATOM-02 [ZORUNLU]** Purchase onayında her kalem için stok artışı ve bir StockIn hareketi hazırlanır.
-- **BR-ATOM-03 [ZORUNLU]** Sale onayında her kalem için stok azalışı ve bir StockOut hareketi hazırlanır.
+- **BR-ATOM-02 [ZORUNLU]** Purchase onayında her kalem için stok artışı ve bir `PurchaseIn` hareketi hazırlanır.
+- **BR-ATOM-03 [ZORUNLU]** Sale onayında her kalem için stok azalışı ve bir `SaleOut` hareketi hazırlanır.
 - **BR-ATOM-04 [ZORUNLU]** `Order.Status` yalnızca bütün stok ve hareket değişiklikleri kalıcılaştığında Confirmed olur.
 - **BR-ATOM-05 [ZORUNLU]** Yetersiz stok veya kalıcılaştırma hatasında Order Draft kalır; Product ve StockMovement değişiklikleri geri alınır.
 - **BR-ATOM-06 [ZORUNLU]** Aynı siparişe tekrar confirm isteği terminal durum kuralıyla reddedilir; eşzamanlı tekrar da dahil (BR-CONC-04).
@@ -388,8 +390,8 @@ flowchart TD
 
 | ID | Ön koşul | Olay | Beklenen |
 | --- | --- | --- | --- |
-| AC-01 Purchase onayı | Geçerli Supplier ve pozitif kalemli Draft Purchase | Admin onaylar | Confirmed; her ürünün stoğu artar; her ürün için StockIn; toplam ve snapshot'lar sunucu değerleriyle uyumlu |
-| AC-02 Yeterli stoklu Sale | Geçerli Customer, yeterli stok, Draft Sale | Admin onaylar | Confirmed; stoklar doğru azalır; her ürün için StockOut |
+| AC-01 Purchase onayı | Geçerli Supplier ve pozitif kalemli Draft Purchase | Admin onaylar | Confirmed; her ürünün stoğu artar; her ürün için `PurchaseIn`; toplam ve snapshot'lar sunucu değerleriyle uyumlu |
+| AC-02 Yeterli stoklu Sale | Geçerli Customer, yeterli stok, Draft Sale | Admin onaylar | Confirmed; stoklar doğru azalır; her ürün için `SaleOut` |
 | AC-03 Yetersiz stokta atomiklik | Draft Sale'de en az bir ürün yetersiz | Admin onaylamayı dener | Güvenli ret; sipariş Draft; hiçbir stok değişmez; StockMovement oluşmaz |
 | AC-04 Terminal durum | Sipariş Confirmed veya Cancelled | Onay, iptal, düzenleme, kalem değişikliği veya silme | Service katmanında ret; kalıcı veri değişmez |
 | AC-05 Fiyat manipülasyonu | İstemci farklı UnitPrice gönderir | Draft kaydedilir | İstemci fiyatı yok sayılır; `Product.Price` snapshot alınır; toplam sunucuda hesaplanır |
@@ -401,6 +403,7 @@ flowchart TD
 | AC-11 Eşzamanlı satış onayı | Aynı ürünü içeren iki Draft Sale; toplam miktar stoğu aşıyor | İki onay gerçek SQL Server'da eşzamanlı çalışır | Yalnız biri Confirmed olur; diğeri yetersiz stokla reddedilir ve Draft kalır; stok bir kez düşer; yalnız kazanan siparişin hareketi yazılır |
 | AC-12 Çift onay | Tek Draft Sale | Aynı sipariş iki istekle eşzamanlı onaylanır | Yalnız bir onay başarılı olur; diğeri terminal durum kuralıyla reddedilir; stok ve hareketler tek kez yazılır |
 | AC-13 Kısıt yarışı | Service ön kontrolü geçtikten sonra, kayıttan önce aynı SKU eklenir veya silinecek kayda bağlı kayıt oluşur | İşlem gerçek SQL Server'da kaydedilir | Çift SKU `Validation` (400); bağlı kayıt silme `BusinessRule` (409); kararlı hata kodu; kısmi değişiklik yok; 500 dönmez |
+| AC-14 Defter mutabakatı | Demo seed yüklü; Draft siparişler ve yeni ürünler | Draft Purchase/Sale siparişleri onaylanır; açılış stoklu ve stoksuz ürün oluşturulur | Her ürün için hareket net toplamı mevcut stoğa eşittir; açılış stoklu ürünün tek siparişsiz `OpeningBalance` hareketi vardır, stoksuz ürünün hareketi yoktur; ürün ve açılış hareketi birlikte yazılır veya hiçbiri yazılmaz |
 
 ## 10. Tasarım Ödünleşimleri ve Bilinen Sınırlar
 
@@ -424,7 +427,6 @@ Bu bölüm, bilinçli tasarım tercihlerini ve mevcut tasarımın açıkça bili
 | Sınır | Bugünkü durum | Çözüm fazı |
 | --- | --- | --- |
 | **Form düzeyinde iyimser eşzamanlılık yok** | Ürün ve Draft düzenleme formları ile onay/iptal/silme sayfaları `RowVersion` taşımaz. İki kullanıcı aynı kaydı farklı zamanlarda açıp kaydederse son kaydeden kazanır (yalnız aynı istek içindeki yarış 409 üretir). Onay, sayfanın açıldığı andaki değil kilit anındaki kalemleri uygular. | Ayrı iş (form token'ı); API için Faz 4 `ETag`/`If-Match` |
-| **Hareket defteri tam değil** | Açılış stoğu hareket üretmez ve `StockMovement.OrderId` zorunludur; hareket toplamı mevcut stoğu tek başına kanıtlamaz. | Faz 1 |
 | **Sipariş numarası** | Kullanıcıya gösterilen numara 32 karakterlik GUID'dir. | Faz 1 |
 | **İş katmanı sunuma bağımlı** | Service sözleşmeleri `StockFlow.ViewModels.*` tiplerini kullanır. | Faz 2 |
 | **Tek fiyat modeli** | Product yalnızca `Price` taşır; Purchase siparişleri de bu değeri snapshot alır. Alış maliyeti, stok değerlemesi ve brüt kâr hesaplanamaz. | Faz 3, Paket 1 |

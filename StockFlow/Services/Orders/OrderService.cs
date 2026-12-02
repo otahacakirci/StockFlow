@@ -918,7 +918,7 @@ internal sealed class OrderService : IOrderService
         string orderNumber,
         StockMovementType movementType)
     {
-        var movementName = movementType == StockMovementType.StockIn
+        var movementName = movementType == StockMovementType.PurchaseIn
             ? "satın alma stok girişi"
             : "satış stok çıkışı";
 

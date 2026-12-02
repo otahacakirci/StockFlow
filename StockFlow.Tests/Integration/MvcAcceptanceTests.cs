@@ -333,7 +333,7 @@ public sealed class MvcAcceptanceTests : MvcIntegrationTestBase
 
         using var movementsResponse = await client.GetAsync(
             $"/StockMovements?ProductId={seededData.MovementProductId}" +
-            $"&OrderId={seededData.MovementOrderId}&Type=StockOut" +
+            $"&OrderId={seededData.MovementOrderId}&Type=SaleOut" +
             "&StartDate=2026-09-01&EndDate=2026-09-30" +
             "&SortOrder=DateDescending&Page=1&PageSize=10");
         Assert.Equal(HttpStatusCode.OK, movementsResponse.StatusCode);
@@ -342,7 +342,7 @@ public sealed class MvcAcceptanceTests : MvcIntegrationTestBase
             movementsHtml,
             $"ProductId={seededData.MovementProductId}",
             $"OrderId={seededData.MovementOrderId}",
-            "Type=StockOut",
+            "Type=SaleOut",
             "StartDate=2026-09-01",
             "EndDate=2026-09-30",
             "SortOrder=DateDescending");
@@ -442,7 +442,7 @@ public sealed class MvcAcceptanceTests : MvcIntegrationTestBase
             {
                 OrderId = movementOrder.Id,
                 ProductId = products[0].Id,
-                Type = StockMovementType.StockOut,
+                Type = StockMovementType.SaleOut,
                 Quantity = 1,
                 Description = $"MVC sayfalama hareketi {index:D2}",
                 MovementDate = new DateTime(2026, 9, index, 9, 0, 0, DateTimeKind.Utc)

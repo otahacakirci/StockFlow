@@ -37,6 +37,7 @@ public sealed class ConstraintViolationRaceTests : SqlServerDatabaseTestBase
         Assert.Empty(dbContext.ChangeTracker.Entries());
         await using var verification = CreateDbContext();
         Assert.Equal(1, await verification.Products.CountAsync(product => product.Sku == RacingSku));
+        Assert.False(await verification.StockMovements.AnyAsync());
     }
 
     [Fact]
@@ -75,6 +76,7 @@ public sealed class ConstraintViolationRaceTests : SqlServerDatabaseTestBase
         Assert.Empty(dbContext.ChangeTracker.Entries());
         await using var verification = CreateDbContext();
         Assert.Equal(0, await verification.Products.CountAsync());
+        Assert.False(await verification.StockMovements.AnyAsync());
     }
 
     [Fact]
@@ -198,13 +200,14 @@ public sealed class ConstraintViolationRaceTests : SqlServerDatabaseTestBase
         var logger = new RecordingLogger<ProductService>();
 
         var exception = await Assert.ThrowsAsync<DbUpdateException>(() =>
-            new ProductService(dbContext, logger).CreateAsync(ValidCreate(categoryId, RacingSku)));
+            new ProductService(dbContext, TimeProvider.System, logger).CreateAsync(ValidCreate(categoryId, RacingSku)));
 
         Assert.Equal("CK_Products_Price_Positive", SqlServerConstraintViolation.FindConstraintName(exception));
         Assert.Same(exception, Assert.Single(logger.Errors));
         Assert.Empty(dbContext.ChangeTracker.Entries());
         await using var verification = CreateDbContext();
         Assert.Equal(0, await verification.Products.CountAsync());
+        Assert.False(await verification.StockMovements.AnyAsync());
     }
 
     private static ConcurrentWriteBeforeSaveInterceptor Race<TEntity>(
@@ -305,7 +308,7 @@ public sealed class ConstraintViolationRaceTests : SqlServerDatabaseTestBase
             order.StockMovements.Add(new StockMovement
             {
                 ProductId = movementProductId.Value,
-                Type = StockMovementType.StockOut,
+                Type = StockMovementType.SaleOut,
                 Quantity = 1,
                 Description = "Race movement"
             });
@@ -317,7 +320,7 @@ public sealed class ConstraintViolationRaceTests : SqlServerDatabaseTestBase
 
     private static ProductService CreateProductService(ApplicationDbContext dbContext)
     {
-        return new ProductService(dbContext, NullLogger<ProductService>.Instance);
+        return new ProductService(dbContext, TimeProvider.System, NullLogger<ProductService>.Instance);
     }
 
     private static ProductCreateInputModel ValidCreate(int categoryId, string sku)
@@ -327,6 +330,8 @@ public sealed class ConstraintViolationRaceTests : SqlServerDatabaseTestBase
             Name = "Created Product",
             Sku = sku,
             Price = 1.00m,
+            // Açılış hareketi de aynı kayıtta yazılır; yarış kaybedilirse ikisi birlikte geri alınmalıdır.
+            StockQuantity = 6,
             CategoryId = categoryId
         };
     }

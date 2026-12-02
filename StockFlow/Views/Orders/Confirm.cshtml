@@ -4,8 +4,8 @@
 @{
     ViewData["Title"] = "Siparişi onayla";
     var stockEffect = Model.Type == OrderType.Sale
-        ? "ürün stoklarını azaltacak ve StockOut hareketleri oluşturacaktır"
-        : "ürün stoklarını artıracak ve StockIn hareketleri oluşturacaktır";
+        ? "ürün stoklarını azaltacak ve satış çıkışı hareketleri oluşturacaktır"
+        : "ürün stoklarını artıracak ve satın alma girişi hareketleri oluşturacaktır";
 }
 
 <div class="page-heading">

@@ -15,7 +15,7 @@ internal sealed class OrderStockConfirmationPlanner
     }
 
     /// <summary>
-    /// Sale için tüm satırlarda yeterlilik, Purchase için taşma kontrolü yaparak StockOut veya StockIn planı üretir. İlk kural ihlalinde mevcut hata kodu ve yapılandırılmış log bağlamını taşıyan ret kararı döndürür.
+    /// Sale için tüm satırlarda yeterlilik, Purchase için taşma kontrolü yaparak SaleOut veya PurchaseIn planı üretir. İlk kural ihlalinde mevcut hata kodu ve yapılandırılmış log bağlamını taşıyan ret kararı döndürür.
     /// </summary>
     public OrderStockConfirmationDecision CreatePlan(
         OrderType orderType,
@@ -48,7 +48,7 @@ internal sealed class OrderStockConfirmationPlanner
         }
 
         return OrderStockConfirmationDecision.Approved(new OrderStockConfirmationPlan(
-            StockMovementType.StockOut,
+            StockMovementType.SaleOut,
             newStockQuantities));
     }
 
@@ -73,7 +73,7 @@ internal sealed class OrderStockConfirmationPlanner
         }
 
         return OrderStockConfirmationDecision.Approved(new OrderStockConfirmationPlan(
-            StockMovementType.StockIn,
+            StockMovementType.PurchaseIn,
             newStockQuantities));
     }
 }

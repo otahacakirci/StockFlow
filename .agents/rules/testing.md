@@ -25,7 +25,7 @@ description: "xUnit test kuralları: Testcontainers SQL Server üzerinde izole t
 Ağırlığı Service ve gerçek HTTP entegrasyon testlerine ver; yalnızca stub etkileşimini doğrulayan kırılgan controller testlerini çoğaltma.
 
 ## Zorunlu kapsam (DESIGN §9, NFR-TEST-02, NFR-TEST-04)
-- Sipariş/stok davranışını değiştiren her iş AC-01…AC-05 ve AC-11/AC-12 senaryolarından etkilenenleri test eder.
+- Sipariş/stok davranışını değiştiren her iş AC-01…AC-05, AC-11/AC-12 ve AC-14 senaryolarından etkilenenleri test eder; stok değiştiren akışın testleri `Infrastructure/StockLedgerAssertions` ile her ürün için net hareket = stok değişmezini de doğrular.
 - Başarısızlık testleri yalnızca sonucu değil **kalıcı durumu** doğrular: yeni bir `DbContext` ile sipariş durumu, ürün stokları ve `StockMovement` sayısının değişmediğini kanıtla.
 - Rol değişikliğinde hem öznitelik/policy testi hem gerçek pipeline testi (AC-06).
 - Hata sonucu testlerinde kategori ve kararlı hata kodu doğrulanır; mesaj metnine bağlanma.

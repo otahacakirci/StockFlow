@@ -8,7 +8,7 @@ public sealed class OrderStockConfirmationPlannerTests
     private readonly OrderStockConfirmationPlanner planner = new();
 
     [Fact]
-    public void CreatePlan_ForSaleWithSufficientStock_ReturnsStockOutPlan()
+    public void CreatePlan_ForSaleWithSufficientStock_ReturnsSaleOutPlan()
     {
         var items = new[]
         {
@@ -21,7 +21,7 @@ public sealed class OrderStockConfirmationPlannerTests
         Assert.True(decision.IsApproved);
         Assert.Null(decision.Failure);
         var plan = Assert.IsType<OrderStockConfirmationPlan>(decision.Plan);
-        Assert.Equal(StockMovementType.StockOut, plan.MovementType);
+        Assert.Equal(StockMovementType.SaleOut, plan.MovementType);
         Assert.Equal(7, plan.NewStockQuantities[11]);
         Assert.Equal(3, plan.NewStockQuantities[22]);
     }
@@ -47,7 +47,7 @@ public sealed class OrderStockConfirmationPlannerTests
     }
 
     [Fact]
-    public void CreatePlan_ForPurchaseWithinRange_ReturnsStockInPlan()
+    public void CreatePlan_ForPurchaseWithinRange_ReturnsPurchaseInPlan()
     {
         var items = new[]
         {
@@ -60,7 +60,7 @@ public sealed class OrderStockConfirmationPlannerTests
         Assert.True(decision.IsApproved);
         Assert.Null(decision.Failure);
         var plan = Assert.IsType<OrderStockConfirmationPlan>(decision.Plan);
-        Assert.Equal(StockMovementType.StockIn, plan.MovementType);
+        Assert.Equal(StockMovementType.PurchaseIn, plan.MovementType);
         Assert.Equal(13, plan.NewStockQuantities[11]);
         Assert.Equal(7, plan.NewStockQuantities[22]);
     }

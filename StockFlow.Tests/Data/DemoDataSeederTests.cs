@@ -23,6 +23,79 @@ namespace StockFlow.Tests.Data;
 
 public sealed class DemoDataSeederTests : SqlServerDatabaseTestBase
 {
+    // Faz 1 kabul kapısı (FR-STOCK-08, AC-14): demo seed + gerçek Service onayları + açılış stoklu yeni ürünler
+    // sonrasında her ürünün hareket net toplamı mevcut stoğa eşittir.
+    [Fact]
+    public async Task StockLedger_AfterDemoSeedOrderConfirmationsAndProductCreation_NetMovementsEqualStockForEveryProduct()
+    {
+        await SeedIdentityUsersAsync();
+        Assert.Equal(DemoDataSeedOutcome.Seeded, await RunSeederAsync(enabled: true, Environments.Development));
+
+        await using (var seededContext = CreateDbContext())
+        {
+            await StockLedgerAssertions.AssertLedgerMatchesStockAsync(seededContext);
+        }
+
+        List<(int Id, OrderType Type)> draftOrders;
+        await using (var queryContext = CreateDbContext())
+        {
+            draftOrders = (await queryContext.Orders
+                .AsNoTracking()
+                .Where(order => order.Status == OrderStatus.Draft)
+                .OrderBy(order => order.OrderDate)
+                .ThenBy(order => order.Id)
+                .Select(order => new { order.Id, order.Type })
+                .ToListAsync())
+                .Select(order => (order.Id, order.Type))
+                .ToList();
+        }
+
+        Assert.Contains(draftOrders, order => order.Type == OrderType.Sale);
+        Assert.Contains(draftOrders, order => order.Type == OrderType.Purchase);
+        foreach (var draftOrder in draftOrders)
+        {
+            await using var confirmContext = CreateDbContext();
+            var orderService = new OrderService(
+                confirmContext,
+                NullLogger<OrderService>.Instance,
+                TimeProvider.System,
+                new OrderStockConfirmationPlanner());
+            var confirmed = AssertSuccess(await orderService.ConfirmDraftAsync(draftOrder.Id));
+            Assert.Equal(OrderStatus.Confirmed, confirmed.Status);
+        }
+
+        int categoryId;
+        await using (var categoryContext = CreateDbContext())
+        {
+            categoryId = await categoryContext.Categories.Select(category => category.Id).FirstAsync();
+        }
+
+        foreach (var (sku, openingStock) in new[] { ("LEDGER-OPEN-12", 12), ("LEDGER-OPEN-0", 0) })
+        {
+            await using var productContext = CreateDbContext();
+            var productService = new ProductService(
+                productContext,
+                TimeProvider.System,
+                NullLogger<ProductService>.Instance);
+            AssertSuccess(await productService.CreateAsync(new ProductCreateInputModel
+            {
+                Name = $"Defter ürünü {sku}",
+                Sku = sku,
+                Price = 10.00m,
+                StockQuantity = openingStock,
+                MinimumStockQuantity = 0,
+                CategoryId = categoryId
+            }));
+        }
+
+        await using var verificationContext = CreateDbContext();
+        Assert.Equal(
+            DemoDataCatalog.ExpectedProductCount + 2,
+            await verificationContext.Products.CountAsync());
+        Assert.False(await verificationContext.Orders.AnyAsync(order => order.Status == OrderStatus.Draft));
+        await StockLedgerAssertions.AssertLedgerMatchesStockAsync(verificationContext);
+    }
+
     [Fact]
     public async Task SeedAsync_DevelopmentEmptyDomain_CreatesConsistentDemoData()
     {
@@ -86,8 +159,8 @@ public sealed class DemoDataSeederTests : SqlServerDatabaseTestBase
             if (order.Status == OrderStatus.Confirmed)
             {
                 var expectedMovementType = order.Type == OrderType.Purchase
-                    ? StockMovementType.StockIn
-                    : StockMovementType.StockOut;
+                    ? StockMovementType.PurchaseIn
+                    : StockMovementType.SaleOut;
                 Assert.Equal(order.Items.Count, order.StockMovements.Count);
 
                 foreach (var item in order.Items)
@@ -109,18 +182,17 @@ public sealed class DemoDataSeederTests : SqlServerDatabaseTestBase
         var openingStocks = DemoDataCatalog.GetOpeningStockQuantities();
         foreach (var product in products)
         {
-            var stockIn = movements
-                .Where(movement => movement.ProductId == product.Id
-                    && movement.Type == StockMovementType.StockIn)
-                .Sum(movement => movement.Quantity);
-            var stockOut = movements
-                .Where(movement => movement.ProductId == product.Id
-                    && movement.Type == StockMovementType.StockOut)
-                .Sum(movement => movement.Quantity);
-
-            Assert.Equal(openingStocks[product.Sku] + stockIn - stockOut, product.StockQuantity);
+            var opening = Assert.Single(
+                movements,
+                movement => movement.ProductId == product.Id
+                    && movement.Type == StockMovementType.OpeningBalance);
+            Assert.Null(opening.OrderId);
+            Assert.Equal(openingStocks[product.Sku], opening.Quantity);
+            Assert.Equal(DemoDataCatalog.OpeningBalanceDate, opening.MovementDate);
             Assert.True(product.StockQuantity >= 0);
         }
+
+        await StockLedgerAssertions.AssertLedgerMatchesStockAsync(dbContext);
 
         Assert.Equal(
             DemoDataCatalog.ExpectedLowStockProductCount,
@@ -225,6 +297,7 @@ public sealed class DemoDataSeederTests : SqlServerDatabaseTestBase
 
         var productService = new ProductService(
             dbContext,
+            TimeProvider.System,
             NullLogger<ProductService>.Instance);
         var products = AssertSuccess(await productService.GetListAsync());
         Assert.Equal(2, products.TotalPages);
@@ -250,14 +323,22 @@ public sealed class DemoDataSeederTests : SqlServerDatabaseTestBase
 
         var movementService = new StockMovementQueryService(dbContext);
         var stockMovements = AssertSuccess(await movementService.GetListAsync());
-        Assert.Equal(2, stockMovements.TotalPages);
+        Assert.Equal(3, stockMovements.TotalPages);
         Assert.Equal(DemoDataCatalog.ExpectedStockMovementCount, stockMovements.TotalCount);
-        var stockInMovements = AssertSuccess(await movementService.GetListAsync(
-            new StockMovementListQueryModel { Type = StockMovementType.StockIn }));
-        Assert.Equal(13, stockInMovements.TotalCount);
-        var stockOutMovements = AssertSuccess(await movementService.GetListAsync(
-            new StockMovementListQueryModel { Type = StockMovementType.StockOut }));
-        Assert.Equal(17, stockOutMovements.TotalCount);
+        var purchaseInMovements = AssertSuccess(await movementService.GetListAsync(
+            new StockMovementListQueryModel { Type = StockMovementType.PurchaseIn }));
+        Assert.Equal(13, purchaseInMovements.TotalCount);
+        var saleOutMovements = AssertSuccess(await movementService.GetListAsync(
+            new StockMovementListQueryModel { Type = StockMovementType.SaleOut }));
+        Assert.Equal(17, saleOutMovements.TotalCount);
+        var openingMovements = AssertSuccess(await movementService.GetListAsync(
+            new StockMovementListQueryModel { Type = StockMovementType.OpeningBalance, PageSize = 50 }));
+        Assert.Equal(DemoDataCatalog.ExpectedOpeningBalanceMovementCount, openingMovements.TotalCount);
+        Assert.All(openingMovements.Items, movement =>
+        {
+            Assert.Null(movement.OrderId);
+            Assert.Null(movement.OrderNumber);
+        });
     }
 
     private async Task<IReadOnlyCollection<string>> SeedIdentityUsersAsync()

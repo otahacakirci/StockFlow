@@ -22,13 +22,14 @@ description: "Service katmanı ve domain: sipariş yaşam döngüsü, atomik ona
 2. Kalemleri yükle; kalem ürünlerini `LockProductsForUpdateAsync` ile **artan `Id` sırasıyla** kilitle. Ürünleri kilitten önce izlemeye alan sorgu (`Include(Product)` vb.) yazma.
 3. Taraf, kalem, miktar, Product ve fiyat kurallarını doğrula.
 4. `OrderStockConfirmationPlanner` ile yeni stokları **herhangi bir entity'yi değiştirmeden önce** planla; Sale'de tek bir yetersiz kalem bütün işlemi reddeder.
-5. Stokları uygula, her kalem için tek `StockIn`/`StockOut` ekle, `Status = Confirmed` yap; tek `SaveChangesAsync` + commit.
+5. Stokları uygula, her kalem için tek `PurchaseIn`/`SaleOut` ekle, `Status = Confirmed` yap; tek `SaveChangesAsync` + commit.
 6. Herhangi bir hatada rollback; sipariş Draft, stoklar ve hareket geçmişi değişmemiş kalır. `SqlServerConcurrency.IsConcurrencyConflict` (RowVersion uyuşmazlığı, SQL 1205) → `Conflict`.
 - Draft düzenleme, iptal ve silme de transaction içinde önce sipariş satırını kilitler (`OrderService.ExecuteLockedOrderOperationAsync`). Kilit sırası her akışta Order → Product (artan `Id`); Faz 3'te depo stokları ürünlerden sonra gelir.
-- Stok mutasyonu yalnızca bu akıştadır. Yeni bir stok değiştiren akış (düzeltme, iade, transfer) ancak ilgili faz kapısı açıldığında (DESIGN §2.3: açılış hareketi Faz 1; düzeltme, iade, transfer Faz 3) eklenir ve aynı atomiklik ve kilit sözleşmesine uyar.
+- Mevcut stok mutasyonu yalnızca bu akıştadır; yeni ürünün başlangıç stoğu ise `ProductService.CreateAsync`'te ürünle aynı `SaveChangesAsync` içinde siparişsiz `OpeningBalance` olarak yazılır (stok 0 → hareket yok). Yeni bir stok değiştiren akış (düzeltme, iade, transfer) ancak Faz 3 kapısı açıldığında eklenir ve aynı atomiklik ve kilit sözleşmesine uyar.
+- **Defter değişmezi (FR-STOCK-08, DEC-014):** `StockQuantity`'yi değiştiren her yazım, aynı transaction'da eşleşen `StockMovement`'ı yazar; her ürün için işaretli net hareket = stok. Yön/sipariş bağı `StockMovementTypeExtensions`'tan okunur; türün sipariş bağı `CK_StockMovements_OrderReference_MatchesType` ile uyumlu olmalıdır.
 
 ## Silme politikası (DESIGN §6.3)
-- Category: bağlı Product yoksa. Product: OrderItem ve StockMovement geçmişi yoksa. Customer/Supplier: bağlı Order yoksa. Order: yalnız Draft.
+- Category: bağlı Product yoksa. Product: OrderItem ve StockMovement (`OpeningBalance` dahil) geçmişi yoksa. Customer/Supplier: bağlı Order yoksa. Order: yalnız Draft.
 - Kural, UI'da gizlense bile silme anında yarış koşuluna karşı Service'te yeniden doğrulanır.
 
 ## Hata sonuçları (NFR-ERR-01…04)

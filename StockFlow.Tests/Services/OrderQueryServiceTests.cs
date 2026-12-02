@@ -412,7 +412,7 @@ public sealed class OrderQueryServiceTests : SqlServerDatabaseTestBase
         {
             OrderId = orderId,
             ProductId = productId,
-            Type = StockMovementType.StockIn,
+            Type = StockMovementType.PurchaseIn,
             Quantity = 2,
             Description = "Existing query test movement.",
             MovementDate = UtcDate(2)

@@ -11,7 +11,7 @@ StockFlow; küçük ve orta ölçekli işletmeler için kategori, ürün, müşt
 - Category, Product, Customer ve Supplier yönetim ekranları.
 - Sale ve Purchase türünde, birden fazla ürün kalemi içerebilen Draft siparişler.
 - Draft düzenleme; Admin için Confirm, Cancel ve Draft silme işlemleri.
-- Confirmed Purchase için StockIn, Confirmed Sale için StockOut hareketleri ve atomik stok güncellemesi.
+- Confirmed Purchase için satın alma girişi (`PurchaseIn`), Confirmed Sale için satış çıkışı (`SaleOut`) hareketleri ve atomik stok güncellemesi; ürün açılış stoğu `OpeningBalance` hareketiyle deftere girer ve her ürünün hareket net toplamı mevcut stoğa eşittir.
 - Ürün, sipariş ve stok hareketlerinde arama/filtreleme, güvenli sıralama ve sunucu taraflı sayfalama.
 - Toplam ürün, düşük stok, müşteri, tedarikçi, sipariş, Confirmed satış toplamı ve son siparişleri gösteren dashboard.
 - Güvenli ViewModel sınırları, Service katmanında iş kuralları, EF Core SQL Server kalıcılığı ve xUnit testleri.

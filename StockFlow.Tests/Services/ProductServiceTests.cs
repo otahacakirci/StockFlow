@@ -1,3 +1,4 @@
+using System.Data.Common;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -13,6 +14,8 @@ namespace StockFlow.Tests.Services;
 
 public sealed class ProductServiceTests : SqlServerDatabaseTestBase
 {
+    private static readonly DateTimeOffset FixedUtcNow = new(2026, 12, 2, 10, 30, 0, TimeSpan.Zero);
+
     [Fact]
     public async Task GetListAsync_AppliesSearchFiltersSortPaginationAndProjectionWithoutTracking()
     {
@@ -144,7 +147,7 @@ public sealed class ProductServiceTests : SqlServerDatabaseTestBase
     }
 
     [Fact]
-    public async Task CreateAsync_CreatesNormalizedProductWithInitialStockWithoutMovement()
+    public async Task CreateAsync_WithPositiveInitialStock_CreatesProductAndOpeningBalanceMovementAtomically()
     {
         var categories = await SeedCategoriesAsync();
 
@@ -165,7 +168,7 @@ public sealed class ProductServiceTests : SqlServerDatabaseTestBase
         Assert.Equal(5, created.StockQuantity);
         Assert.Equal("Primary", created.CategoryName);
         Assert.True(created.IsLowStock);
-        Assert.True(created.CanDelete);
+        Assert.False(created.CanDelete);
 
         await using var verificationContext = CreateDbContext();
         Assert.Equal(19.34m, await verificationContext.Products
@@ -176,7 +179,86 @@ public sealed class ProductServiceTests : SqlServerDatabaseTestBase
             .Where(product => product.Id == created.Id)
             .Select(product => product.StockQuantity)
             .SingleAsync());
+
+        var movement = Assert.Single(await verificationContext.StockMovements.AsNoTracking().ToListAsync());
+        Assert.Equal(created.Id, movement.ProductId);
+        Assert.Null(movement.OrderId);
+        Assert.Equal(StockMovementType.OpeningBalance, movement.Type);
+        Assert.Equal(5, movement.Quantity);
+        Assert.Equal(FixedUtcNow.UtcDateTime, movement.MovementDate);
+        Assert.False(string.IsNullOrWhiteSpace(movement.Description));
+        await StockLedgerAssertions.AssertLedgerMatchesStockAsync(verificationContext);
+
+        var fetched = AssertSuccess(await CreateService(verificationContext).GetByIdAsync(created.Id));
+        Assert.False(fetched.CanDelete);
+    }
+
+    [Fact]
+    public async Task CreateAsync_WithZeroInitialStock_CreatesNoMovementAndKeepsProductDeletable()
+    {
+        var categories = await SeedCategoriesAsync();
+
+        await using var dbContext = CreateDbContext();
+        var created = AssertSuccess(await CreateService(dbContext).CreateAsync(
+            ValidCreate(categories.FirstId, sku: "ZERO-OPEN", stockQuantity: 0)));
+
+        Assert.Equal(0, created.StockQuantity);
+        Assert.True(created.CanDelete);
+
+        await using (var verificationContext = CreateDbContext())
+        {
+            Assert.False(await verificationContext.StockMovements.AnyAsync());
+            await StockLedgerAssertions.AssertLedgerMatchesStockAsync(verificationContext);
+        }
+
+        await using var deleteContext = CreateDbContext();
+        Assert.True((await CreateService(deleteContext).DeleteAsync(created.Id)).IsSuccess);
+    }
+
+    [Fact]
+    public async Task CreateAsync_WhenOpeningBalanceInsertFails_RollsBackProductAndMovement()
+    {
+        var categories = await SeedCategoriesAsync();
+
+        await using (var failingContext = CreateDbContext(new FailStockMovementInsertInterceptor()))
+        {
+            // EF Core komut hatasını DbUpdateException ile sarabilir; kök neden interceptor'ın hatası olmalıdır.
+            var exception = await Assert.ThrowsAnyAsync<Exception>(() => CreateService(failingContext).CreateAsync(
+                ValidCreate(categories.FirstId, sku: "OPENING-FAILURE", stockQuantity: 7)));
+            Assert.True(
+                exception is TestPersistenceException || exception.InnerException is TestPersistenceException,
+                $"Beklenmeyen hata: {exception.GetType().Name}");
+            Assert.Empty(failingContext.ChangeTracker.Entries());
+        }
+
+        await using var verificationContext = CreateDbContext();
+        Assert.False(await verificationContext.Products.AnyAsync(product => product.Sku == "OPENING-FAILURE"));
         Assert.False(await verificationContext.StockMovements.AnyAsync());
+    }
+
+    [Fact]
+    public async Task DeleteAsync_WhenProductHasOpeningBalance_ReturnsBusinessRuleAndPreservesLedger()
+    {
+        var categories = await SeedCategoriesAsync();
+        int productId;
+        await using (var createContext = CreateDbContext())
+        {
+            productId = AssertSuccess(await CreateService(createContext).CreateAsync(
+                ValidCreate(categories.FirstId, sku: "OPENED", stockQuantity: 3))).Id;
+        }
+
+        await using (var deleteContext = CreateDbContext())
+        {
+            AssertFailure(
+                await CreateService(deleteContext).DeleteAsync(productId),
+                ServiceErrorCategory.BusinessRule,
+                ProductServiceErrorCodes.ProductHasHistory);
+        }
+
+        await using var verificationContext = CreateDbContext();
+        Assert.True(await verificationContext.Products.AnyAsync(product => product.Id == productId));
+        Assert.Equal(1, await verificationContext.StockMovements.CountAsync(movement => movement.ProductId == productId));
+        await StockLedgerAssertions.AssertLedgerMatchesStockAsync(verificationContext);
     }
 
     [Fact]
@@ -382,13 +464,14 @@ public sealed class ProductServiceTests : SqlServerDatabaseTestBase
         {
             var service = CreateService(failingContext);
             await Assert.ThrowsAsync<TestPersistenceException>(() => service.CreateAsync(
-                ValidCreate(categories.FirstId, sku: "PERSISTENCE-FAILURE")));
+                ValidCreate(categories.FirstId, sku: "PERSISTENCE-FAILURE", stockQuantity: 4)));
             Assert.Empty(failingContext.ChangeTracker.Entries());
         }
 
         await using var verificationContext = CreateDbContext();
         Assert.False(await verificationContext.Products.AnyAsync(
             product => product.Sku == "PERSISTENCE-FAILURE"));
+        Assert.False(await verificationContext.StockMovements.AnyAsync());
     }
 
     [Fact]
@@ -527,7 +610,7 @@ public sealed class ProductServiceTests : SqlServerDatabaseTestBase
                 new StockMovement
                 {
                     ProductId = productId,
-                    Type = StockMovementType.StockOut,
+                    Type = StockMovementType.SaleOut,
                     Quantity = 1,
                     Description = "Product deletion history test",
                     MovementDate = DateTime.UtcNow
@@ -571,7 +654,7 @@ public sealed class ProductServiceTests : SqlServerDatabaseTestBase
 
     private static ProductService CreateService(ApplicationDbContext dbContext)
     {
-        return new ProductService(dbContext, NullLogger<ProductService>.Instance);
+        return new ProductService(dbContext, new TestTimeProvider(FixedUtcNow), NullLogger<ProductService>.Instance);
     }
 
     private static T AssertSuccess<T>(ServiceResult<T> result)
@@ -635,6 +718,39 @@ public sealed class ProductServiceTests : SqlServerDatabaseTestBase
             }
 
             return result;
+        }
+    }
+
+    // Ürün satırı yazıldıktan sonra açılış hareketinin INSERT komutunu düşürür; tek SaveChangesAsync transaction'ının
+    // ürünü de geri aldığını kanıtlar.
+    private sealed class FailStockMovementInsertInterceptor : DbCommandInterceptor
+    {
+        public override ValueTask<InterceptionResult<DbDataReader>> ReaderExecutingAsync(
+            DbCommand command,
+            CommandEventData eventData,
+            InterceptionResult<DbDataReader> result,
+            CancellationToken cancellationToken = default)
+        {
+            ThrowIfStockMovementInsert(command);
+            return base.ReaderExecutingAsync(command, eventData, result, cancellationToken);
+        }
+
+        public override ValueTask<InterceptionResult<int>> NonQueryExecutingAsync(
+            DbCommand command,
+            CommandEventData eventData,
+            InterceptionResult<int> result,
+            CancellationToken cancellationToken = default)
+        {
+            ThrowIfStockMovementInsert(command);
+            return base.NonQueryExecutingAsync(command, eventData, result, cancellationToken);
+        }
+
+        private static void ThrowIfStockMovementInsert(DbCommand command)
+        {
+            if (command.CommandText.Contains("INSERT INTO [StockMovements]", StringComparison.Ordinal))
+            {
+                throw new TestPersistenceException();
+            }
         }
     }
 

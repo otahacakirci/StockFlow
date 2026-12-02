@@ -26,7 +26,7 @@ public sealed class StockMovementsControllerTests
         {
             ProductId = 9,
             OrderId = 17,
-            Type = StockMovementType.StockIn,
+            Type = StockMovementType.PurchaseIn,
             StartDate = new DateOnly(2026, 9, 1),
             EndDate = new DateOnly(2026, 9, 3),
             SortOrder = StockMovementSortOrder.DateAscending,
@@ -309,7 +309,7 @@ public sealed class StockMovementsControllerTests
             [CreateMovement()],
             9,
             17,
-            StockMovementType.StockIn,
+            StockMovementType.PurchaseIn,
             new DateOnly(2026, 9, 1),
             new DateOnly(2026, 9, 3),
             StockMovementSortOrder.DateAscending,
@@ -328,7 +328,7 @@ public sealed class StockMovementsControllerTests
             "TEST-SKU",
             17,
             "ORDER-17",
-            StockMovementType.StockIn,
+            StockMovementType.PurchaseIn,
             4,
             "Sipariş ORDER-17: satın alma stok girişi.",
             new DateTimeOffset(2026, 9, 2, 9, 30, 0, TimeSpan.Zero));

@@ -19,8 +19,11 @@ public sealed class DemoDataCatalogTests
             DemoDataCatalog.ExpectedOrderItemCount,
             dataSet.Orders.Sum(order => order.Items.Count));
         Assert.Equal(
-            DemoDataCatalog.ExpectedStockMovementCount,
+            DemoDataCatalog.ExpectedOrderStockMovementCount,
             dataSet.Orders.Sum(order => order.StockMovements.Count));
+        Assert.Equal(
+            DemoDataCatalog.ExpectedOpeningBalanceMovementCount,
+            dataSet.Products.Sum(product => product.StockMovements.Count));
 
         Assert.Equal(14, dataSet.Orders.Count(order => order.Type == OrderType.Sale));
         Assert.Equal(10, dataSet.Orders.Count(order => order.Type == OrderType.Purchase));
@@ -43,8 +46,8 @@ public sealed class DemoDataCatalogTests
             {
                 Assert.Equal(order.Items.Count, order.StockMovements.Count);
                 var expectedMovementType = order.Type == OrderType.Purchase
-                    ? StockMovementType.StockIn
-                    : StockMovementType.StockOut;
+                    ? StockMovementType.PurchaseIn
+                    : StockMovementType.SaleOut;
                 Assert.All(order.StockMovements, movement =>
                     Assert.Equal(expectedMovementType, movement.Type));
             }
@@ -62,19 +65,24 @@ public sealed class DemoDataCatalogTests
             dataSet.Orders.Select(order => order.OrderNumber).Distinct(StringComparer.Ordinal).Count());
 
         var openingStocks = DemoDataCatalog.GetOpeningStockQuantities();
-        var movements = dataSet.Orders.SelectMany(order => order.StockMovements).ToList();
+        var firstOrderDate = dataSet.Orders.Min(order => order.OrderDate);
+        var movements = dataSet.Orders
+            .SelectMany(order => order.StockMovements)
+            .Concat(dataSet.Products.SelectMany(product => product.StockMovements))
+            .ToList();
         foreach (var product in dataSet.Products)
         {
-            var stockIn = movements
-                .Where(movement => ReferenceEquals(movement.Product, product)
-                    && movement.Type == StockMovementType.StockIn)
-                .Sum(movement => movement.Quantity);
-            var stockOut = movements
-                .Where(movement => ReferenceEquals(movement.Product, product)
-                    && movement.Type == StockMovementType.StockOut)
-                .Sum(movement => movement.Quantity);
+            var opening = Assert.Single(product.StockMovements);
+            Assert.Equal(StockMovementType.OpeningBalance, opening.Type);
+            Assert.Null(opening.Order);
+            Assert.Equal(openingStocks[product.Sku], opening.Quantity);
+            Assert.True(opening.MovementDate < firstOrderDate);
 
-            Assert.Equal(openingStocks[product.Sku] + stockIn - stockOut, product.StockQuantity);
+            // Defter değişmezi: açılış dahil hareketlerin işaretli toplamı nihai stoğa eşittir.
+            var net = movements
+                .Where(movement => ReferenceEquals(movement.Product, product))
+                .Sum(movement => movement.Type.SignedQuantity(movement.Quantity));
+            Assert.Equal(product.StockQuantity, net);
         }
     }
 }
