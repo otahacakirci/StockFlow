@@ -29,7 +29,7 @@ public interface IProductService
         CancellationToken cancellationToken = default);
 
     /// <summary>
-    /// Doğrulanmış ürün bilgileri ve nonnegative başlangıç stoğuyla yeni ürün oluşturur.
+    /// Doğrulanmış ürün bilgileri ve nonnegative başlangıç stoğuyla yeni ürün oluşturur; başlangıç stoğu sıfırdan büyükse aynı transaction içinde OpeningBalance hareketi yazar.
     /// </summary>
     Task<ServiceResult<ProductViewModel>> CreateAsync(
         ProductCreateInputModel? input,

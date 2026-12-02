@@ -2,7 +2,7 @@
 
 **Kural:** Kod, dosya/dizin adları, tip/metot/değişken isimleri, veritabanı tablo ve sütunları, enum değerleri, hata kodları ve log alanları **İngilizce** yazılır. Kullanıcıya görünen bütün arayüz metinleri, doğrulama mesajları ve belgeler **Türkçe**dir. Yeni tip, enum, sütun veya hata kodu eklemeden önce bu dosyaya bak; yeni bir kavram eklediysen aynı değişiklikte buraya da ekle.
 
-> **UI sızıntısı yasağı:** Enum değerleri (`StockIn`, `Confirmed` …) ve sınıf adları (`OrderService` …) arayüzde gösterilmez; aşağıdaki "UI etiketi" sütunu kullanılır.
+> **UI sızıntısı yasağı:** Enum değerleri (`PurchaseIn`, `Confirmed` …) ve sınıf adları (`OrderService` …) arayüzde gösterilmez; aşağıdaki "UI etiketi" sütunu kullanılır.
 
 ## 1. Temel Kavramlar
 
@@ -20,7 +20,9 @@
 | Sipariş kalemi | `OrderItem` | `ProductId`, `Quantity`, `UnitPrice` |
 | Fiyat snapshot'ı | `OrderItem.UnitPrice` | Kalem eklenirken `Product.Price` değerinin sunucu kopyası |
 | Sipariş toplamı | `Order.TotalAmount` | Σ(Quantity × UnitPrice), sunucuda hesaplanır |
-| Stok hareketi | `StockMovement` | Pozitif `Quantity`; yön `Type` ile |
+| Stok hareketi | `StockMovement` | Pozitif `Quantity`; yön `Type` ile; `OrderId` türe göre zorunlu veya boş |
+| Açılış stoğu | `StockMovementType.OpeningBalance` | Ürün oluşturulurken başlangıç stoğu > 0 ise yazılan siparişsiz ilk hareket |
+| Stok defteri değişmezi | `StockLedgerAssertions` (test) | Her ürün için Σ(giriş) − Σ(çıkış) = `Product.StockQuantity` |
 | Atomik onay | `ConfirmDraftAsync` | Stok + hareket + durum tek transaction'da |
 | Onay planı | `OrderStockConfirmationPlanner` | DB'siz stok hesabı |
 | Satır sürümü | `Product.RowVersion`, `Order.RowVersion` (`rowversion`) | EF Core concurrency token; her yazımda SQL Server değiştirir |
@@ -47,10 +49,19 @@
 | `Cancelled` | 3 | İptal edildi | Terminal; hareket üretmez |
 
 ### `StockMovementType`
-| Kod | Değer | UI etiketi |
-|---|---|---|
-| `StockIn` | 1 | Stok girişi |
-| `StockOut` | 2 | Stok çıkışı |
+Değerler kalıcı sözleşmedir ([DEC-014](DECISIONS.md#dec-014--stok-hareket-defteri-opsiyonel-sipariş-bağı-genişletilmiş-türler-ve-açılış-bakiyesi-geçişi)); yön ve sipariş bağı `StockMovementTypeExtensions.IsInbound` / `RequiresOrder`, etiketler `StockMovementTypeDisplay` içindedir.
+
+| Kod | Değer | UI etiketi | Yön | Sipariş bağı |
+|---|---|---|---|---|
+| `PurchaseIn` | 1 | Satın alma girişi | Giriş | Zorunlu |
+| `SaleOut` | 2 | Satış çıkışı | Çıkış | Zorunlu |
+| `OpeningBalance` | 3 | Açılış stoğu | Giriş | Yok |
+| `AdjustmentIn` | 4 | Düzeltme girişi | Giriş | Yok |
+| `AdjustmentOut` | 5 | Düzeltme çıkışı | Çıkış | Yok |
+| `ReturnIn` | 6 | İade girişi | Giriş | Zorunlu |
+| `ReturnOut` | 7 | İade çıkışı | Çıkış | Zorunlu |
+| `TransferIn` | 8 | Transfer girişi | Giriş | Yok |
+| `TransferOut` | 9 | Transfer çıkışı | Çıkış | Yok |
 
 ## 3. Roller
 

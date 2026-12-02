@@ -1,6 +1,6 @@
 @using System.Globalization
-@using StockFlow.Entities
-@model StockFlow.ViewModels.StockMovements.StockMovementViewModel
+@using StockFlow.ViewModels.StockMovements
+@model StockMovementViewModel
 
 @{
     ViewData["Title"] = "Stok hareketi detayı";
@@ -13,7 +13,7 @@
     <div>
         <p class="page-eyebrow">STOK HAREKETİ DETAYI</p>
         <h1>Hareket #@Model.Id</h1>
-        <p class="page-intro">Sipariş onayında oluşan salt okunur stok denetim kaydını inceleyin.</p>
+        <p class="page-intro">Salt okunur stok denetim kaydını inceleyin.</p>
     </div>
     <div class="page-actions">
         <a asp-action="Index" class="btn btn-outline-secondary">Listeye dön</a>
@@ -32,8 +32,8 @@
         <div>
             <dt>Hareket türü</dt>
             <dd>
-                <span class="badge @GetMovementBadgeClass(Model.Type)">
-                    @GetMovementTypeLabel(Model.Type)
+                <span class="badge @StockMovementTypeDisplay.GetBadgeClass(Model.Type)">
+                    @StockMovementTypeDisplay.GetLabel(Model.Type)
                 </span>
             </dd>
         </div>
@@ -53,8 +53,15 @@
         <div>
             <dt>Sipariş</dt>
             <dd>
-                <a asp-controller="Orders" asp-action="Details" asp-route-id="@Model.OrderId"
-                   class="order-number">@Model.OrderNumber</a>
+                @if (Model.OrderId is { } orderId)
+                {
+                    <a asp-controller="Orders" asp-action="Details" asp-route-id="@orderId"
+                       class="order-number">@Model.OrderNumber</a>
+                }
+                else
+                {
+                    <span class="text-body-secondary">Siparişe bağlı değil</span>
+                }
             </dd>
         </div>
         <div>
@@ -73,19 +80,3 @@
         </div>
     </dl>
 </section>
-
-@functions {
-    private static string GetMovementTypeLabel(StockMovementType type) => type switch
-    {
-        StockMovementType.StockIn => "Stok girişi",
-        StockMovementType.StockOut => "Stok çıkışı",
-        _ => "Bilinmiyor"
-    };
-
-    private static string GetMovementBadgeClass(StockMovementType type) => type switch
-    {
-        StockMovementType.StockIn => "text-bg-success",
-        StockMovementType.StockOut => "text-bg-danger",
-        _ => "text-bg-secondary"
-    };
-}

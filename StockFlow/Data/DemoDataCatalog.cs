@@ -10,8 +10,15 @@ internal static class DemoDataCatalog
     internal const int ExpectedSupplierCount = 6;
     internal const int ExpectedOrderCount = 24;
     internal const int ExpectedOrderItemCount = 54;
-    internal const int ExpectedStockMovementCount = 30;
+    internal const int ExpectedOpeningBalanceMovementCount = 30;
+    internal const int ExpectedOrderStockMovementCount = 30;
+    internal const int ExpectedStockMovementCount =
+        ExpectedOpeningBalanceMovementCount + ExpectedOrderStockMovementCount;
     internal const int ExpectedLowStockProductCount = 8;
+
+    // İlk demo siparişinden (2 Haziran) önce; defter açılışla başlar.
+    internal static readonly DateTime OpeningBalanceDate =
+        new(2026, 6, 1, 9, 0, 0, DateTimeKind.Utc);
 
     private static readonly string[] CategoryNames =
     [
@@ -124,15 +131,7 @@ internal static class DemoDataCatalog
             .Select(name => new Category { Name = name })
             .ToList();
         var products = ProductSeeds
-            .Select(seed => new Product
-            {
-                Name = seed.Name,
-                Sku = seed.Sku,
-                Price = seed.Price,
-                StockQuantity = seed.OpeningStockQuantity,
-                MinimumStockQuantity = seed.MinimumStockQuantity,
-                Category = categories[seed.CategoryIndex]
-            })
+            .Select(seed => CreateProduct(seed, categories[seed.CategoryIndex]))
             .ToList();
         var productsBySku = products.ToDictionary(product => product.Sku, StringComparer.Ordinal);
 
@@ -178,6 +177,34 @@ internal static class DemoDataCatalog
             seed => seed.Sku,
             seed => seed.OpeningStockQuantity,
             StringComparer.Ordinal);
+    }
+
+    // Açılış stoğu, ProductService ile aynı biçimde defterin ilk siparişsiz OpeningBalance kaydıdır.
+    private static Product CreateProduct(DemoProductSeed seed, Category category)
+    {
+        var product = new Product
+        {
+            Name = seed.Name,
+            Sku = seed.Sku,
+            Price = seed.Price,
+            StockQuantity = seed.OpeningStockQuantity,
+            MinimumStockQuantity = seed.MinimumStockQuantity,
+            Category = category
+        };
+
+        if (seed.OpeningStockQuantity > 0)
+        {
+            product.StockMovements.Add(new StockMovement
+            {
+                Product = product,
+                Type = StockMovementType.OpeningBalance,
+                Quantity = seed.OpeningStockQuantity,
+                Description = "Açılış stoğu.",
+                MovementDate = OpeningBalanceDate
+            });
+        }
+
+        return product;
     }
 
     private static Order CreateOrder(
@@ -250,13 +277,13 @@ internal static class DemoDataCatalog
     private static void ApplyConfirmedStockEffects(Order order)
     {
         var movementType = order.Type == OrderType.Purchase
-            ? StockMovementType.StockIn
-            : StockMovementType.StockOut;
+            ? StockMovementType.PurchaseIn
+            : StockMovementType.SaleOut;
         var movementDate = order.OrderDate.AddHours(2);
 
         foreach (var item in order.Items)
         {
-            item.Product.StockQuantity = movementType == StockMovementType.StockIn
+            item.Product.StockQuantity = movementType == StockMovementType.PurchaseIn
                 ? checked(item.Product.StockQuantity + item.Quantity)
                 : item.Product.StockQuantity - item.Quantity;
 
@@ -272,7 +299,7 @@ internal static class DemoDataCatalog
                 Type = movementType,
                 Quantity = item.Quantity,
                 Description = $"Sipariş {order.OrderNumber}: " +
-                    (movementType == StockMovementType.StockIn
+                    (movementType == StockMovementType.PurchaseIn
                         ? "satın alma stok girişi."
                         : "satış stok çıkışı."),
                 MovementDate = movementDate
@@ -288,7 +315,9 @@ internal static class DemoDataCatalog
         IReadOnlyCollection<Order> orders)
     {
         var itemCount = orders.Sum(order => order.Items.Count);
-        var movementCount = orders.Sum(order => order.StockMovements.Count);
+        var openingMovementCount = products.Sum(product => product.StockMovements.Count(
+            movement => movement.Type == StockMovementType.OpeningBalance));
+        var orderMovementCount = orders.Sum(order => order.StockMovements.Count);
         var lowStockCount = products.Count(product =>
             product.StockQuantity <= product.MinimumStockQuantity);
 
@@ -298,7 +327,8 @@ internal static class DemoDataCatalog
             || suppliers.Count != ExpectedSupplierCount
             || orders.Count != ExpectedOrderCount
             || itemCount != ExpectedOrderItemCount
-            || movementCount != ExpectedStockMovementCount
+            || openingMovementCount != ExpectedOpeningBalanceMovementCount
+            || orderMovementCount != ExpectedOrderStockMovementCount
             || lowStockCount != ExpectedLowStockProductCount)
         {
             throw new InvalidOperationException("Demo veri kümesi beklenen deterministik şekle sahip değil.");

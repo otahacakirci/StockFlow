@@ -43,7 +43,7 @@ public sealed partial class OrderServiceTests
         var movement = Assert.Single(await verificationContext.StockMovements.ToListAsync());
         Assert.Equal(winner.OrderId, movement.OrderId);
         Assert.Equal(7, movement.Quantity);
-        Assert.Equal(StockMovementType.StockOut, movement.Type);
+        Assert.Equal(StockMovementType.SaleOut, movement.Type);
         Assert.Equal(OrderStatus.Confirmed, await GetStatusAsync(verificationContext, winner.OrderId));
         Assert.Equal(OrderStatus.Draft, await GetStatusAsync(verificationContext, loserOrderId));
     }

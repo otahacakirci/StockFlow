@@ -49,7 +49,7 @@ CI (`.github/workflows/ci.yml`) her `main` push'unda ve PR'da Ubuntu üzerinde a
 | Entity, enum, invariant, silme politikası | `docs/DESIGN.md` §6 |
 | Sipariş durumları, atomik onay ve eşzamanlılık (BR-*) | `docs/DESIGN.md` §7 |
 | Doğrulama katmanları, hata, logging, test (NFR-*) | `docs/DESIGN.md` §8 |
-| Kabul senaryoları (AC-01…AC-12) | `docs/DESIGN.md` §9 |
+| Kabul senaryoları (AC-01…AC-14) | `docs/DESIGN.md` §9 |
 | Tasarım ödünleşimleri ve bilinen sınırlar | `docs/DESIGN.md` §10 |
 | Mevcut kod yapısı, fiziksel şema, build/test taban çizgisi | `docs/ARCHITECTURE.md` |
 | Onaylı kararlar (DEC-*) | `docs/DECISIONS.md` |

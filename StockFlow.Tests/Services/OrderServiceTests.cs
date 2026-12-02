@@ -127,7 +127,7 @@ public sealed partial class OrderServiceTests : SqlServerDatabaseTestBase
     }
 
     [Fact]
-    public async Task ConfirmDraftAsync_ForPurchase_IncreasesStockAndCreatesStockInMovements()
+    public async Task ConfirmDraftAsync_ForPurchase_IncreasesStockAndCreatesPurchaseInMovements()
     {
         var seed = await SeedAsync();
         var orderId = await CreateDraftAsync(PurchaseInput(
@@ -158,14 +158,14 @@ public sealed partial class OrderServiceTests : SqlServerDatabaseTestBase
         Assert.Equal(2, movements.Count);
         Assert.All(movements, movement =>
         {
-            Assert.Equal(StockMovementType.StockIn, movement.Type);
+            Assert.Equal(StockMovementType.PurchaseIn, movement.Type);
             Assert.Equal(FixedUtcNow.UtcDateTime, movement.MovementDate);
             Assert.Contains(order.OrderNumber, movement.Description, StringComparison.Ordinal);
         });
     }
 
     [Fact]
-    public async Task ConfirmDraftAsync_ForSale_DecreasesStockAndCreatesStockOutMovements()
+    public async Task ConfirmDraftAsync_ForSale_DecreasesStockAndCreatesSaleOutMovements()
     {
         var seed = await SeedAsync();
         var orderId = await CreateDraftAsync(SaleInput(
@@ -188,7 +188,7 @@ public sealed partial class OrderServiceTests : SqlServerDatabaseTestBase
         Assert.Equal(6, products.Single(product => product.Id == seed.FirstProductId).StockQuantity);
         Assert.Equal(3, products.Single(product => product.Id == seed.SecondProductId).StockQuantity);
         Assert.Equal(2, movements.Count);
-        Assert.All(movements, movement => Assert.Equal(StockMovementType.StockOut, movement.Type));
+        Assert.All(movements, movement => Assert.Equal(StockMovementType.SaleOut, movement.Type));
     }
 
     [Fact]
@@ -369,7 +369,7 @@ public sealed partial class OrderServiceTests : SqlServerDatabaseTestBase
             {
                 OrderId = orderId,
                 ProductId = seed.FirstProductId,
-                Type = StockMovementType.StockOut,
+                Type = StockMovementType.SaleOut,
                 Quantity = 2,
                 Description = "Test hareket geçmişi.",
                 MovementDate = FixedUtcNow.UtcDateTime

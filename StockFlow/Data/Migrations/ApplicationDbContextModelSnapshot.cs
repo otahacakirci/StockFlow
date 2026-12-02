@@ -454,7 +454,7 @@ namespace StockFlow.Data.Migrations
                         .HasColumnType("datetime2")
                         .HasDefaultValueSql("SYSUTCDATETIME()");
 
-                    b.Property<int>("OrderId")
+                    b.Property<int?>("OrderId")
                         .HasColumnType("int");
 
                     b.Property<int>("ProductId")
@@ -476,9 +476,11 @@ namespace StockFlow.Data.Migrations
 
                     b.ToTable("StockMovements", null, t =>
                         {
+                            t.HasCheckConstraint("CK_StockMovements_OrderReference_MatchesType", "([Type] IN (1, 2, 6, 7) AND [OrderId] IS NOT NULL) OR ([Type] IN (3, 4, 5, 8, 9) AND [OrderId] IS NULL)");
+
                             t.HasCheckConstraint("CK_StockMovements_Quantity_Positive", "[Quantity] > 0");
 
-                            t.HasCheckConstraint("CK_StockMovements_Type_Valid", "[Type] IN (1, 2)");
+                            t.HasCheckConstraint("CK_StockMovements_Type_Valid", "[Type] BETWEEN 1 AND 9");
                         });
                 });
 
@@ -622,8 +624,7 @@ namespace StockFlow.Data.Migrations
                     b.HasOne("StockFlow.Entities.Order", "Order")
                         .WithMany("StockMovements")
                         .HasForeignKey("OrderId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
+                        .OnDelete(DeleteBehavior.Restrict);
 
                     b.HasOne("StockFlow.Entities.Product", "Product")
                         .WithMany("StockMovements")

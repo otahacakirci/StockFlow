@@ -2,6 +2,7 @@ using System.Data;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage;
 using Microsoft.Extensions.Options;
+using StockFlow.Entities;
 using StockFlow.Options;
 using StockFlow.Security;
 
@@ -91,7 +92,9 @@ internal sealed class DemoDataSeeder(
                 dataSet.Customers.Count,
                 dataSet.Suppliers.Count,
                 dataSet.Orders.Count,
-                dataSet.Orders.Sum(order => order.StockMovements.Count));
+                dataSet.Products.Sum(product => product.StockMovements.Count(
+                        movement => movement.Type == StockMovementType.OpeningBalance))
+                    + dataSet.Orders.Sum(order => order.StockMovements.Count));
 
             return DemoDataSeedOutcome.Seeded;
         }

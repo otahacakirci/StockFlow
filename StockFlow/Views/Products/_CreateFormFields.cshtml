@@ -37,7 +37,7 @@
         <label asp-for="Input.StockQuantity" class="form-label"></label>
         <input asp-for="Input.StockQuantity" class="form-control" min="0" />
         <span asp-validation-for="Input.StockQuantity" class="text-danger"></span>
-        <div class="form-text">Bu ilk değer stok hareketi oluşturmaz.</div>
+        <div class="form-text">Sıfırdan büyük değer "Açılış stoğu" hareketi olarak kaydedilir; stok hareketi geçmişi olan ürün silinemez.</div>
     </div>
     <div class="col-md-6">
         <label asp-for="Input.MinimumStockQuantity" class="form-label"></label>
