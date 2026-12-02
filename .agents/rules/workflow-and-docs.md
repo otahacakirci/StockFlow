@@ -41,7 +41,7 @@ Yeni dosya açmadan önce mevcut bir dosyaya bölüm eklemenin yeterli olup olma
 - Her `docs/` belgesi `AGENTS.md` → **Hızlı Referans Haritası**'nda listelenir.
 - Her `.agents/rules/` dosyası `AGENTS.md` haritasında ve `CLAUDE.md` → yol eşlemesinde listelenir.
 - Dosya eklemek, silmek, taşımak veya bölmek bu listeleri aynı değişiklikte güncellemeyi içerir. Listede olmayan bağlam dosyası, dosyası olmayan liste girdisi bırakılmaz.
-- Yeni kural dosyası blof frontmatter'ını taşır: `trigger` (`glob` veya `model_decision`), gerekiyorsa `globs`, ve ne zaman uygulanacağını söyleyen `description`.
+- Yeni kural dosyası mevcut kural dosyalarıyla aynı frontmatter'ı taşır: `trigger` (`glob` veya `model_decision`), gerekiyorsa `globs`, ve ne zaman uygulanacağını söyleyen `description`.
 
 ### Yetki katmanları
 | Katman | Kapsam |
