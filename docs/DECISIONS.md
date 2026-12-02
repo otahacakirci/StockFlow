@@ -2,14 +2,18 @@
 
 Bu dosya geliştirme sırasında onaylanan mimari kararları, kütüphane/altyapı seçimlerini ve [DESIGN.md](DESIGN.md) üzerindeki netleştirmeleri kaydeder. `DESIGN.md` ana ürün tanımıdır; ürün davranışını veya kapsamı değiştiren bir karar onaylandığında ilgili `DESIGN.md` bölümü aynı değişiklikte güncellenir.
 
-**Ne zaman kayıt açılır:** Kalıcı ve başka görevleri etkileyen bir mimari, kütüphane, şema, test altyapısı veya kapsam kararı kullanıcı tarafından onaylandığında. Günlük görev notu, geçici hata analizi veya backlog kayıt değildir. Kayıtlar silinmez; geçersiz kalan karar `Geçersiz kılındı (DEC-YYY)` olarak işaretlenir.
+Kayıtlar hafif **ADR (Architecture Decision Record)** formatındadır; bu dosya repodaki tek karar günlüğüdür ve ayrı bir ADR klasörü açılmaz.
+
+**Ne zaman kayıt açılır:** Kalıcı ve başka görevleri etkileyen bir mimari, kütüphane, şema, test altyapısı veya kapsam kararı gerektiğinde. Günlük görev notu, geçici hata analizi veya backlog kayıt değildir.
+
+**Durumlar:** `Önerildi` (ajanın yazabileceği taslak; uygulama otoritesi değildir), `Onaylandı` (yalnızca kullanıcı onayıyla), `Geçersiz kılındı (DEC-YYY)`. Kayıtlar silinmez.
 
 ## Yeni Kayıt Şablonu
 
 ```markdown
 ## DEC-XXX · Kısa karar başlığı
 - **Tarih:** YYYY-AA-GG
-- **Durum:** Onaylandı | Geçersiz kılındı (DEC-YYY)
+- **Durum:** Önerildi | Onaylandı | Geçersiz kılındı (DEC-YYY)
 - **İlgili DESIGN:** §X.Y, gereksinim kimlikleri
 - **Bağlam:** Hangi belirsizlik veya teknik ihtiyaç bu kararı gerektirdi?
 - **Karar:** Ne seçildi?
@@ -51,3 +55,11 @@ Bu dosya geliştirme sırasında onaylanan mimari kararları, kütüphane/altyap
 - **Bağlam:** Önceki ajan bağlam sistemi (`docs/ai/` altında yedi belge, `context-manifest.json`, front-matter `review_triggers`, handoff kaydı, `docs/adr/` ve `scripts/validate-agent-context.ps1`) bakım yükü yüksek ve ajan odaklıydı. Proje portföy projesine dönüşüyor; belgelerin insan okuyucu için de anlamlı olması gerekiyor.
 - **Karar:** blof deposundaki model uyarlandı: kısa `AGENTS.md` (değişmez kurallar + referans haritası), Claude Code için `CLAUDE.md` (`AGENTS.md` importu), konu/glob tabanlı `.agents/rules/`, ve dört kanonik belge — `docs/DESIGN.md` (normatif ürün + tasarım; eski `product-spec.md` yerine), `docs/ARCHITECTURE.md` (bugünkü kod haritası; eski `current-state.md`, `architecture.md` ve `database-schema.md` yerine), `docs/DECISIONS.md` (bu dosya; eski ADR klasörü yerine, ADR-0002 → DEC-001), `docs/GLOSSARY.md`. Manifest, handoff ve bağlam doğrulama betiği kaldırıldı. Tarihsel DOCX sözleşmesi ve `docs/presentation/` paketi depodan çıkarıldı (git geçmişinde duruyor). `docs/roadmap.md` kullanıcının kişisel yol haritasıdır: içeriği yalnız kullanıcı değiştirir; ajanlar onu yön için okur. Bu geçişte yalnızca eski belgelere verdiği atıflar yeni yapıya çevrildi.
 - **Gerekçe ve Alternatifler:** Ayrıntılı manifest ve doğrulama betiği belge sayısı az olduğunda değer üretmiyor; bunun yerine görev sonunda bağlam belgelerinin ajan tarafından değerlendirilerek güncellenmesi kuralı esas alındı. `PRD.md` yerine `DESIGN.md` adı, ürün gereksinimleriyle birlikte tasarım ödünleşimlerini de taşıdığı ve portföy okuyucusuna hitap ettiği için seçildi. blof'taki `PLAN.md` ve `DEPLOYMENT.md` alınmadı: plan rolünü `roadmap.md` üstleniyor, deployment henüz yok.
+
+## DEC-005 · Canlı bağlam yaşam döngüsü ve tek karar günlüğü
+- **Tarih:** 2026-12-02
+- **Durum:** Onaylandı
+- **İlgili DESIGN:** —
+- **Bağlam:** DEC-004 ajana görev sonunda yalnızca mevcut bağlam dosyalarını güncelleme yetkisi veriyordu. Roadmap fazları (proje ayrımı, REST API, Docker) kural glob'larını geçersiz kılacak ve yeni bağlam dosyaları gerektirecek; bu yetkiyle bağlam yapısal olarak eskirdi. Ayrıca ADR ve DEC'in aynı repoda birlikte bulunup bulunmayacağı netleştirilmeliydi.
+- **Karar:** Ajan görev sonunda bağlam dosyalarını güncellemenin yanında oluşturabilir, bölebilir, birleştirebilir, taşıyabilir ve silebilir (`.agents/rules/workflow-and-docs.md` → Bağlam yaşam döngüsü). Güvenceler: boyut bütçeleri; her dosyanın `AGENTS.md` haritasında (kural dosyalarının ayrıca `CLAUDE.md` eşlemesinde) listelendiği tek dizin kuralı; üç yetki katmanı (serbest / serbest ama raporlanır / kullanıcı onayı); görev sonu sağlık kontrolü ve özetteki "Bağlam değişiklikleri" bölümü; bağlam değişikliklerinin kodla aynı PR'da olması. `DESIGN.md` kapsamı, değişmez kurallar, kısıt gevşetme, `DEC` onayı ve `roadmap.md` kullanıcı onayı gerektirir; ajan kararları `Önerildi` durumunda taslaklayabilir. Repodaki tek karar günlüğü `DECISIONS.md`'dir; ayrı ADR klasörü açılmaz.
+- **Gerekçe ve Alternatifler:** Yalnızca güncelleme yetkisi yapısal kaymayı (boş glob, eksik kural dosyası) çözmez. Sınırsız yetki ise bağlam şişmesine ve ajanın kısıtları kendi lehine gevşetmesine açıktır; katmanlı yetki bu iki riski dengeler. Manifest ve doğrulama betiği yeniden eklenmedi (DEC-004); kontrol listesi yetersiz kalırsa link/glob denetleyen küçük bir betik ayrıca değerlendirilir. ADR + DEC birlikte aynı amaca hizmet edip kararları iki yere dağıtacağı için tek günlük seçildi.

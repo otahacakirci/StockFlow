@@ -11,7 +11,8 @@ Bu depodaki ortak ajan kuralları `AGENTS.md` içindedir ve aşağıda içe akta
   - `StockFlow/Services|Entities/**` → `.agents/rules/services-domain.md`
   - `StockFlow/Data|Options/**`, `Program.cs`, `appsettings*.json` → `.agents/rules/data-persistence.md`
   - `StockFlow.Tests/**` → `.agents/rules/testing.md`
-  - Oturum başı/sonu, planlama, karar verme → `.agents/rules/workflow-and-docs.md`
-- **Görev sonu bağlam gözden geçirmesi atlanmaz** (AGENTS.md kural 8). Son mesajda hangi bağlam belgelerini güncellediğini veya neden güncelleme gerekmediğini kısaca belirt.
+  - Oturum başı/sonu, planlama, karar verme, bağlam dosyası ekleme/silme → `.agents/rules/workflow-and-docs.md`
+- **Bu eşleme canlıdır.** Kural dosyası eklendiğinde, silindiğinde, taşındığında veya glob'u değiştiğinde bu listeyi aynı değişiklikte güncelle (tek dizin kuralı).
+- **Görev sonu bağlam gözden geçirmesi ve sağlık kontrolü atlanmaz** (AGENTS.md kural 8). Son mesajda "Bağlam değişiklikleri" başlığıyla neyi oluşturduğunu, güncellediğini veya sildiğini ya da neden değişiklik gerekmediğini belirt.
 - **Ortam:** Windows; komutlar PowerShell sözdizimiyle verilir. Testler `(localdb)\MSSQLLocalDB` gerektirir.
 - **`docs/roadmap.md`** kullanıcının kişisel planıdır; açık talep olmadan düzenleme.
