@@ -1,55 +1,57 @@
-# StockFlow Agent Guide
+# StockFlow — Agent Rehberi
 
-Bu dosya depo genelindeki yapay zekâ ajanları için kısa giriş noktasıdır. Ayrıntıyı burada çoğaltma; ilgili kanonik belgeyi oku ve güncelle.
+## Proje Özeti
+**StockFlow**, küçük ve orta ölçekli işletmeler için kategori, ürün, müşteri, tedarikçi, satış/satın alma siparişi ve stok hareketlerini yöneten bir mini ERP'dir; staj MVP'sinden .NET Backend / Fullstack-Lite portföy projesine dönüştürülmektedir. Temel değeri: Draft siparişler stoğu etkilemez, Confirm işlemi sipariş durumunu, stokları ve hareket geçmişini tek SQL transaction'da tutarlı biçimde değiştirir.
 
-## Başlangıç sırası
+- **Tek doğru kaynak:** `docs/DESIGN.md` (ürün + tasarım). Normal şartlarda değiştirilmez; yalnızca kullanıcı onaylı kararlar (`DEC-XXX`) veya belgenin kod gerçeğiyle açıkça uyumsuzlaştığı durumlarda ajan tarafından güncellenir ve değişiklik özetlenir.
+- **Teknoloji (DESIGN §3.1):** .NET 10 · ASP.NET Core MVC + Razor + Bootstrap · EF Core 10 + SQL Server (geliştirmede LocalDB) · cookie tabanlı ASP.NET Core Identity · xUnit + `Microsoft.AspNetCore.Mvc.Testing`.
+- **Çözüm:** `StockFlow.slnx` → `StockFlow/` (tek MVC host: Controllers, Services, Data, Entities, ViewModels, Views) ve `StockFlow.Tests/`.
+- **Yol haritası:** `docs/roadmap.md` kullanıcının kişisel planıdır; yön için okunur, kullanıcı açıkça istemedikçe düzenlenmez.
 
-1. `docs/ai/README.md` içindeki bağlam haritasını oku.
-2. Her görevde `docs/ai/current-state.md` ve `docs/ai/handoff.md` dosyalarını oku; ardından kodu doğrudan inceleyerek güncelliği doğrula.
-3. Özellik, kapsam, mimari, güvenlik veya iş kuralı değişikliğinde `docs/product-spec.md` dosyasını oku.
-4. Kalıcı bir tasarım kararında `docs/adr/README.md` ve geçerli ADR'leri oku.
-5. `docs/ai/context-manifest.json` içindeki `loadWhen` ve `reviewTriggers` alanlarını görev yönlendirmesi olarak kullan.
+## Değişmez Kurallar
 
-## Kaynakların yetkisi
+1. **DESIGN'a sadakat:** DESIGN'da çelişki, eksiklik veya belirsizlik görürsen sessizce varsayım yapma; kullanıcıya sor. Onaylanan kararları `docs/DECISIONS.md`'ye kaydet; karar ürün davranışını veya kapsamı etkiliyorsa ilgili `docs/DESIGN.md` bölümünü de aynı değişiklikte güncelle.
+2. **Dil ayrımı:** Kod, dosya/dizin adları, tip/metot/değişken isimleri, tablo/sütun, enum ve hata kodları **İngilizce**dir (`docs/GLOSSARY.md`). Kullanıcıya görünen arayüz metinleri, doğrulama mesajları ve belgeler **Türkçe**dir; enum/sınıf adları UI'a sızdırılmaz.
+3. **Katman sınırları (DESIGN §3.2):** Controller → Service → `ApplicationDbContext`. Controller `ApplicationDbContext` kullanmaz ve iş kuralı içermez; iş kuralları, durum geçişleri ve transaction sınırı Service'tedir. Form girdisi ve ekran çıktısı ViewModel'dir; Entity kullanıcı girdisi veya response modeli olamaz.
+4. **Sunucu yetkili kaynaktır:** Birim fiyat (`Product.Price` snapshot'ı), sipariş toplamı, stok yeterliliği ve durum geçişi yalnızca sunucuda hesaplanır; istemciden gelen değerlere güvenilmez. Yetki hem UI'da hem endpoint seviyesinde (`AppRoles`) uygulanır.
+5. **Sipariş ve stok bütünlüğü (DESIGN §7):** Draft stok değiştirmez. Confirm; doğrulamalar tamamlandıktan sonra stokları, `StockMovement` kayıtlarını ve `Order.Status`'u tek atomik transaction'da yazar; herhangi bir hata kısmi değişiklik bırakmaz. `Confirmed` ve `Cancelled` terminaldir. Geçmişi olan kayıt fiziksel olarak silinmez.
+6. **Güvenlik ve gizlilik:** Secret, parola, connection string, token veya gereksiz kişisel veri kaynak koda, `appsettings*.json`'a, belgeye, örnek çıktıya ya da loga yazılmaz; mevcut hassas değerler cevaplarda tekrarlanmaz, yalnızca konum ve risk türü belirtilir. Kullanıcıya güvenli mesaj, loga sorgulanabilir structured bağlam; production'da stack trace yok.
+7. **Kapsam disiplini (DESIGN §2):** MediatR, CQRS, generic Repository/Unit of Work, AutoMapper, FluentValidation, JWT, yazma amaçlı API, mikroservis ve benzeri `[KAPSAM DIŞI]` bileşenler açık kapsam kararı olmadan eklenmez. Bir roadmap fazı yeni kapsam açıyorsa önce DESIGN + `DEC` güncellenir, sonra koda geçilir.
+8. **Oturum disiplini ve canlı bağlam:** Her kodlama oturumuna `docs/ARCHITECTURE.md` ve `docs/DECISIONS.md` okuyarak başla; dokunduğun yolun `.agents/rules/` dosyasını oku ve kodu doğrudan inceleyerek belgeleri doğrula. Tek görevin kapsamından taşma. Bağlam kodla birlikte yaşar: görevi kapatmadan önce testleri çalıştır, değişikliklerine bakarak `AGENTS.md`, `CLAUDE.md`, `docs/` ve `.agents/rules/` dosyalarını kendi değerlendirmenle gözden geçir ve gerekirse yalnızca güncelleme değil, bağlam dosyası **oluşturma, bölme, birleştirme, taşıma ve silme** de yap; değişiklik kodla aynı PR'a girer ve görev özetinde "Bağlam değişiklikleri" olarak raporlanır. Her bağlam dosyası aşağıdaki Hızlı Referans Haritası'nda (kural dosyaları ayrıca `CLAUDE.md` eşlemesinde) listelenir. `docs/DESIGN.md` kapsamı, bu Değişmez Kurallar, kısıtları gevşeten değişiklikler, `DEC` onayı ve `docs/roadmap.md` kullanıcı onayı gerektirir. Ayrıntı, boyut bütçeleri ve sağlık kontrolü: `.agents/rules/workflow-and-docs.md`.
 
-- **Hedef davranış ve kapsam:** `docs/product-spec.md` normatiftir.
-- **Bugünkü çalışan gerçek:** Kod, yapılandırma, migration ve testlerdir. `current-state.md` yalnızca bunların açıklayıcı özetidir.
-- **Kalıcı karar:** Kabul edilmiş ADR'dir; ürün sözleşmesini sessizce zayıflatamaz veya genişletemez.
-- **Görev devamlılığı:** `handoff.md` bağlam taşır; gereksinim ya da mimari otorite değildir.
-- Kod ile ürün sözleşmesi çelişiyorsa bunu mevcut-hedef farkı olarak ele al; mevcut prototipi onaylanmış hedef sayma.
-- Kullanıcı ürün sözleşmesini değiştirirse aynı değişiklik kümesinde spesifikasyonu, ilgili ADR'yi ve etkilenen bağlam belgelerini güncelle.
+## Git Akışı
+- `main`'e doğrudan commit atılmaz; `type/kisa-aciklama` biçiminde branch (`feat/`, `fix/`, `docs/`, `test/`, `chore/`, `refactor/`) açılır ve değişiklik PR ile birleştirilir.
+- Commit mesajları Conventional Commits: `type(scope): açıklama` (ör. `fix(orders): reject confirm on terminal status`).
+- Commit/push öncesinde `scripts/validate-repository-hygiene.ps1` staged içerikle geçmelidir.
 
-## Değişmez proje sınırları
-
-- Zorunlu MVP tek ASP.NET Core MVC uygulamasıdır: Razor/Bootstrap UI, Service iş kuralları, EF Core `ApplicationDbContext`, SQL Server ve cookie tabanlı ASP.NET Core Identity.
-- Controller doğrudan `ApplicationDbContext` kullanmaz; Entity nesneleri kullanıcı girdisi olarak kabul edilmez.
-- Draft sipariş stok değiştirmez. Confirm işlemi stok, `StockMovement` ve sipariş durumunu tek atomik sınırda yazar.
-- Confirmed ve Cancelled terminal durumlardır.
-- JWT, yazma amaçlı Web API, Clean Architecture, CQRS, MediatR, generic Repository/Unit of Work, AutoMapper, FluentValidation, mikroservis ve benzeri kapsam dışı bileşenleri açık kapsam değişikliği olmadan ekleme.
-- Bonusları ancak `docs/product-spec.md` içindeki öncelik kapıları sağlandığında ele al.
-
-## Çalışma döngüsü
-
-1. İlgili belgeleri ve kodu incele; varsayımı gerçek gibi sunma.
-2. Değişikliği küçük, izlenebilir ve mevcut kapsama bağlı tut.
-3. İş kurallarını Service katmanında, giriş/çıktı sözleşmelerini ViewModel'lerde uygula.
-4. En dar ilgili testleri, ardından uygun olduğunda solution build/test komutlarını çalıştır.
-5. Davranış veya yapı değiştiyse `current-state.md`; görev devri gerekiyorsa `handoff.md`; kalıcı karar varsa ADR; kapsam değiştiyse ürün spesifikasyonunu güncelle.
-6. `powershell -NoProfile -ExecutionPolicy Bypass -File scripts/validate-agent-context.ps1` komutunu çalıştır.
-
-## Güvenlik ve kalite
-
-- Secret, parola, connection string, token veya gereksiz kişisel veriyi kaynak koda, belgeye, örnek çıktıya ya da loga yazma.
-- Mevcut hassas değerleri cevaplarda tekrarlama; yalnızca konum ve risk türünü belirt.
-- Kullanıcıya güvenli mesaj, loga sorgulanabilir teknik bağlam üret; production'da stack trace sızdırma.
-- Belgeler Türkçe, kod sembolleri ve dosya adları İngilizce kalır.
-- Alakasız kullanıcı değişikliklerini geri alma ve uygulama davranışını istek kapsamı dışında düzeltme.
-
-## Doğrulama komutları
+## Doğrulama Komutları
 
 ```powershell
 dotnet restore StockFlow.slnx
 dotnet build StockFlow.slnx --no-restore
 dotnet test StockFlow.slnx --no-restore
-powershell -NoProfile -ExecutionPolicy Bypass -File scripts/validate-agent-context.ps1
+dotnet format StockFlow.slnx --verify-no-changes --no-restore
+powershell -NoProfile -ExecutionPolicy Bypass -File scripts/validate-repository-hygiene.ps1
 ```
+
+İlişkisel testler çalışan `(localdb)\MSSQLLocalDB` gerektirir; çalıştırılamayan testleri başarılı gibi raporlama.
+
+## Hızlı Referans Haritası
+
+| Konu | Kaynak |
+|---|---|
+| Ürün özeti, kapsam, bonus ve kapsam dışı | `docs/DESIGN.md` §1–§2 |
+| Teknoloji ve katman sorumlulukları | `docs/DESIGN.md` §3 |
+| Rol ve erişim matrisi, güvenlik kuralları | `docs/DESIGN.md` §4 |
+| Fonksiyonel gereksinimler (FR-*) | `docs/DESIGN.md` §5 |
+| Entity, enum, invariant, silme politikası | `docs/DESIGN.md` §6 |
+| Sipariş durumları ve atomik onay (BR-*) | `docs/DESIGN.md` §7 |
+| Doğrulama katmanları, hata, logging, test (NFR-*) | `docs/DESIGN.md` §8 |
+| Kabul senaryoları (AC-01…AC-10) | `docs/DESIGN.md` §9 |
+| Tasarım ödünleşimleri ve bilinen sınırlar | `docs/DESIGN.md` §10 |
+| Mevcut kod yapısı, fiziksel şema, build/test taban çizgisi | `docs/ARCHITECTURE.md` |
+| Onaylı kararlar (DEC-*) | `docs/DECISIONS.md` |
+| Terimler, kod karşılıkları, UI etiketleri | `docs/GLOSSARY.md` |
+| Gelecek fazlar (salt-okunur) | `docs/roadmap.md` |
+| Kurulum, secret anahtarları, çalıştırma | `README.md` |
+| Konu bazlı kodlama kuralları | `.agents/rules/` (`web-mvc`, `services-domain`, `data-persistence`, `testing`, `workflow-and-docs`) |

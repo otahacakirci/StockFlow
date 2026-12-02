@@ -1,0 +1,359 @@
+# StockFlow — Ürün ve Tasarım Belgesi
+
+Bu belge StockFlow'un **ne olduğunu, ne yapması gerektiğini ve hangi sınırlar içinde kaldığını** tanımlayan tek normatif kaynaktır. Kodun bugünkü yapısı için [ARCHITECTURE.md](ARCHITECTURE.md), onaylı kararlar için [DECISIONS.md](DECISIONS.md), terim karşılıkları için [GLOSSARY.md](GLOSSARY.md) esas alınır. Gelecek fazların yönü kullanıcının kişisel yol haritasındadır: [roadmap.md](roadmap.md).
+
+- **Sürüm:** 1.2 (1.1 MVP sözleşmesinin Markdown'a sıkıştırılmış ve tasarım ödünleşimleriyle genişletilmiş hâli)
+- **Değişiklik kuralı:** Bu belge normal çalışmada değiştirilmez. Yalnızca kullanıcının onayladığı bir kapsam/ürün kararı (`DEC-XXX`) veya belgenin kod gerçeğiyle açıkça uyumsuzlaştığı durumlarda güncellenir; yapılan değişiklik görev özetinde belirtilir.
+- **Gereksinim dili:** `[ZORUNLU]` mevcut kapsamda uygulanması gereken davranış; `[BONUS]` yalnızca zorunlu kapsam temiz doğrulandıktan sonra açılabilen davranış; `[KAPSAM DIŞI]` açık kapsam kararı olmadan eklenmeyen teknoloji/özellik. Çelişkide iş kuralları ve kabul senaryoları genel tanıtım cümlelerinden daha bağlayıcıdır.
+
+## İçindekiler
+
+1. [Ürün Özeti](#1-ürün-özeti)
+2. [Kapsam](#2-kapsam)
+3. [Teknoloji ve Mimari](#3-teknoloji-ve-mimari)
+4. [Roller ve Erişim](#4-roller-ve-erişim)
+5. [Fonksiyonel Gereksinimler](#5-fonksiyonel-gereksinimler)
+6. [Veri Modeli ve Bütünlük Kuralları](#6-veri-modeli-ve-bütünlük-kuralları)
+7. [Sipariş ve Stok Sözleşmeleri](#7-sipariş-ve-stok-sözleşmeleri)
+8. [Kalite Gereksinimleri](#8-kalite-gereksinimleri)
+9. [Kabul Senaryoları](#9-kabul-senaryoları)
+10. [Tasarım Ödünleşimleri ve Bilinen Sınırlar](#10-tasarım-ödünleşimleri-ve-bilinen-sınırlar)
+
+---
+
+## 1. Ürün Özeti
+
+StockFlow; küçük ve orta ölçekli bir işletmenin kategori, ürün, müşteri, tedarikçi, satış/satın alma siparişi ve stok hareketlerini yöneten web tabanlı bir mini ERP'dir. Yönetim ekranları, kimlik doğrulama ve raporlama tek bir ASP.NET Core MVC uygulamasında birleşir.
+
+Merkezi davranış sipariş yaşam döngüsüdür: Sipariş önce **Draft** olarak oluşturulur ve stoğu etkilemez. Geçerli bir **Confirm** işlemi Sale için stoğu azaltır, Purchase için artırır ve her değişikliği `StockMovement` geçmişine yazar. Onay başarısız olursa hiçbir kısmi değişiklik kalmaz.
+
+> **Değer önerisi:** StockFlow'un değeri ekran sayısından değil; sipariş onayında stok bütünlüğünü korumasından, yetkileri ayırmasından ve kritik davranışları otomatik testlerle kanıtlamasından gelir.
+
+## 2. Kapsam
+
+### 2.1 Mevcut kapsam (v1 MVP — uygulandı)
+
+- Login/logout, yerel kullanıcı hesapları ve Admin/Employee rol ayrımı.
+- Category, Product, Supplier ve Customer kayıtlarının doğrulamalı yönetimi.
+- Sale ve Purchase türünde, birden fazla `OrderItem` içeren Draft siparişler; Draft düzenleme, onaylama, iptal ve terminal durum koruması.
+- Stok yeterlilik kontrolü, StockIn/StockOut etkisi ve `StockMovement` geçmişi.
+- Arama, filtreleme, sıralama, sunucu taraflı sayfalama ve dashboard.
+- Controller, Service ve `ApplicationDbContext` arasında açık sorumluluk ayrımı.
+- Merkezi hata yönetimi, güvenli mesajlar, yapılandırılmış logging ve odaklanmış xUnit testleri.
+- Temiz kurulum, migration, güvenli örnek yapılandırma ve tekrarlanabilir demo verisi.
+
+### 2.2 Kapsam genişletme kuralı
+
+- **SCOPE-01 [ZORUNLU]** Sipariş onayı ve stok hareketi doğru çalışmıyorsa API, OpenAPI, Docker veya deployment kapsamı açılmaz.
+- **SCOPE-02 [ZORUNLU]** Bonus veya yeni faz geliştirmeleri mevcut davranışı ve MVC akışını bozmaz.
+- **SCOPE-03 [ZORUNLU]** [roadmap.md](roadmap.md) fazlarından biri mevcut kapsamın dışına çıkan bir bileşen açacaksa (ör. proje ayrımı, REST API, JWT, çoklu depo), önce bu belgenin ilgili bölümü güncellenir ve kararı [DECISIONS.md](DECISIONS.md) içinde `DEC-XXX` olarak kaydedilir; ardından koda geçilir.
+
+### 2.3 Bonus backlog
+
+| Bonus | Başlama koşulu | Çözdüğü problem |
+| --- | --- | --- |
+| Salt-okunur ürün API (`GET /api/products`, `/{id}`, `/low-stock`) | MVP regresyonu temiz | MVC View ile JSON response farkı |
+| Swagger/OpenAPI | API uçları hazır | Sözleşme keşfi ve deneme |
+| Optimistic concurrency | Temel confirm testleri temiz | Aynı stoğu onaylayan eşzamanlı istekler |
+| Manuel stok düzeltmesi (`Adjustment`) | StockMovement audit'i stabil | Yetkili düzeltme ve audit kaydı |
+| Docker / deployment | Kurulum tanımı doğrulanmış | Ortam tekrarı, secret ve migration kontrolleri |
+| Geniş integration testleri | Kritik Service testleri stabil | SQL Server davranışının daha gerçekçi kanıtı |
+
+- **BONUS-API-01 [BONUS]** API Entity nesnelerini dışarı açmaz; ayrı response modelleri kullanır.
+- **BONUS-API-02 [BONUS]** Bonus API salt-okunurdur; create/update/delete ve JWT içermez.
+
+### 2.4 Açık karar olmadan eklenmeyenler `[KAPSAM DIŞI]`
+
+- MediatR, CQRS ayrımı, generic Repository/Unit of Work, AutoMapper, FluentValidation.
+- Mikroservis, mesajlaşma, Redis/caching, background service, rate limiting.
+- SPA/Blazor/ayrı frontend, SignalR, gRPC, Minimal API.
+- JWT/API Identity ve yazma amaçlı Web API.
+- Kubernetes; zorunlu Docker/deployment.
+- Ödeme, kargo, rezervasyon, depo transferi, onaylı sipariş iadesi (reversal), manuel stok düzeltmesi.
+
+Bu listedeki bir maddeyi açmak SCOPE-03 sürecine tabidir.
+
+## 3. Teknoloji ve Mimari
+
+### 3.1 Teknoloji sözleşmesi
+
+| Teknoloji | Rol |
+| --- | --- |
+| C# / .NET 10 | Dil ve çalışma platformu |
+| ASP.NET Core MVC + Razor + Bootstrap | Web çatısı ve sunucu taraflı ince UI |
+| EF Core 10 + SQL Server provider | ORM, LINQ, migration, change tracking |
+| Microsoft SQL Server (geliştirmede LocalDB) | Kalıcı ilişkisel veri |
+| ASP.NET Core Identity (cookie) | Kimlik, oturum, rol |
+| xUnit + `Microsoft.AspNetCore.Mvc.Testing` | Otomatik test |
+| Git + GitHub | Sürüm kontrolü |
+
+> **Mimari ilke:** Teknoloji seçimi mevcut problemi çözmelidir. Kapsam, sırf popüler olduğu için yeni katman veya altyapı eklenerek genişletilmez.
+
+### 3.2 Sorumluluk sınırları
+
+```mermaid
+flowchart LR
+    Browser["Tarayıcı<br/>Razor + Bootstrap"] --> Controller["Controller<br/>HTTP ve UI akışı"]
+    Controller --> Service["Service<br/>İş kuralları"]
+    Service --> DbContext["ApplicationDbContext<br/>EF Core + LINQ"]
+    DbContext --> SqlServer[("SQL Server")]
+```
+
+| Bileşen | Yapar | Yapmaz |
+| --- | --- | --- |
+| Controller | Model binding, ViewModel doğrulama, Service çağrısı, View/redirect/HTTP durum seçimi | İş kuralı, doğrudan `ApplicationDbContext` erişimi |
+| Service | Durum geçişi, stok kararı, fiyat güvenliği, transaction sınırı, uygulama akışı | UI üretimi |
+| ApplicationDbContext | Mapping, sorgu, change tracking, kalıcılaştırma | İş kararı, kullanıcı mesajı |
+| ViewModel | Güvenli form/ekran sözleşmesi ve giriş doğrulaması | Kalıcı entity görevi |
+| Entity | Kalıcı alanlar ve ilişkiler | Doğrudan kullanıcı girdisi veya response modeli olmak |
+| Razor View | Arayüz ve izinli eylemlerin görünürlüğü | İş kuralı; tek yetkilendirme katmanı olmak |
+
+- **ARCH-01 [ZORUNLU]** Controller sınıfları `ApplicationDbContext`'e doğrudan bağımlı olmaz; iş ve veri kuralları Service katmanındadır.
+- **ARCH-02 [ZORUNLU]** Form girdileri ve ekran çıktıları ViewModel ile taşınır; Entity nesneleri kullanıcı girdisi olarak kabul edilmez.
+- **ARCH-03 [ZORUNLU]** SQL Server kalıcı veritabanıdır; SSMS yalnızca geliştirme/yönetim aracıdır.
+
+## 4. Roller ve Erişim
+
+| İşlem | Admin | Employee |
+| --- | --- | --- |
+| Dashboard görüntüleme | Evet | Evet |
+| Ürün/kategori görüntüleme | Evet | Evet |
+| Ürün/kategori oluşturma, düzenleme, silme | Evet | Hayır |
+| Supplier yönetimi (tamamı) | Evet | Hayır |
+| Customer listeleme, görüntüleme, oluşturma, düzenleme | Evet | Evet |
+| Sipariş geçmişi olmayan Customer'ı silme | Evet | Hayır |
+| Sipariş listeleme/görüntüleme, Draft oluşturma/düzenleme | Evet | Evet |
+| Sipariş onaylama, iptal etme, Draft silme | Evet | Hayır |
+| Stok hareketi görüntüleme | Evet | Evet |
+| Kullanıcı/rol başlangıç verisi | Evet | Hayır |
+
+- **SEC-01 [ZORUNLU]** Anonim kullanıcı korumalı sayfada login akışına yönlendirilir.
+- **SEC-02 [ZORUNLU]** Rol ve başlangıç kullanıcı seed'i idempotenttir; tekrar çalıştırma kopya üretmez.
+- **SEC-03 [ZORUNLU]** Rol adları tek sabit kaynaktan kullanılır.
+- **SEC-04 [ZORUNLU]** Connection string, başlangıç parolaları, kişisel veri ve production secret'ları kaynak koda, README'ye veya loglara yazılmaz.
+- **SEC-05 [ZORUNLU]** Hatalı parola veya yetkisiz erişim güvenli mesaj üretir; hassas ayrıntı sızdırmaz.
+- **SEC-06 [ZORUNLU]** Yetki kararı yalnızca düğme gizlemeyle sınırlı kalmaz; aynı karar endpoint seviyesinde uygulanır.
+
+## 5. Fonksiyonel Gereksinimler
+
+### 5.1 Kimlik ve oturum
+- **FR-AUTH-01 [ZORUNLU]** Login/logout cookie tabanlı ASP.NET Core Identity ile yapılır.
+- **FR-AUTH-02 [ZORUNLU]** Kullanıcı rolüne göre izinli navigasyonu görür; görünmeyen işlevler endpoint düzeyinde de korunur.
+
+### 5.2 Category ve Product
+- **FR-PROD-01 [ZORUNLU]** Admin Category ve Product kayıtlarını listeler, görüntüler, oluşturur ve düzenler.
+- **FR-PROD-02 [ZORUNLU]** Product; Name, Sku, Price, StockQuantity, MinimumStockQuantity ve Category ilişkisini taşır.
+- **FR-PROD-03 [ZORUNLU]** SKU benzersizliği hem uygulama doğrulamasında hem veritabanı constraint'inde korunur.
+- **FR-PROD-04 [ZORUNLU]** Price > 0; StockQuantity ve MinimumStockQuantity ≥ 0.
+- **FR-PROD-05 [ZORUNLU]** Product listesinde Category bilgisi görünür.
+- **FR-PROD-06 [ZORUNLU]** Ürünü bulunan Category ile OrderItem veya StockMovement geçmişi bulunan Product fiziksel olarak silinmez.
+- **FR-PROD-07 [ZORUNLU]** Yeni Product sıfır veya pozitif başlangıç stoğuyla oluşturulabilir; bu ilk durum `StockMovement` üretmez. Standart düzenleme akışı stoğu değiştirmez; sonraki stok değişiklikleri yalnızca sipariş onayıyla (bonus açılırsa audit'li düzeltmeyle) yapılır.
+
+### 5.3 Supplier ve Customer
+- **FR-PARTY-01 [ZORUNLU]** Admin Supplier kayıtlarını yönetir; geçmiş sipariş yoksa siler.
+- **FR-PARTY-02 [ZORUNLU]** Admin ve Employee Customer kayıtlarını listeler, görüntüler, oluşturur ve düzenler.
+- **FR-PARTY-03 [ZORUNLU]** Yalnızca Admin, Order'ı olmayan Customer'ı siler; Employee için silme UI'da yoktur ve endpoint rol seviyesinde reddeder.
+- **FR-PARTY-04 [ZORUNLU]** E-posta ve telefon ViewModel düzeyinde biçim ve uzunluk doğrulamasına tabidir.
+- **FR-PARTY-05 [ZORUNLU]** Geçersiz form yeniden gösterildiğinde girilen değerler ve alan bazlı mesajlar korunur.
+
+### 5.4 Sipariş
+- **FR-ORD-01 [ZORUNLU]** Sale ve Purchase türleri desteklenir.
+- **FR-ORD-02 [ZORUNLU]** Yeni sipariş Draft oluşur ve en az bir OrderItem içerir.
+- **FR-ORD-03 [ZORUNLU]** Her OrderItem var olan bir Product ve pozitif Quantity taşır.
+- **FR-ORD-04 [ZORUNLU]** Sale: CustomerId zorunlu, SupplierId boş. Purchase: SupplierId zorunlu, CustomerId boş.
+- **FR-ORD-05 [ZORUNLU]** UnitPrice istemciden kabul edilmez; `Product.Price` sunucuda snapshot olarak kopyalanır.
+- **FR-ORD-06 [ZORUNLU]** `Order.TotalAmount` = Σ(Quantity × UnitPrice), sunucuda hesaplanır.
+- **FR-ORD-07 [ZORUNLU]** Draft; Admin ve Employee tarafından düzenlenir (kalem ekle/çıkar); yalnız Admin onaylar, iptal eder, siler.
+- **FR-ORD-08 [ZORUNLU]** Confirmed ve Cancelled siparişler düzenlenmez, kalemleri değişmez, fiziksel olarak silinmez.
+
+### 5.5 Stok ve hareket geçmişi
+- **FR-STOCK-01 [ZORUNLU]** Draft oluşturma/düzenleme `Product.StockQuantity` değiştirmez.
+- **FR-STOCK-02 [ZORUNLU]** Confirmed Purchase her kalem için stoğu artırır ve StockIn hareketi oluşturur.
+- **FR-STOCK-03 [ZORUNLU]** Confirmed Sale her kalem için stoğu azaltır ve StockOut hareketi oluşturur.
+- **FR-STOCK-04 [ZORUNLU]** Sale onayından önce bütün kalemlerin stok yeterliliği doğrulanır; tek kalem yetersizse işlem bütünüyle reddedilir.
+- **FR-STOCK-05 [ZORUNLU]** `StockMovement.Quantity` her zaman pozitiftir; yön hareket türünden okunur.
+- **FR-STOCK-06 [ZORUNLU]** Her hareket Product, tür, miktar, tarih, açıklama ve ilgili sipariş numarasını taşır.
+- **FR-STOCK-07 [ZORUNLU]** Onayda `Order.Status`, Product stokları ve StockMovement kayıtları tek atomik sınırda kalıcılaşır.
+
+### 5.6 Arama, filtreleme, sayfalama
+- **FR-QUERY-01 [ZORUNLU]** Product listesi ad/SKU ile aranır; Category ve düşük stok durumuna göre filtrelenir.
+- **FR-QUERY-02 [ZORUNLU]** Order listesi OrderType ve Status ile filtrelenir; tarihe göre sıralanır.
+- **FR-QUERY-03 [ZORUNLU]** Listeler sunucu taraflı sayfalanır; page/size güvenli sınırlara normalize edilir.
+- **FR-QUERY-04 [ZORUNLU]** Filtre ve sıralama seçimleri sayfa bağlantılarında korunur.
+- **FR-QUERY-05 [ZORUNLU]** Salt-okunur sorgular `AsNoTracking` kullanır; yalnız gerekli ilişkiler yüklenir, filtreler veritabanında uygulanır.
+
+### 5.7 Dashboard
+- **FR-DASH-01 [ZORUNLU]** Toplam ürün, düşük stok, müşteri, tedarikçi ve sipariş sayıları gösterilir.
+- **FR-DASH-02 [ZORUNLU]** Düşük stok: `StockQuantity <= MinimumStockQuantity`.
+- **FR-DASH-03 [ZORUNLU]** Toplam satış yalnızca Confirmed Sale siparişlerinden hesaplanır.
+- **FR-DASH-04 [ZORUNLU]** Son siparişler projection ile getirilir.
+- **FR-DASH-05 [ZORUNLU]** Dashboard boş veritabanında çalışır; sorgular `DashboardService` içindedir.
+- **FR-DASH-06 [ZORUNLU]** Parasal tutarlar `tr-TR` biçimi ve Türk lirası simgesiyle gösterilir.
+
+### 5.8 Kullanıcı geri bildirimi
+- **FR-UX-01 [ZORUNLU]** Geçersiz veri alan bazlı, güvenli ve eyleme dönük mesajlarla reddedilir.
+- **FR-UX-02 [ZORUNLU]** Bulunamayan kayıt, iş kuralı ihlali ve beklenmeyen hata birbirinden ayrılır.
+- **FR-UX-03 [ZORUNLU]** Production'da kullanıcıya stack trace gösterilmez; teknik ayrıntı yapılandırılmış logdadır.
+
+## 6. Veri Modeli ve Bütünlük Kuralları
+
+| Entity | Temel alanlar | İlişki veya kural |
+| --- | --- | --- |
+| ApplicationUser | Identity kullanıcı genişletmesi | `Order.CreatedByUserId` audit bağı |
+| Category | Id, Name | Birçok Product; ürün varken silinmez |
+| Product | Name, Sku, Price, StockQuantity, MinimumStockQuantity | Category, OrderItem, StockMovement |
+| Customer | Name, Email, Phone, Address | Sale Order; geçmiş varken silinmez |
+| Supplier | CompanyName ve iletişim alanları | Purchase Order; geçmiş varken silinmez |
+| Order | OrderNumber, Type, Status, OrderDate, TotalAmount, CreatedByUserId | Customer veya Supplier; birçok OrderItem |
+| OrderItem | ProductId, Quantity, UnitPrice | Fiyatın sipariş anındaki sunucu snapshot'ı |
+| StockMovement | OrderId, ProductId, Type, Quantity, Description, MovementDate | İlgili siparişe bağlı; pozitif miktar; yön Type ile |
+
+```mermaid
+erDiagram
+    CATEGORY ||--o{ PRODUCT : içerir
+    PRODUCT ||--o{ ORDER_ITEM : kullanılır
+    PRODUCT ||--o{ STOCK_MOVEMENT : hareketleri
+    ORDER ||--|{ ORDER_ITEM : içerir
+    ORDER ||--o{ STOCK_MOVEMENT : üretir
+    CUSTOMER o|--o{ ORDER : "Sale tarafı"
+    SUPPLIER o|--o{ ORDER : "Purchase tarafı"
+    APPLICATION_USER o|--o{ ORDER : oluşturur
+```
+
+### 6.1 Enum sözleşmeleri
+
+| Enum | Değerler | Anlam |
+| --- | --- | --- |
+| `OrderType` | `Sale`, `Purchase` | Siparişin satış veya satın alma tarafı |
+| `OrderStatus` | `Draft`, `Confirmed`, `Cancelled` | Sipariş yaşam döngüsü |
+| `StockMovementType` | `StockIn`, `StockOut` | Pozitif miktarın stok üzerindeki yönü |
+
+### 6.2 Veri invariant'ları
+- `Product.Sku` benzersizdir; `Product.Price > 0`; stok ve minimum stok negatif değildir.
+- `OrderItem.Quantity > 0`; `UnitPrice` sunucudaki `Product.Price` değerinden kopyalanır.
+- Sale Order yalnız Customer, Purchase Order yalnız Supplier ile ilişkilidir.
+- `Order.TotalAmount` sunucuda hesaplanan satır toplamıdır.
+- `StockMovement.Quantity > 0`; yön hareket türüyle belirlenir.
+- Confirmed ve Cancelled siparişler audit geçmişidir; düzenlenmez ve silinmez.
+
+### 6.3 Silme politikası
+
+| Kayıt | Fiziksel silme koşulu | Gerekçe |
+| --- | --- | --- |
+| Category | Bağlı Product yoksa | Kullanımdaki ilişki korunur |
+| Product | OrderItem ve StockMovement geçmişi yoksa | Sipariş ve stok geçmişi korunur |
+| Customer | Yalnız Admin ve bağlı Order yoksa | Satış geçmişi korunur |
+| Supplier | Bağlı Order yoksa | Satın alma geçmişi korunur |
+| Order | Yalnız Admin ve yalnız Draft ise | Confirmed/Cancelled audit geçmişidir |
+
+## 7. Sipariş ve Stok Sözleşmeleri
+
+| Başlangıç | Hedef | Davranış |
+| --- | --- | --- |
+| Draft | Confirmed | Yalnızca bütün doğrulamalar ve stok işlemi başarılıysa |
+| Draft | Cancelled | Stok veya StockMovement üretmeden |
+| Confirmed | Herhangi | Reddedilir; terminal |
+| Cancelled | Herhangi | Reddedilir; terminal |
+
+```mermaid
+stateDiagram-v2
+    [*] --> Draft
+    Draft --> Confirmed: Confirm
+    Draft --> Cancelled: Cancel
+    Confirmed --> [*]
+    Cancelled --> [*]
+```
+
+- **BR-STATE-01 [ZORUNLU]** Confirmed sipariş yeniden onaylanmaz, düzenlenmez, iptal edilmez, silinmez.
+- **BR-STATE-02 [ZORUNLU]** Cancelled sipariş yeniden açılmaz, düzenlenmez, onaylanmaz, silinmez.
+- **BR-STATE-03 [ZORUNLU]** Mevcut kapsam onaylı siparişi ters kayıtla geri alma davranışı içermez.
+
+### 7.1 Atomik onay sözleşmesi
+
+> **Hepsi veya hiçbiri:** Önce bütün kalemler ve iş kuralları doğrulanır; ardından stoklar, StockMovement kayıtları ve `Order.Status` aynı çalışma biriminde kalıcılaştırılır. Herhangi bir hata kısmi değişiklik bırakmaz.
+
+- **BR-ATOM-01 [ZORUNLU]** Sale onayında herhangi bir Product değişmeden önce bütün kalemlerin stok yeterliliği doğrulanır.
+- **BR-ATOM-02 [ZORUNLU]** Purchase onayında her kalem için stok artışı ve bir StockIn hareketi hazırlanır.
+- **BR-ATOM-03 [ZORUNLU]** Sale onayında her kalem için stok azalışı ve bir StockOut hareketi hazırlanır.
+- **BR-ATOM-04 [ZORUNLU]** `Order.Status` yalnızca bütün stok ve hareket değişiklikleri kalıcılaştığında Confirmed olur.
+- **BR-ATOM-05 [ZORUNLU]** Yetersiz stok veya kalıcılaştırma hatasında Order Draft kalır; Product ve StockMovement değişiklikleri geri alınır.
+- **BR-ATOM-06 [ZORUNLU]** Aynı siparişe tekrar confirm isteği terminal durum kuralıyla reddedilir.
+
+```mermaid
+flowchart TD
+    Start[Confirm isteği] --> State{Sipariş var ve Draft mı?}
+    State -->|Hayır| Reject[Reddet: NotFound / BusinessRule]
+    State -->|Evet| Validate[Taraf + kalem + miktar + fiyat doğrulama]
+    Validate -->|Sale| SaleCheck{Bütün kalemlerde stok yeterli mi?}
+    SaleCheck -->|Hayır| Reject
+    SaleCheck -->|Evet| Plan[Yeni stokları ve hareketleri planla]
+    Validate -->|Purchase| Plan
+    Plan --> Persist[Tek transaction: stok + StockMovement + Status]
+```
+
+## 8. Kalite Gereksinimleri
+
+### 8.1 Doğrulama katmanları
+
+| Katman | Sorumluluk |
+| --- | --- |
+| ViewModel | Zorunlu alan, uzunluk, aralık, biçim ve form tutarlılığı |
+| Service | Entity varlığı, OrderType–taraf eşleşmesi, durum geçişi, stok yeterliliği, fiyat güvenliği |
+| Veritabanı | Benzersiz SKU/OrderNumber, zorunlu alan, foreign key, CHECK ve decimal hassasiyeti |
+| UI geri bildirimi | Güvenli ve eyleme dönük mesaj; teknik ayrıntının loga yazılması |
+
+### 8.2 Hata yönetimi ve logging
+- **NFR-ERR-01 [ZORUNLU]** NotFound, doğrulama/iş kuralı ihlali ve beklenmeyen hata ayrı kategorilerdir.
+- **NFR-ERR-02 [ZORUNLU]** İş kuralı hatası genel 500 gibi davranmaz.
+- **NFR-ERR-03 [ZORUNLU]** Development ve production hata davranışları ayrılır; production yanıtı stack trace sızdırmaz.
+- **NFR-LOG-01 [ZORUNLU]** Service operasyonları `OrderId`, `ProductId` gibi sorgulanabilir alanlarla structured log üretir.
+- **NFR-LOG-02 [ZORUNLU]** Parola, secret, connection string ve gereksiz kişisel veri loglanmaz.
+
+### 8.3 Test ve teslim
+- **NFR-TEST-01 [ZORUNLU]** Test verisi geliştirme/production veritabanından tamamen ayrıdır.
+- **NFR-TEST-02 [ZORUNLU]** Kritik iş kuralları bağımsız xUnit testleriyle doğrulanır (en az beş senaryo).
+- **NFR-TEST-03 [ZORUNLU]** Test sırası sonucu değiştirmez; her test izoledir.
+- **NFR-TEST-04 [ZORUNLU]** Yetersiz stok testi sipariş, stok ve hareket geçmişinde kısmi değişiklik kalmadığını kanıtlar.
+- **NFR-OPS-01 [ZORUNLU]** Temiz ortamda bağımlılıklar yüklenir, migration uygulanır, uygulama açılır.
+- **NFR-OPS-02 [ZORUNLU]** Örnek yapılandırma gerçek secret içermez; kurulum yeni bir geliştirici tarafından tekrarlanabilir.
+
+## 9. Kabul Senaryoları
+
+| ID | Ön koşul | Olay | Beklenen |
+| --- | --- | --- | --- |
+| AC-01 Purchase onayı | Geçerli Supplier ve pozitif kalemli Draft Purchase | Admin onaylar | Confirmed; her ürünün stoğu artar; her ürün için StockIn; toplam ve snapshot'lar sunucu değerleriyle uyumlu |
+| AC-02 Yeterli stoklu Sale | Geçerli Customer, yeterli stok, Draft Sale | Admin onaylar | Confirmed; stoklar doğru azalır; her ürün için StockOut |
+| AC-03 Yetersiz stokta atomiklik | Draft Sale'de en az bir ürün yetersiz | Admin onaylamayı dener | Güvenli ret; sipariş Draft; hiçbir stok değişmez; StockMovement oluşmaz |
+| AC-04 Terminal durum | Sipariş Confirmed veya Cancelled | Onay, iptal, düzenleme, kalem değişikliği veya silme | Service katmanında ret; kalıcı veri değişmez |
+| AC-05 Fiyat manipülasyonu | İstemci farklı UnitPrice gönderir | Draft kaydedilir | İstemci fiyatı yok sayılır; `Product.Price` snapshot alınır; toplam sunucuda hesaplanır |
+| AC-06 Rol ayrımı | Admin ve Employee hesapları | Employee Admin'e açık endpoint'e gider | UI eylemi sunmaz; doğrudan istek de reddedilir; Employee'nin izinli işlemleri çalışmaya devam eder |
+| AC-07 Arama ve sayfalama | Birden çok kayıt | Arama + filtre + sıralama + sayfa birlikte | Veritabanında filtrelenir; geçersiz page/size normalize; seçimler bağlantılarda korunur |
+| AC-08 Dashboard | Confirmed/Draft/Cancelled Sale ve düşük stoklu ürünler | Dashboard açılır | Düşük stok eşik kuralına göre; satış toplamı yalnız Confirmed Sale; TL biçimi ve açık UTC tarih |
+| AC-09 Güvenli hata | Production'da beklenmeyen hata | İstek yapılır | Güvenli hata sayfası; stack trace/secret yok; teknik bağlam logda |
+| AC-10 Temiz kurulum ve test | Temiz geliştirme ortamı | Belgelenmiş yapılandırma, migration, build, test, run | Uygulama açılır; seed kopya üretmez; testler geliştirme verisine dokunmadan geçer |
+
+## 10. Tasarım Ödünleşimleri ve Bilinen Sınırlar
+
+Bu bölüm, bilinçli tasarım tercihlerini ve mevcut tasarımın açıkça bilinen sınırlarını özetler. Sınırların çözüm yönü [roadmap.md](roadmap.md) içindedir; bir sınır kapatıldığında bu bölüm ve [DECISIONS.md](DECISIONS.md) güncellenir.
+
+### 10.1 Bilinçli tercihler
+
+| Tercih | Gerekçe | Bedeli |
+| --- | --- | --- |
+| Tek MVC host, katmanlar namespace düzeyinde | Problem boyutu için yeterli; dağıtım ve hata ayıklama basit | Bağımlılık yönü derleyiciyle zorlanmaz |
+| Service + doğrudan `ApplicationDbContext` (Repository/UoW yok) | `DbContext` zaten unit of work; ek soyutlama değer üretmez | Service'ler EF Core'a bağımlı |
+| MediatR/CQRS/AutoMapper yok | Akış izlenebilirliği ve açık mapping; ek seremoni yok | Elle yazılmış projection kodu |
+| Tipli `ServiceResult` (Validation / NotFound / BusinessRule) | Beklenen hataları exception'dan ayırır; HTTP eşlemesi deterministik | Tek hata taşır; çok alanlı hata birleştirilemez |
+| Bağımlılıksız `OrderStockConfirmationPlanner` | Stok hesabı DB'siz test edilebilir; kalıcılaştırma ayrı tutulur | Planlama ve uygulama iki adımda |
+| Gerçek SQL Server (LocalDB) testleri, InMemory yok | Constraint, transaction ve migration davranışı gerçek motorda kanıtlanır | Testler Windows + LocalDB gerektirir ([DEC-001](DECISIONS.md#dec-001--veritabanı-testlerinde-test-başına-izole-localdb)) |
+| Otomatik migration yok, secret'larda fail-fast | Şema değişikliği bilinçli adımdır; eksik yapılandırma sessizce geçmez | Kurulumda manuel `dotnet ef database update` |
+
+### 10.2 Bilinen sınırlar
+
+- **Eşzamanlı onay:** Onay transaction'ı varsayılan izolasyonla stoğu okuyup yazar; `RowVersion`/kilitleme yoktur. Aynı ürünü içeren eşzamanlı onaylarda kayıp güncelleme riski vardır.
+- **Tek fiyat modeli:** Product yalnızca `Price` taşır; Purchase siparişleri de bu değeri snapshot alır. Alış maliyeti, stok değerlemesi ve brüt kâr hesaplanamaz.
+- **Hareket defteri tam değil:** Açılış stoğu hareket üretmez ve `StockMovement.OrderId` zorunludur; hareket toplamı mevcut stoğu tek başına kanıtlamaz.
+- **İş katmanı sunuma bağımlı:** Service sözleşmeleri `StockFlow.ViewModels.*` tiplerini kullanır.
+- **Benzersizlik yarışları:** SKU ve FK ihlallerinin eşzamanlı yarışta oluşan SQL hataları tipli sonuca eşlenmez.
+- **Sipariş numarası:** Kullanıcıya gösterilen numara 32 karakterlik GUID'dir.
+- **Test platformu:** İlişkisel testler yalnızca Windows LocalDB'de çalışır; CI yoktur.

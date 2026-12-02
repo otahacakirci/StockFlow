@@ -1,0 +1,89 @@
+# StockFlow — Terim Sözlüğü (Türkçe Kavram → Kod)
+
+**Kural:** Kod, dosya/dizin adları, tip/metot/değişken isimleri, veritabanı tablo ve sütunları, enum değerleri, hata kodları ve log alanları **İngilizce** yazılır. Kullanıcıya görünen bütün arayüz metinleri, doğrulama mesajları ve belgeler **Türkçe**dir. Yeni tip, enum, sütun veya hata kodu eklemeden önce bu dosyaya bak; yeni bir kavram eklediysen aynı değişiklikte buraya da ekle.
+
+> **UI sızıntısı yasağı:** Enum değerleri (`StockIn`, `Confirmed` …) ve sınıf adları (`OrderService` …) arayüzde gösterilmez; aşağıdaki "UI etiketi" sütunu kullanılır.
+
+## 1. Temel Kavramlar
+
+| Kavram (Türkçe) | Kod (İngilizce) | Not |
+|---|---|---|
+| Kategori | `Category` | Ürün gruplaması |
+| Ürün | `Product` | `Name`, `Sku`, `Price`, `StockQuantity`, `MinimumStockQuantity` |
+| Stok kodu | `Sku` | Benzersiz (`UX_Products_Sku`) |
+| Mevcut stok | `StockQuantity` | ≥ 0; yalnız sipariş onayıyla değişir |
+| Minimum stok | `MinimumStockQuantity` | Düşük stok eşiği |
+| Düşük stok | `StockQuantity <= MinimumStockQuantity` (`LowStockOnly` filtresi, `LowStockProductCount`) | Dashboard ve ürün filtresi |
+| Müşteri | `Customer` | Sale siparişinin tarafı |
+| Tedarikçi | `Supplier` (`CompanyName`) | Purchase siparişinin tarafı |
+| Sipariş | `Order` (`OrderNumber`) | Sale veya Purchase |
+| Sipariş kalemi | `OrderItem` | `ProductId`, `Quantity`, `UnitPrice` |
+| Fiyat snapshot'ı | `OrderItem.UnitPrice` | Kalem eklenirken `Product.Price` değerinin sunucu kopyası |
+| Sipariş toplamı | `Order.TotalAmount` | Σ(Quantity × UnitPrice), sunucuda hesaplanır |
+| Stok hareketi | `StockMovement` | Pozitif `Quantity`; yön `Type` ile |
+| Atomik onay | `ConfirmDraftAsync` | Stok + hareket + durum tek transaction'da |
+| Onay planı | `OrderStockConfirmationPlanner` | DB'siz stok hesabı |
+| Oluşturan kullanıcı | `Order.CreatedByUserId` | `ApplicationUser` audit bağı |
+| Kullanıcı | `ApplicationUser` | Identity kullanıcısı |
+
+## 2. Enum'lar ve UI Etiketleri
+
+### `OrderType`
+| Kod | Değer | UI etiketi | Taraf etiketi |
+|---|---|---|---|
+| `Sale` | 1 | Satış | Müşteri |
+| `Purchase` | 2 | Satın alma | Tedarikçi |
+
+### `OrderStatus`
+| Kod | Değer | UI etiketi | Not |
+|---|---|---|---|
+| `Draft` | 1 | Taslak | Stok etkisi yok; düzenlenebilir |
+| `Confirmed` | 2 | Onaylandı | Terminal |
+| `Cancelled` | 3 | İptal edildi | Terminal; hareket üretmez |
+
+### `StockMovementType`
+| Kod | Değer | UI etiketi |
+|---|---|---|
+| `StockIn` | 1 | Stok girişi |
+| `StockOut` | 2 | Stok çıkışı |
+
+## 3. Roller
+
+| Kavram | Kod | Kaynak |
+|---|---|---|
+| Yönetici | `Admin` | `Security/AppRoles.cs` |
+| Çalışan | `Employee` | `Security/AppRoles.cs` |
+
+## 4. Service Sözleşmesi ve Hatalar
+
+| Kavram (Türkçe) | Kod | HTTP karşılığı (MVC) |
+|---|---|---|
+| Hizmet sonucu | `ServiceResult` / `ServiceResult<T>` | — |
+| Hizmet hatası | `ServiceError(Category, Code, Message)` | — |
+| Doğrulama hatası | `ServiceErrorCategory.Validation` | 400 + alan bazlı form hatası |
+| Kayıt bulunamadı | `ServiceErrorCategory.NotFound` | 404 güvenli görünüm |
+| İş kuralı ihlali | `ServiceErrorCategory.BusinessRule` | 409 güncel görünüm |
+| Hata kodu kataloğu | `<Domain>ServiceErrorCodes` | Kararlı `domain.reason` biçimli kodlar (ör. `product.price_invalid`); her kod tek domain kataloğuna aittir |
+| Sayfalama politikası | `ListPagingPolicy` | Varsayılan 20, en fazla 100 |
+| İzlenen kalıcılaştırma | `TrackedPersistence` | Hata: log + tracker temizliği + yeniden fırlat |
+
+## 5. Ekran Modeli Adlandırması
+
+| Kavram | Kod kalıbı |
+|---|---|
+| Form girdisi | `<Entity>InputModel` (Product'ta `ProductCreateInputModel` / `ProductUpdateInputModel`, siparişte `OrderDraftInputModel` + `OrderItemInputModel`) |
+| Liste sorgusu | `<Entity>ListQueryModel` |
+| Liste sonucu | `<Entity>ListViewModel` |
+| Detay/satır çıktısı | `<Entity>ViewModel` |
+| Açılır liste seçeneği | `<Entity>SelectionOptionViewModel` |
+| Sıralama | `<Entity>SortOrder` enum'u (whitelist) |
+| Sayfa modeli | `<Entity><Page>PageViewModel` (ör. `ProductEditPageViewModel`) |
+
+## 6. Yapılandırma Anahtarları
+
+| Anahtar | Anlam |
+|---|---|
+| `ConnectionStrings:DefaultConnection` | SQL Server bağlantısı (yalnız User Secrets / ortam değişkeni) |
+| `IdentitySeed:Admin:Email`, `IdentitySeed:Admin:Password` | Başlangıç Admin hesabı |
+| `IdentitySeed:Employee:Email`, `IdentitySeed:Employee:Password` | Başlangıç Employee hesabı |
+| `DemoData:Enabled` | Development demo seed bayrağı (varsayılan `false`) |

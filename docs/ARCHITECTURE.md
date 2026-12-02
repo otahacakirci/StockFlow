@@ -1,0 +1,152 @@
+# StockFlow — Mevcut Kod Mimarisi
+
+Bu belge kod tabanının **şu anki gerçek yapısını**, modül sorumluluklarını ve dosya konumlarını özetler. Hedef davranış ve kapsam için [DESIGN.md](DESIGN.md), onaylı kararlar için [DECISIONS.md](DECISIONS.md), terim karşılıkları için [GLOSSARY.md](GLOSSARY.md) esas alınır. Bu belge ile kod çelişirse kod doğrudur; belge aynı değişiklikte düzeltilir.
+
+## 1. Çözüm ve Araç Zinciri
+
+- **Çözüm:** `StockFlow.slnx` → `StockFlow/StockFlow.csproj` (Web SDK, uygulama) ve `StockFlow.Tests/StockFlow.Tests.csproj` (xUnit).
+- **Platform:** `net10.0`, nullable reference types ve implicit usings açık; `UserSecretsId` tanımlı.
+- **Uygulama paketleri:** `Microsoft.AspNetCore.Identity.EntityFrameworkCore`, `Microsoft.EntityFrameworkCore.SqlServer`, `Microsoft.EntityFrameworkCore.Design` (hepsi 10.0.11). JWT, Swagger veya API paketi yoktur.
+- **Test paketleri:** xUnit 2.9.3, `xunit.runner.visualstudio`, `Microsoft.AspNetCore.Mvc.Testing` 10.0.11, EF Core SQL Server 10.0.11, `coverlet.collector`.
+- **Yerel araç:** `.config/dotnet-tools.json` → `dotnet-ef` 10.0.11.
+- **Depo betiği:** `scripts/validate-repository-hygiene.ps1` — staged (yoksa tracked) dosyalarda yasaklı yol (`bin/obj`, `.env`, sertifika, yerel DB, log) ve yüksek güvenli secret desenlerini arar.
+- **Komutlar:**
+
+```powershell
+dotnet restore StockFlow.slnx
+dotnet build StockFlow.slnx --no-restore
+dotnet test StockFlow.slnx --no-restore
+dotnet format StockFlow.slnx --verify-no-changes --no-restore
+dotnet ef database update --project StockFlow/StockFlow.csproj --startup-project StockFlow/StockFlow.csproj
+dotnet run --project StockFlow/StockFlow.csproj --launch-profile https
+powershell -NoProfile -ExecutionPolicy Bypass -File scripts/validate-repository-hygiene.ps1
+```
+
+## 2. Başlangıç ve Pipeline (`StockFlow/Program.cs`)
+
+- `ApplicationDbContext`, `ConnectionStrings:DefaultConnection` değerini DbContext oluşturulurken çözer; değer yoksa açıklayıcı `InvalidOperationException` ile fail-fast olur. Değer User Secrets veya ortam değişkeninden gelir ([DEC-003](DECISIONS.md#dec-003--otomatik-migration-yok-ve-yapılandırmada-fail-fast)).
+- Identity: `AddIdentity<ApplicationUser, IdentityRole>` (benzersiz e-posta zorunlu), cookie `.StockFlow.Auth` (HttpOnly, Secure, SameSite=Lax, 8 saat kayan süre), login `/Account/Login`, erişim reddi `/Account/AccessDenied`.
+- Yetki: global fallback policy kimliği doğrulanmış kullanıcı ister; statik dosyalar ve login/hata uçları anonim.
+- Kültür: yalnız `tr-TR` request/UI culture; sayı model binding mesajı Türkçe.
+- Options: `IdentitySeedOptions` (`ValidateOnStart` + `IdentitySeedOptionsValidator`), `DemoDataOptions`.
+- DI: bütün Service'ler `Scoped`, `OrderStockConfirmationPlanner` `Scoped`, `TimeProvider.System` `Singleton`.
+- Açılışta sırayla `IdentityDataSeeder.SeedAsync()` ve `DemoDataSeeder.SeedAsync()` çalışır. **Migration otomatik uygulanmaz.**
+- Development dışı ortamda `UseExceptionHandler("/Home/Error")` + HSTS; ardından request localization, HTTPS yönlendirme, routing, authentication, authorization, statik varlıklar ve varsayılan `{controller=Home}/{action=Index}/{id?}` route'u.
+- `public partial class Program;` — `WebApplicationFactory` testleri için.
+
+## 3. Modül Haritası
+
+### 3.1 `Controllers/`
+Hiçbir controller `ApplicationDbContext` kullanmaz. Beklenen Service sonucu eşlemesi: `Validation` → alan bazlı form hatası (HTTP 400), `NotFound` → domain'e uygun güvenli 404 görünümü, `BusinessRule` → güncel onay/detay görünümüyle 409, beklenmeyen tipli sonuç → güvenli 500. Gerçek exception'lar yakalanmaz, merkezi middleware'e yayılır. Mutasyonlar antiforgery korumalı POST; dönüş URL'leri yalnız yerel URL olarak kabul edilir.
+
+| Dosya | Sorumluluk |
+|---|---|
+| `AccountController.cs` | Login/logout (`lockoutOnFailure: true`, `Url.IsLocalUrl` kontrolü), erişim reddi sayfası. |
+| `HomeController.cs` | Dashboard (`IDashboardService`, Admin/Employee), hata sayfası. `Privacy` şablon artığı hâlâ mevcut. |
+| `CategoriesController.cs` | Liste/detay Admin+Employee; create/edit/delete yalnız Admin. Bağlı ürünü olan kategoride silme 409. |
+| `ProductsController.cs` | `IProductService` + kategori seçimleri için `ICategoryService`. Yazma uçları yalnız Admin. Edit POST modeli `StockQuantity` taşımaz. |
+| `CustomersController.cs` | Liste/detay/create/edit Admin+Employee; Delete GET/POST yalnız Admin. |
+| `SuppliersController.cs` | Sınıf seviyesinde yalnız Admin. |
+| `OrdersController.cs` | `IOrderQueryService`, `IOrderService` ve Customer/Supplier/Product seçim sözleşmeleri. Liste/detay/Draft create-edit Admin+Employee; Confirm/Cancel/Delete GET (onay sayfası) ve POST yalnız Admin. Terminal durum yarışı güncel Details ile 409. |
+| `StockMovementsController.cs` | Yalnız `Index`/`Details` GET (Admin+Employee); `IStockMovementQueryService`. Ters tarih aralığı 400. |
+
+### 3.2 `Services/`
+Her domain klasörü `I<Name>Service`, `<Name>Service` ve `<Name>ServiceErrorCodes` içerir. Service sözleşmeleri bugün `StockFlow.ViewModels.*` tiplerini girdi/çıktı olarak kullanır.
+
+| Dosya / klasör | Sorumluluk |
+|---|---|
+| `Common/ServiceResult.cs`, `ServiceError.cs`, `ServiceErrorCategory.cs` | Tipli sonuç: `ServiceResult` / `ServiceResult<T>` (`Success`, `Failure(ServiceError)`); kategori `Validation = 1`, `NotFound = 2`, `BusinessRule = 3`. Tek hata taşır. |
+| `Common/TrackedPersistence.cs` | Transaction dışı `SaveChangesAsync` hatasında domain'e özgü structured log, change tracker temizliği ve yeniden fırlatma. |
+| `Common/ListPagingPolicy.cs` | Ortak sayfalama: varsayılan 20, üst sınır 100, toplam sayfa, taşan sayfayı son sayfaya çekme. |
+| `Common/ContactInformationPolicy.cs` | Customer/Supplier ortak e-posta/telefon/adres trim, boş→`null`, uzunluk ve biçim politikası (`internal`). |
+| `Categories/` | Ad doğrulama/trim, arama, whitelist sıralama, sayfalama, bağlı ürün sayısı, `Id`/`Name` seçim projection'ı; ürünü varsa silme `BusinessRule`. |
+| `Products/` | Ad/SKU arama, kategori ve düşük stok filtresi, sıralama, sayfalama; create (başlangıç stoğu, hareket yok) / update (stok ve geçmiş snapshot'lar korunur); SKU benzersizliği sorgu + `UX_Products_Sku`; OrderItem/StockMovement geçmişi varsa silme `BusinessRule`; `Id`/`Name`/`Sku` seçim projection'ı. |
+| `Customers/`, `Suppliers/` | Ad/şirket adı + iletişim araması, sıralama, sayfalama, sipariş sayılı detay, doğrulamalı create/update; sipariş geçmişi varsa silme `BusinessRule`. Kişisel/iletişim verisi loglanmaz. |
+| `Orders/OrderService.cs` | `CreateDraftAsync`/`UpdateDraftAsync` (taraf doğrulama, audit kullanıcısı, `Guid.NewGuid().ToString("N")` sipariş numarası, yeni kalemde fiyat snapshot'ı, mevcut kalemde snapshot koruma, toplam hesabı), `ConfirmDraftAsync` (açık SQL transaction + tek `SaveChangesAsync`), `CancelDraftAsync` (hareketsiz terminal), `DeleteDraftAsync`. ~950 satır. |
+| `Orders/OrderStockConfirmationPlanner.cs` | Bağımlılıksız saf hesap: Sale/Purchase için yeni stok değerlerini entity mutation'dan önce planlar; ilk yetersiz üründe durur. |
+| `Orders/OrderQueryService.cs` | Salt-okunur liste (tür/durum filtresi, tarih sıralaması, kararlı `Id` tie-breaker, taraf adı, kalem sayısı), detay ve Draft edit projection'ları; terminal siparişte edit sorgusu `BusinessRule`. |
+| `Orders/OrderMutationResult.cs` | Başarılı mutasyon sonucu: `OrderId`, `OrderNumber`, nihai `Status`, `TotalAmount`. |
+| `StockMovements/StockMovementQueryService.cs` | Product/Order kimliği, tür ve inclusive UTC gün aralığı filtresi; ters aralık `Validation`; Product adı/SKU, OrderNumber, UTC offset'li tarih projection'ı. |
+| `Dashboard/DashboardService.cs` | Ürün, düşük stok, müşteri, tedarikçi, sipariş sayıları; yalnız Confirmed Sale toplamı; son 5 sipariş (`OrderDate DESC, Id DESC`). Tümü `AsNoTracking` aggregate/projection. |
+
+### 3.3 `Data/`
+
+| Dosya | Sorumluluk |
+|---|---|
+| `ApplicationDbContext.cs` | `IdentityDbContext<ApplicationUser>`; 7 domain `DbSet`'i, configuration'ları assembly'den uygular. |
+| `Configurations/*Configuration.cs` | Fluent API: uzunluklar, `decimal(18,2)`, enum saklama, FK'lar, `Restrict`, indeksler, CHECK constraint'leri (bkz. §4). |
+| `IdentityDataSeeder.cs` | `Admin`/`Employee` rolleri ve iki başlangıç kullanıcısını idempotent oluşturur; mevcut parolayı değiştirmez, eksik rol üyeliğini tamamlar. |
+| `DemoDataCatalog.cs` | Deterministik demo kataloğu: 6 kategori, 30 ürün, 10 müşteri, 6 tedarikçi, 24 sipariş (12 Confirmed, 7 Draft, 5 Cancelled), 54 kalem, 30 hareket; sabit UTC tarihler, `@example.com` iletişim değerleri. |
+| `DemoDataSeeder.cs` | Yalnız `Development` + `DemoData:Enabled=true` iken; 7 domain tablosundan biri doluysa hiçbir şeye dokunmadan atlar; aksi hâlde tek `Serializable` transaction + tek `SaveChangesAsync` ([DEC-002](DECISIONS.md#dec-002--development-ortamına-kapılı-runtime-demo-verisi)). |
+| `Migrations/` | `20260818105705_InitialDomainSchema`, `20260824065853_AddIdentitySchema` ve model snapshot. |
+
+### 3.4 Diğer uygulama klasörleri
+
+| Klasör / dosya | Sorumluluk |
+|---|---|
+| `Entities/` | `ApplicationUser`, `Category`, `Product`, `Customer`, `Supplier`, `Order`, `OrderItem`, `StockMovement`, `DomainEnums.cs` (`OrderType`, `OrderStatus`, `StockMovementType`). Tümü `public set` veri taşıyıcısı; davranış içermez. |
+| `ViewModels/<Domain>/` | `*InputModel` (DataAnnotations, Türkçe mesaj), `*ListQueryModel`, `*ListViewModel`, `*ViewModel`, `*SelectionOptionViewModel`, `*SortOrder` enum'ları, sayfa modelleri. Siparişte `OrderDraftInputModel` / `OrderItemInputModel` `UnitPrice`/`TotalAmount` taşımaz. |
+| `ModelBinding/TurkishDecimalModelBinder.cs` | Virgüllü, en fazla iki basamaklı katı Türkçe decimal; nokta/binlik ayırıcıyı reddeder. Hata mesajı "Fiyat" alanına sabittir. |
+| `Options/` | `IdentitySeedOptions` (+ validator: dört değer zorunlu, iki e-posta farklı), `DemoDataOptions`. |
+| `Security/AppRoles.cs` | `Admin`, `Employee` sabitleri — tek rol kaynağı. |
+| `Models/ErrorViewModel.cs` | Hata sayfası modeli. |
+| `Views/` | Domain başına `Index/Details/Create/Edit/Delete` + `_FormFields` partial'ları, domain'e özgü `NotFound.cshtml`; `Shared/_Layout.cshtml` (rol bazlı menü, TempData bildirimi, POST logout), `Shared/Error.cshtml`. |
+| `wwwroot/` | `css/site.css`, `js/order-draft-form.js` (kalem satırı ekle/çıkar, yeniden indeksleme), `js/stockflow-validation.js` (işaretli alanlarda Türkçe decimal istemci doğrulaması), `lib/` (Bootstrap, jQuery, validation — vendor). |
+
+### 3.5 `StockFlow.Tests/`
+
+| Klasör | Kapsam |
+|---|---|
+| `Infrastructure/` | `SqlServerTestDatabase` (test başına `StockFlow_Tests_<guid>` LocalDB veritabanı, migration, silme, güvenlik kontrolleri), `SqlServerDatabaseTestBase` (`IAsyncLifetime`), güvenlik ve smoke testleri ([DEC-001](DECISIONS.md#dec-001--veritabanı-testlerinde-test-başına-izole-localdb)). |
+| `Services/` | Domain Service testleri (ilişkisel), `Common/` saf politika testleri, `OrderStockConfirmationPlannerTests` (DB'siz). |
+| `Controllers/` | Stub Service'lerle action sonucu, hata eşlemesi, antiforgery ve authorization öznitelik testleri (DB'siz). |
+| `Integration/` | `StockFlowWebApplicationFactory` + `MvcAcceptanceTests`: gerçek pipeline, login/logout, rol ayrımı, antiforgery reddi, sayfalama bağlantıları, 404/500 davranışı. |
+| `Data/` | Demo katalog şekli, seeder kapıları ve ilişkisel seed; Identity seeder yapılandırma ve DB testleri. |
+| `ViewModels/`, `ModelBinding/` | DataAnnotations ve Türkçe decimal binder testleri. |
+
+## 4. Fiziksel Veri Modeli
+
+7 domain tablosu + 7 Identity tablosu + `__EFMigrationsHistory`. Bütün FK'lar `Restrict/NoAction`. `OrderDate` ve `MovementDate` için SQL varsayılanı `SYSUTCDATETIME()`. Enum'lar `int` saklanır (`OrderType` 1–2, `OrderStatus` 1–3, `StockMovementType` 1–2). Identity rol/kullanıcıları migration verisi değildir; seeder oluşturur.
+
+| Tablo | Alanlar | Kurallar |
+|---|---|---|
+| `Categories` | `Id`, `Name nvarchar(100)` | — |
+| `Products` | `Id`, `Name nvarchar(150)`, `Sku nvarchar(64)`, `Price decimal(18,2)`, `StockQuantity int`, `MinimumStockQuantity int`, `CategoryId` | `UX_Products_Sku`; `CK_Products_Price_Positive`, `CK_Products_StockQuantity_NonNegative`, `CK_Products_MinimumStockQuantity_NonNegative`; `IX_Products_CategoryId` |
+| `Customers` | `Id`, `Name nvarchar(150)`, `Email nvarchar(256)?`, `Phone nvarchar(32)?`, `Address nvarchar(500)?` | — |
+| `Suppliers` | `Id`, `CompanyName nvarchar(200)`, `Email?`, `Phone?`, `Address?` | — |
+| `Orders` | `Id`, `OrderNumber nvarchar(32)`, `Type`, `Status`, `OrderDate datetime2`, `TotalAmount decimal(18,2)`, `CustomerId?`, `SupplierId?`, `CreatedByUserId nvarchar(450)?` | `UX_Orders_OrderNumber`; `CK_Orders_Type_Valid`, `CK_Orders_Status_Valid`, `CK_Orders_TotalAmount_Positive`, `CK_Orders_PartyMatchesType`; `IX_Orders_Type_Status_OrderDate`, taraf ve kullanıcı FK indeksleri |
+| `OrderItems` | `Id`, `OrderId`, `ProductId`, `Quantity int`, `UnitPrice decimal(18,2)` | `UX_OrderItems_OrderId_ProductId`; `CK_OrderItems_Quantity_Positive`, `CK_OrderItems_UnitPrice_Positive` |
+| `StockMovements` | `Id`, `OrderId`, `ProductId`, `Type`, `Quantity int`, `Description nvarchar(500)`, `MovementDate datetime2` | `CK_StockMovements_Type_Valid`, `CK_StockMovements_Quantity_Positive`; `IX_StockMovements_ProductId_MovementDate`, `IX_StockMovements_OrderId` |
+
+SQL constraint'leri tek satır/tek tablo bütünlüğünü korur. En az bir kalem, fiyat snapshot'ı, toplam hesabı, terminal durumlar ve atomik onay Service katmanındadır.
+
+## 5. Uygulanan Akışlar
+
+```text
+Tarayıcı ──▶ Controller (model binding + ViewModel doğrulama + [Authorize(Roles)])
+               └─▶ I<Domain>Service ──▶ ApplicationDbContext ──▶ SQL Server
+               ◀── ServiceResult<T> ── (Validation | NotFound | BusinessRule)
+            ◀── View / Redirect / 400 / 404 / 409 / 500
+
+Confirm (OrdersController POST, yalnız Admin)
+  └─▶ OrderService.ConfirmDraftAsync
+        ├─ siparişi kalemler + ürünlerle yükle; var mı, Draft mı?
+        ├─ taraf / kalem / miktar / fiyat doğrulaması
+        ├─ OrderStockConfirmationPlanner → yeni stoklar (Sale: yetersizse ret)
+        └─ BeginTransaction → stokları uygula + StockIn/StockOut ekle + Status=Confirmed
+             → tek SaveChangesAsync → Commit (hata: Rollback, sipariş Draft kalır)
+```
+
+## 6. Doğrulanmış Taban Çizgisi
+
+- **Build (2 Aralık 2026):** `dotnet build StockFlow.slnx --no-restore` → 0 hata. Uyarılar: geçişli `System.Security.Cryptography.Pkcs` 9.0.11 için NU1902 (orta) ve NU1903 (yüksek) güvenlik bildirimleri.
+- **Testler:** 235 `[Fact]`/`[Theory]` metodu (teori vakalarıyla ~303 test). Son tam yeşil koşu LocalDB üzerinde raporlanmıştır; ilişkisel testler kurulu ve çalışan `(localdb)\MSSQLLocalDB` gerektirir. Bu makinede LocalDB otomatik örnek hatası daha önce görülmüştür — testleri çalıştırmadan "geçti" deme.
+
+## 7. Bilinen Boşluklar (koddaki durum)
+
+[DESIGN.md §10.2](DESIGN.md#102-bilinen-sınırlar) sınırlarına ek olarak:
+
+- Controller'lar arasında tekrar eden yardımcılar (`NotFoundView`, `GetLocalReturnUrl`, hata modeli) ve 6 ayrı `NotFound.cshtml`; `Customer`/`Supplier` Service ve controller'ları yapısal olarak benzer.
+- UI'da teknik ad sızıntıları (`StockIn`/`StockOut`, `OrderService` ifadeleri) ve stok hareketi filtresinde ham ID girişi.
+- `Home/Privacy` şablon artığı ve `StockFlow/ApplicationDbContext.dgml` diyagram dosyası depoda.
+- Uygulama migration'ları otomatik uygulamaz; çalışma için dört `IdentitySeed` değeri ve bağlantı dizesi zorunludur.

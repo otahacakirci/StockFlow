@@ -1,0 +1,33 @@
+---
+trigger: glob
+globs: "StockFlow/Controllers/**, StockFlow/Views/**, StockFlow/ViewModels/**, StockFlow/ModelBinding/**, StockFlow/wwwroot/js/**, StockFlow/wwwroot/css/**"
+description: "MVC sunum katmanı: ince controller, ServiceResult→HTTP eşlemesi, rol yetkisi, antiforgery, ViewModel sınırı, Türkçe UI ve tr-TR biçimlendirme."
+---
+
+# Web / MVC Kuralları
+
+## İnce Controller (DESIGN §3.2, ARCH-01, ARCH-02)
+- Controller `ApplicationDbContext` enjekte etmez ve iş kuralı içermez; model binding, ViewModel doğrulama, Service çağrısı ve sonuç seçimi yapar.
+- Entity tipleri action parametresi veya View modeli olamaz; giriş için `*InputModel`, çıkış için `*ViewModel`/`*PageViewModel` kullan (`docs/GLOSSARY.md` §5).
+- Sunucunun hesapladığı değerler (`UnitPrice`, `TotalAmount`, edit sırasında `StockQuantity`) POST modeline **eklenmez**; istemciden gelse bile bağlanamamalıdır (AC-05).
+
+## ServiceResult → HTTP eşlemesi (NFR-ERR-01, NFR-ERR-02, FR-UX-02)
+- `Validation` → `ModelState`'e alan bazlı hata + aynı form, HTTP 400; girilen değerler ve seçim listeleri yeniden yüklenir (FR-PARTY-05).
+- `NotFound` → ilgili domain listesine dönüş bağlantısı veren güvenli 404 görünümü.
+- `BusinessRule` → güncel veriyle yeniden oluşturulmuş onay/detay görünümü, HTTP 409.
+- Beklenmeyen tipli sonuç → güvenli 500 görünümü. Gerçek exception'ları `try/catch` ile yutma; merkezi middleware'e bırak.
+- Hata kodundan form alanına eşleme gerekiyorsa domain'in `*ServiceErrorCodes` sabitlerini kullan; metin karşılaştırma yapma.
+
+## Yetki ve güvenlik (DESIGN §4, SEC-01…SEC-06)
+- Rol kontrolü her zaman `[Authorize(Roles = AppRoles.Admin)]` gibi endpoint seviyesinde yapılır; UI'da gizleme yalnızca deneyim içindir. Rol adı string literal yazılmaz, `AppRoles` kullanılır.
+- Global fallback policy kimlik ister; yeni anonim uç yalnızca bilinçli `[AllowAnonymous]` ile açılır.
+- Durum değiştiren her işlem `[HttpPost]` + `[ValidateAntiForgeryToken]`; GET yalnızca onay sayfası üretir.
+- Dönüş/iptal URL'leri yalnız `Url.IsLocalUrl` geçen değerlerdir; aksi hâlde filtresiz listeye düş.
+- Kullanıcıya teknik ayrıntı, stack trace, SQL hatası veya kimlik doğrulama ipucu gösterme (SEC-05, FR-UX-03).
+
+## Arayüz ve metin (DESIGN §5.6–§5.8)
+- Bütün görünen metinler doğal Türkçedir; enum ve sınıf adlarını gösterme, `docs/GLOSSARY.md` §2 UI etiketlerini kullan.
+- Parasal tutarlar `tr-TR` + Türk lirası; tarih/saatler UTC olduğu açıkça belirtilerek gösterilir.
+- Liste ekranlarında filtre, sıralama ve sayfa boyutu (10/20/50/100) sayfa bağlantılarında korunur (FR-QUERY-04).
+- Ondalık girdiler `TurkishDecimalModelBinder` + `wwwroot/js/stockflow-validation.js` ile virgüllü kabul edilir; belirsiz (nokta/binlik ayırıcılı) değer Service'e ulaşmadan reddedilir.
+- Admin'e özel eylem düğmeleri Employee için hiç render edilmez; silinemeyecek kayıtta (geçmişi olan) silme kontrolü gösterilmez.
