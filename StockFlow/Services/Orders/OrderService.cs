@@ -69,10 +69,14 @@ internal sealed class OrderService : IOrderService
 
         if (!validation.IsSuccess)
         {
-            logger.LogWarning(
-                "Draft order creation rejected with error code {ErrorCode}.",
-                validation.Error!.Code);
-            return ServiceResult<OrderMutationResult>.Failure(validation.Error!);
+            foreach (var error in validation.Errors)
+            {
+                logger.LogWarning(
+                    "Draft order creation rejected with error code {ErrorCode}.",
+                    error.Code);
+            }
+
+            return ServiceResult<OrderMutationResult>.Failure(validation.Errors);
         }
 
         var validatedDraft = validation.Value!;
@@ -128,13 +132,17 @@ internal sealed class OrderService : IOrderService
 
                 if (!validation.IsSuccess)
                 {
-                    logger.LogWarning(
-                        "Draft order {OrderId} update rejected with error code {ErrorCode}.",
-                        order.Id,
-                        validation.Error!.Code);
+                    foreach (var error in validation.Errors)
+                    {
+                        logger.LogWarning(
+                            "Draft order {OrderId} update rejected with error code {ErrorCode}.",
+                            order.Id,
+                            error.Code);
+                    }
+
                     return await RollbackFailureAsync(
                         transaction,
-                        ServiceResult<OrderMutationResult>.Failure(validation.Error!),
+                        ServiceResult<OrderMutationResult>.Failure(validation.Errors),
                         cancellationToken);
                 }
 
@@ -197,12 +205,12 @@ internal sealed class OrderService : IOrderService
 
                 var stockDecision = stockConfirmationPlanner.CreatePlan(
                     order.Type,
-                    order.Items.Select(ToStockConfirmationItem).ToList());
+                    order.Items.OrderBy(item => item.Id).Select(ToStockConfirmationItem).ToList());
                 if (!stockDecision.IsApproved)
                 {
                     return await RollbackFailureAsync(
                         transaction,
-                        CreateStockPlanningFailure(order.Id, stockDecision.Failure!),
+                        CreateStockPlanningFailure(order.Id, stockDecision.Failures),
                         cancellationToken);
                 }
 
@@ -462,30 +470,41 @@ internal sealed class OrderService : IOrderService
     {
         return new OrderStockConfirmationItem(
             item.ProductId,
+            item.Product.Name,
+            item.Product.Sku,
             item.Quantity,
             item.Product.StockQuantity);
     }
 
     private ServiceResult<OrderMutationResult> CreateStockPlanningFailure(
         int orderId,
-        OrderStockConfirmationFailure failure)
+        IReadOnlyList<OrderStockConfirmationFailure> failures)
     {
-        logger.LogWarning(
-            "Order {OrderId} confirmation stock planning rejected with error code {ErrorCode} for product {ProductId}: requested {RequestedQuantity}, available {AvailableQuantity}.",
-            orderId,
-            failure.ErrorCode,
-            failure.ProductId,
-            failure.RequestedQuantity,
-            failure.AvailableQuantity);
+        foreach (var failure in failures)
+        {
+            logger.LogWarning(
+                "Order {OrderId} confirmation stock planning rejected with error code {ErrorCode} for product {ProductId}: requested {RequestedQuantity}, available {AvailableQuantity}.",
+                orderId,
+                failure.ErrorCode,
+                failure.ProductId,
+                failure.RequestedQuantity,
+                failure.AvailableQuantity);
+        }
 
-        var message = failure.ErrorCode == OrderServiceErrorCodes.InsufficientStock
-            ? "Siparişteki ürünlerden en az biri için yeterli stok bulunmuyor."
-            : "Onay işlemi ürün stok miktarını desteklenen aralığın dışına çıkarıyor.";
+        return ServiceResult<OrderMutationResult>.Failure(
+            failures.Select(ToStockPlanningError).ToList());
+    }
 
-        return Failure(
+    private static ServiceError ToStockPlanningError(OrderStockConfirmationFailure failure)
+    {
+        var reason = failure.ErrorCode == OrderServiceErrorCodes.InsufficientStock
+            ? "yeterli stok bulunmuyor"
+            : "onay, stok miktarını desteklenen aralığın dışına çıkarıyor";
+
+        return CreateError(
             ServiceErrorCategory.BusinessRule,
             failure.ErrorCode,
-            message);
+            $"{failure.ProductName} (SKU: {failure.Sku}) için {reason}: istenen {failure.RequestedQuantity}, mevcut {failure.AvailableQuantity}.");
     }
 
     // Yalnız bütün stok satırları planlandıktan sonra tracked entity mutation'ını başlatır.
@@ -562,82 +581,145 @@ internal sealed class OrderService : IOrderService
         IReadOnlyDictionary<int, decimal>? existingPrices,
         CancellationToken cancellationToken)
     {
-        var shapeError = ValidateDraftInputShape(input);
-        if (shapeError is not null)
+        var shapeErrors = ValidateDraftInputShape(input);
+        if (shapeErrors.Count > 0)
         {
-            return ServiceResult<ValidatedDraft>.Failure(shapeError);
+            return ServiceResult<ValidatedDraft>.Failure(shapeErrors);
         }
 
-        var partyValidation = await ValidateInputPartyAsync(input, cancellationToken);
-        if (partyValidation is not null)
+        var referenceErrors = new List<ServiceError>();
+        var partyError = await ValidateInputPartyExistsAsync(input, cancellationToken);
+        if (partyError is not null)
         {
-            return ServiceResult<ValidatedDraft>.Failure(partyValidation);
+            referenceErrors.Add(partyError);
         }
 
         var productIds = input.Items.Select(item => item.ProductId).ToList();
         var products = await LoadProductPricesAsync(productIds, cancellationToken);
-        if (products.Count != productIds.Count)
+        for (var index = 0; index < productIds.Count; index++)
         {
-            return DraftFailure(
-                ServiceErrorCategory.NotFound,
-                ProductServiceErrorCodes.ProductNotFound,
-                "Sipariş kalemlerinden en az birine ait ürün bulunamadı.");
+            if (!products.ContainsKey(productIds[index]))
+            {
+                referenceErrors.Add(CreateError(
+                    ServiceErrorCategory.NotFound,
+                    ProductServiceErrorCodes.ProductNotFound,
+                    $"{index + 1}. sipariş kalemine ait ürün bulunamadı.",
+                    ItemField(index, nameof(OrderItemInputModel.ProductId))));
+            }
+        }
+
+        if (referenceErrors.Count > 0)
+        {
+            return ServiceResult<ValidatedDraft>.Failure(referenceErrors);
         }
 
         return ValidatePricesAndBuildDraft(input.Items, products, existingPrices);
     }
 
-    private static ServiceError? ValidateDraftInputShape(OrderDraftInputModel? input)
+    // Veritabanına gitmeden belirlenebilen bütün alan hatalarını birlikte toplar (NFR-ERR-06).
+    private static IReadOnlyList<ServiceError> ValidateDraftInputShape(OrderDraftInputModel? input)
     {
         if (input is null)
         {
-            return CreateError(
-                ServiceErrorCategory.Validation,
-                OrderServiceErrorCodes.InputRequired,
-                "Sipariş bilgileri zorunludur.");
+            return
+            [
+                CreateError(
+                    ServiceErrorCategory.Validation,
+                    OrderServiceErrorCodes.InputRequired,
+                    "Sipariş bilgileri zorunludur.")
+            ];
         }
 
+        var errors = new List<ServiceError>();
         if (!Enum.IsDefined(typeof(OrderType), input.Type))
         {
-            return CreateError(
+            errors.Add(CreateError(
                 ServiceErrorCategory.Validation,
                 OrderServiceErrorCodes.InvalidOrderType,
-                "Sipariş türü geçersizdir.");
+                "Sipariş türü geçersizdir.",
+                nameof(OrderDraftInputModel.Type)));
+        }
+        else if (ValidateInputPartyShape(input) is { } partyError)
+        {
+            errors.Add(partyError);
         }
 
-        if (input.Items is null || input.Items.Count == 0)
+        AddItemShapeErrors(input.Items, errors);
+        return errors;
+    }
+
+    private static ServiceError? ValidateInputPartyShape(OrderDraftInputModel input)
+    {
+        if (input.Type == OrderType.Sale)
         {
-            return CreateError(
+            return input.CustomerId is null or <= 0 || input.SupplierId is not null
+                ? CreateError(
+                    ServiceErrorCategory.Validation,
+                    OrderServiceErrorCodes.InvalidParty,
+                    "Satış siparişi yalnızca geçerli bir müşteri içermelidir.",
+                    nameof(OrderDraftInputModel.CustomerId))
+                : null;
+        }
+
+        return input.SupplierId is null or <= 0 || input.CustomerId is not null
+            ? CreateError(
+                ServiceErrorCategory.Validation,
+                OrderServiceErrorCodes.InvalidParty,
+                "Satın alma siparişi yalnızca geçerli bir tedarikçi içermelidir.",
+                nameof(OrderDraftInputModel.SupplierId))
+            : null;
+    }
+
+    private static void AddItemShapeErrors(
+        IReadOnlyList<OrderItemInputModel>? items,
+        List<ServiceError> errors)
+    {
+        if (items is null || items.Count == 0)
+        {
+            errors.Add(CreateError(
                 ServiceErrorCategory.Validation,
                 OrderServiceErrorCodes.ItemsRequired,
-                "Sipariş en az bir kalem içermelidir.");
+                "Sipariş en az bir kalem içermelidir.",
+                nameof(OrderDraftInputModel.Items)));
+            return;
         }
 
-        if (input.Items.Any(item => item.ProductId <= 0))
+        for (var index = 0; index < items.Count; index++)
         {
-            return CreateError(
-                ServiceErrorCategory.Validation,
-                OrderServiceErrorCodes.InvalidProduct,
-                "Her sipariş kalemi geçerli bir ürün seçmelidir.");
+            if (items[index].ProductId <= 0)
+            {
+                errors.Add(CreateError(
+                    ServiceErrorCategory.Validation,
+                    OrderServiceErrorCodes.InvalidProduct,
+                    $"{index + 1}. kalem için geçerli bir ürün seçilmelidir.",
+                    ItemField(index, nameof(OrderItemInputModel.ProductId))));
+            }
+
+            if (items[index].Quantity <= 0)
+            {
+                errors.Add(CreateError(
+                    ServiceErrorCategory.Validation,
+                    OrderServiceErrorCodes.InvalidQuantity,
+                    $"{index + 1}. kalemin miktarı sıfırdan büyük olmalıdır.",
+                    ItemField(index, nameof(OrderItemInputModel.Quantity))));
+            }
         }
 
-        if (input.Items.Any(item => item.Quantity <= 0))
+        if (items.Where(item => item.ProductId > 0)
+            .GroupBy(item => item.ProductId)
+            .Any(group => group.Count() > 1))
         {
-            return CreateError(
-                ServiceErrorCategory.Validation,
-                OrderServiceErrorCodes.InvalidQuantity,
-                "Sipariş kalemi miktarı sıfırdan büyük olmalıdır.");
-        }
-
-        if (input.Items.Select(item => item.ProductId).Distinct().Count() != input.Items.Count)
-        {
-            return CreateError(
+            errors.Add(CreateError(
                 ServiceErrorCategory.Validation,
                 OrderServiceErrorCodes.DuplicateProduct,
-                "Aynı ürün siparişte birden fazla kalem olarak yer alamaz.");
+                "Aynı ürün siparişte birden fazla kalem olarak yer alamaz.",
+                nameof(OrderDraftInputModel.Items)));
         }
+    }
 
-        return null;
+    private static string ItemField(int index, string propertyName)
+    {
+        return $"{nameof(OrderDraftInputModel.Items)}[{index}].{propertyName}";
     }
 
     private async Task<IReadOnlyDictionary<int, ProductPrice>> LoadProductPricesAsync(
@@ -701,52 +783,33 @@ internal sealed class OrderService : IOrderService
         return ServiceResult<ValidatedDraft>.Success(new ValidatedDraft(validatedItems, totalAmount));
     }
 
-    private async Task<ServiceError?> ValidateInputPartyAsync(
+    // Taraf alanlarının biçimi ValidateInputPartyShape ile doğrulandıktan sonra kaydın varlığını denetler.
+    private async Task<ServiceError?> ValidateInputPartyExistsAsync(
         OrderDraftInputModel input,
         CancellationToken cancellationToken)
     {
         if (input.Type == OrderType.Sale)
         {
-            if (input.CustomerId is null or <= 0 || input.SupplierId is not null)
-            {
-                return CreateError(
-                    ServiceErrorCategory.Validation,
-                    OrderServiceErrorCodes.InvalidParty,
-                    "Satış siparişi yalnızca geçerli bir müşteri içermelidir.");
-            }
-
-            if (!await dbContext.Customers.AnyAsync(
-                    customer => customer.Id == input.CustomerId.Value,
-                    cancellationToken))
-            {
-                return CreateError(
+            return await dbContext.Customers.AnyAsync(
+                    customer => customer.Id == input.CustomerId!.Value,
+                    cancellationToken)
+                ? null
+                : CreateError(
                     ServiceErrorCategory.NotFound,
                     CustomerServiceErrorCodes.CustomerNotFound,
-                    "Sipariş için seçilen müşteri bulunamadı.");
-            }
-
-            return null;
+                    "Sipariş için seçilen müşteri bulunamadı.",
+                    nameof(OrderDraftInputModel.CustomerId));
         }
 
-        if (input.SupplierId is null or <= 0 || input.CustomerId is not null)
-        {
-            return CreateError(
-                ServiceErrorCategory.Validation,
-                OrderServiceErrorCodes.InvalidParty,
-                "Satın alma siparişi yalnızca geçerli bir tedarikçi içermelidir.");
-        }
-
-        if (!await dbContext.Suppliers.AnyAsync(
-                supplier => supplier.Id == input.SupplierId.Value,
-                cancellationToken))
-        {
-            return CreateError(
+        return await dbContext.Suppliers.AnyAsync(
+                supplier => supplier.Id == input.SupplierId!.Value,
+                cancellationToken)
+            ? null
+            : CreateError(
                 ServiceErrorCategory.NotFound,
                 SupplierServiceErrorCodes.SupplierNotFound,
-                "Sipariş için seçilen tedarikçi bulunamadı.");
-        }
-
-        return null;
+                "Sipariş için seçilen tedarikçi bulunamadı.",
+                nameof(OrderDraftInputModel.SupplierId));
     }
 
     private async Task<ServiceResult<decimal>> ValidatePersistedDraftAsync(
@@ -1000,9 +1063,10 @@ internal sealed class OrderService : IOrderService
     private static ServiceError CreateError(
         ServiceErrorCategory category,
         string code,
-        string message)
+        string message,
+        string? field = null)
     {
-        return new ServiceError(category, code, message);
+        return new ServiceError(category, code, message, field);
     }
 
     private async Task<TResult> RollbackFailureAsync<TResult>(

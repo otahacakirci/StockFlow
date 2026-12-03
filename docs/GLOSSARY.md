@@ -74,8 +74,8 @@ Değerler kalıcı sözleşmedir ([DEC-014](DECISIONS.md#dec-014--stok-hareket-d
 
 | Kavram (Türkçe) | Kod | HTTP karşılığı (MVC) |
 |---|---|---|
-| Hizmet sonucu | `ServiceResult` / `ServiceResult<T>` | — |
-| Hizmet hatası | `ServiceError(Category, Code, Message)` | — |
+| Hizmet sonucu | `ServiceResult` / `ServiceResult<T>` | Başarısızlıkta `Errors` (aynı kategoride bir veya daha çok hata); `Error` ilk hata |
+| Hizmet hatası | `ServiceError(Category, Code, Message, Field?)` | `Field`: girdi modeline göre alan yolu (ör. `Items[1].Quantity`) |
 | Doğrulama hatası | `ServiceErrorCategory.Validation` | 400 + alan bazlı form hatası |
 | Kayıt bulunamadı | `ServiceErrorCategory.NotFound` | 404 güvenli görünüm |
 | İş kuralı ihlali | `ServiceErrorCategory.BusinessRule` | 409 güncel görünüm |

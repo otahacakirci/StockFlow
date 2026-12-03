@@ -528,6 +528,76 @@ public sealed class OrdersControllerTests
     }
 
     [Fact]
+    public async Task ConfirmPost_WhenServiceReturnsSeveralStockErrors_ShowsEveryOne()
+    {
+        var detail = CreateDetail(OrderStatus.Draft);
+        var queryService = new StubOrderQueryService
+        {
+            GetByIdHandler = (_, _) => Task.FromResult(
+                ServiceResult<OrderDetailViewModel>.Success(detail))
+        };
+        var orderService = new StubOrderService
+        {
+            ConfirmHandler = (_, _) => Task.FromResult(
+                ServiceResult<OrderMutationResult>.Failure(
+                [
+                    new ServiceError(
+                        ServiceErrorCategory.BusinessRule,
+                        OrderServiceErrorCodes.InsufficientStock,
+                        "Birinci ürün eksik."),
+                    new ServiceError(
+                        ServiceErrorCategory.BusinessRule,
+                        OrderServiceErrorCodes.InsufficientStock,
+                        "İkinci ürün eksik.")
+                ]))
+        };
+        var controller = CreateController(queryService, orderService);
+
+        var actionResult = await controller.ConfirmConfirmed(detail.Id, CancellationToken.None);
+
+        Assert.Equal(nameof(OrdersController.Confirm), Assert.IsType<ViewResult>(actionResult).ViewName);
+        Assert.Equal(StatusCodes.Status409Conflict, controller.Response.StatusCode);
+        Assert.Equal(
+            ["Birinci ürün eksik.", "İkinci ürün eksik."],
+            controller.ModelState[string.Empty]!.Errors.Select(error => error.ErrorMessage));
+    }
+
+    [Fact]
+    public async Task CreatePost_WhenServiceReturnsSeveralFieldErrors_MapsEachToItsField()
+    {
+        var orderService = new StubOrderService
+        {
+            CreateHandler = (_, _, _) => Task.FromResult(
+                ServiceResult<OrderMutationResult>.Failure(
+                [
+                    new ServiceError(
+                        ServiceErrorCategory.Validation,
+                        OrderServiceErrorCodes.InvalidParty,
+                        "Taraf hatası.",
+                        "CustomerId"),
+                    new ServiceError(
+                        ServiceErrorCategory.Validation,
+                        OrderServiceErrorCodes.InvalidQuantity,
+                        "Miktar hatası.",
+                        "Items[0].Quantity"),
+                    // Alan adı taşımayan hata, hata kodundan alana eşlenir.
+                    new ServiceError(
+                        ServiceErrorCategory.Validation,
+                        OrderServiceErrorCodes.DuplicateProduct,
+                        "Yinelenen ürün.")
+                ]))
+        };
+        var controller = CreateController(new StubOrderQueryService(), orderService);
+
+        var actionResult = await controller.Create(ValidSaleInput(), CancellationToken.None);
+
+        Assert.IsType<ViewResult>(actionResult);
+        Assert.Equal("Taraf hatası.", Assert.Single(controller.ModelState["Input.CustomerId"]!.Errors).ErrorMessage);
+        Assert.Equal("Miktar hatası.", Assert.Single(controller.ModelState["Input.Items[0].Quantity"]!.Errors).ErrorMessage);
+        Assert.Equal("Yinelenen ürün.", Assert.Single(controller.ModelState["Input.Items"]!.Errors).ErrorMessage);
+    }
+
+    [Fact]
     public async Task CancelPost_WhenServiceReturnsNotFound_ReturnsSafeNotFoundView()
     {
         var orderService = new StubOrderService

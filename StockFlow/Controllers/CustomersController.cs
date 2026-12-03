@@ -72,7 +72,7 @@ public sealed class CustomersController(
 
         if (result.Error?.Category == ServiceErrorCategory.Validation)
         {
-            AddValidationError(result.Error);
+            AddValidationErrors(result.Errors);
             return View(input);
         }
 
@@ -134,7 +134,7 @@ public sealed class CustomersController(
 
         if (result.Error?.Category == ServiceErrorCategory.Validation)
         {
-            AddValidationError(result.Error, nameof(CustomerEditPageViewModel.Input));
+            AddValidationErrors(result.Errors, nameof(CustomerEditPageViewModel.Input));
             return View(page);
         }
 
@@ -201,9 +201,17 @@ public sealed class CustomersController(
         return UnexpectedFailure("delete", result.Error, id);
     }
 
-    private void AddValidationError(ServiceError error, string? prefix = null)
+    private void AddValidationErrors(IReadOnlyList<ServiceError> errors, string? prefix = null)
     {
-        var key = error.Code switch
+        foreach (var error in errors)
+        {
+            AddValidationError(error, prefix);
+        }
+    }
+
+    private void AddValidationError(ServiceError error, string? prefix)
+    {
+        var key = error.Field ?? error.Code switch
         {
             CustomerServiceErrorCodes.NameRequired or CustomerServiceErrorCodes.NameTooLong =>
                 nameof(CustomerInputModel.Name),

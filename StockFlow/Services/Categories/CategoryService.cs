@@ -242,7 +242,8 @@ internal sealed class CategoryService(
             return CreateError(
                 ServiceErrorCategory.Validation,
                 CategoryServiceErrorCodes.NameRequired,
-                "Kategori adı zorunludur.");
+                "Kategori adı zorunludur.",
+                nameof(CategoryInputModel.Name));
         }
 
         if (normalizedName.Length > MaximumNameLength)
@@ -250,7 +251,8 @@ internal sealed class CategoryService(
             return CreateError(
                 ServiceErrorCategory.Validation,
                 CategoryServiceErrorCodes.NameTooLong,
-                $"Kategori adı en fazla {MaximumNameLength} karakter olabilir.");
+                $"Kategori adı en fazla {MaximumNameLength} karakter olabilir.",
+                nameof(CategoryInputModel.Name));
         }
 
         return null;
@@ -280,9 +282,10 @@ internal sealed class CategoryService(
     private static ServiceError CreateError(
         ServiceErrorCategory category,
         string code,
-        string message)
+        string message,
+        string? field = null)
     {
-        return new ServiceError(category, code, message);
+        return new ServiceError(category, code, message, field);
     }
 
     private sealed record NormalizedCategoryListQuery(

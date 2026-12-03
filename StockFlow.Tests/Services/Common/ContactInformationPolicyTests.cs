@@ -73,6 +73,25 @@ public sealed class ContactInformationPolicyTests
             "Adres en fazla 500 karakter olabilir.");
     }
 
+    [Fact]
+    public void ValidateAndNormalize_ReportsOneErrorForEveryInvalidField()
+    {
+        var result = ContactInformationPolicy.ValidateAndNormalize(
+            "invalid-email",
+            new string('1', 33),
+            new string('a', 501),
+            ErrorCodes);
+
+        Assert.False(result.IsSuccess);
+        Assert.Equal(
+            [
+                (ErrorCodes.EmailInvalid, "Email"),
+                (ErrorCodes.PhoneTooLong, "Phone"),
+                (ErrorCodes.AddressTooLong, "Address")
+            ],
+            result.Errors.Select(error => (error.Code, error.Field!)));
+    }
+
     private static void AssertFailure(
         ServiceResult<NormalizedContactInformation> result,
         string code,

@@ -26,44 +26,51 @@ internal static class ContactInformationPolicy
             NormalizeOptional(phone),
             NormalizeOptional(address));
 
+        // Her alan bağımsız doğrulanır; alan başına en fazla bir hata üretilir.
+        var errors = new List<ServiceError>();
         if (normalizedContact.Email?.Length > MaximumEmailLength)
         {
-            return Failure(
+            errors.Add(Error(
                 errorCodes.EmailTooLong,
-                $"E-posta adresi en fazla {MaximumEmailLength} karakter olabilir.");
+                $"E-posta adresi en fazla {MaximumEmailLength} karakter olabilir.",
+                nameof(NormalizedContactInformation.Email)));
         }
-
-        if (normalizedContact.Email is not null
+        else if (normalizedContact.Email is not null
             && !EmailValidator.IsValid(normalizedContact.Email))
         {
-            return Failure(
+            errors.Add(Error(
                 errorCodes.EmailInvalid,
-                "Geçerli bir e-posta adresi girilmelidir.");
+                "Geçerli bir e-posta adresi girilmelidir.",
+                nameof(NormalizedContactInformation.Email)));
         }
 
         if (normalizedContact.Phone?.Length > MaximumPhoneLength)
         {
-            return Failure(
+            errors.Add(Error(
                 errorCodes.PhoneTooLong,
-                $"Telefon numarası en fazla {MaximumPhoneLength} karakter olabilir.");
+                $"Telefon numarası en fazla {MaximumPhoneLength} karakter olabilir.",
+                nameof(NormalizedContactInformation.Phone)));
         }
-
-        if (normalizedContact.Phone is not null
+        else if (normalizedContact.Phone is not null
             && !PhoneValidator.IsValid(normalizedContact.Phone))
         {
-            return Failure(
+            errors.Add(Error(
                 errorCodes.PhoneInvalid,
-                "Geçerli bir telefon numarası girilmelidir.");
+                "Geçerli bir telefon numarası girilmelidir.",
+                nameof(NormalizedContactInformation.Phone)));
         }
 
         if (normalizedContact.Address?.Length > MaximumAddressLength)
         {
-            return Failure(
+            errors.Add(Error(
                 errorCodes.AddressTooLong,
-                $"Adres en fazla {MaximumAddressLength} karakter olabilir.");
+                $"Adres en fazla {MaximumAddressLength} karakter olabilir.",
+                nameof(NormalizedContactInformation.Address)));
         }
 
-        return ServiceResult<NormalizedContactInformation>.Success(normalizedContact);
+        return errors.Count > 0
+            ? ServiceResult<NormalizedContactInformation>.Failure(errors)
+            : ServiceResult<NormalizedContactInformation>.Success(normalizedContact);
     }
 
     private static string? NormalizeOptional(string? value)
@@ -71,14 +78,9 @@ internal static class ContactInformationPolicy
         return string.IsNullOrWhiteSpace(value) ? null : value.Trim();
     }
 
-    private static ServiceResult<NormalizedContactInformation> Failure(
-        string code,
-        string message)
+    private static ServiceError Error(string code, string message, string field)
     {
-        return ServiceResult<NormalizedContactInformation>.Failure(new ServiceError(
-            ServiceErrorCategory.Validation,
-            code,
-            message));
+        return new ServiceError(ServiceErrorCategory.Validation, code, message, field);
     }
 }
 

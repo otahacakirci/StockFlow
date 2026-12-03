@@ -72,7 +72,7 @@ public sealed class SuppliersController(
 
         if (result.Error?.Category == ServiceErrorCategory.Validation)
         {
-            AddValidationError(result.Error);
+            AddValidationErrors(result.Errors);
             return View(input);
         }
 
@@ -134,7 +134,7 @@ public sealed class SuppliersController(
 
         if (result.Error?.Category == ServiceErrorCategory.Validation)
         {
-            AddValidationError(result.Error, nameof(SupplierEditPageViewModel.Input));
+            AddValidationErrors(result.Errors, nameof(SupplierEditPageViewModel.Input));
             return View(page);
         }
 
@@ -199,9 +199,17 @@ public sealed class SuppliersController(
         return UnexpectedFailure("delete", result.Error, id);
     }
 
-    private void AddValidationError(ServiceError error, string? prefix = null)
+    private void AddValidationErrors(IReadOnlyList<ServiceError> errors, string? prefix = null)
     {
-        var key = error.Code switch
+        foreach (var error in errors)
+        {
+            AddValidationError(error, prefix);
+        }
+    }
+
+    private void AddValidationError(ServiceError error, string? prefix)
+    {
+        var key = error.Field ?? error.Code switch
         {
             SupplierServiceErrorCodes.CompanyNameRequired
                 or SupplierServiceErrorCodes.CompanyNameTooLong =>

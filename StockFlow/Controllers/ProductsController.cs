@@ -92,7 +92,7 @@ public sealed class ProductsController(
 
         if (IsFormError(result.Error))
         {
-            AddValidationError(result.Error!);
+            AddValidationErrors(result.Errors);
             Response.StatusCode = StatusCodes.Status400BadRequest;
             return await CreateFormViewAsync(
                 input,
@@ -172,7 +172,7 @@ public sealed class ProductsController(
 
         if (IsFormError(result.Error))
         {
-            AddValidationError(result.Error!);
+            AddValidationErrors(result.Errors);
             Response.StatusCode = StatusCodes.Status400BadRequest;
             return await ReloadEditFormAsync(
                 id,
@@ -322,9 +322,17 @@ public sealed class ProductsController(
         return Url.Action(nameof(Index)) ?? "/Products";
     }
 
+    private void AddValidationErrors(IReadOnlyList<ServiceError> errors)
+    {
+        foreach (var error in errors)
+        {
+            AddValidationError(error);
+        }
+    }
+
     private void AddValidationError(ServiceError error)
     {
-        var key = error.Code switch
+        var key = error.Field ?? error.Code switch
         {
             ProductServiceErrorCodes.NameRequired or ProductServiceErrorCodes.NameTooLong =>
                 nameof(ProductCreateInputModel.Name),

@@ -173,6 +173,36 @@ public sealed class SuppliersControllerTests
     }
 
     [Fact]
+    public async Task CreateAndEdit_WhenServiceRejectsSeveralFields_AddsEveryErrorInOneResponse()
+    {
+        ServiceError[] errors =
+        [
+            new(ServiceErrorCategory.Validation, SupplierServiceErrorCodes.CompanyNameRequired, "Ad geçersiz.", "CompanyName"),
+            new(ServiceErrorCategory.Validation, SupplierServiceErrorCodes.EmailInvalid, "E-posta geçersiz.", "Email"),
+            // Alan adı taşımayan hata, hata kodundan alana eşlenir.
+            new(ServiceErrorCategory.Validation, SupplierServiceErrorCodes.PhoneInvalid, "Telefon geçersiz.")
+        ];
+        var service = new StubSupplierService
+        {
+            CreateHandler = (_, _) => Task.FromResult(ServiceResult<SupplierViewModel>.Failure(errors)),
+            UpdateHandler = (_, _, _) => Task.FromResult(ServiceResult<SupplierViewModel>.Failure(errors))
+        };
+        var createController = CreateController(service);
+        var editController = CreateController(service);
+
+        await createController.Create(ValidInput(), CancellationToken.None);
+        await editController.Edit(5, "/Suppliers", ValidInput(), CancellationToken.None);
+
+        foreach (var (controller, prefix) in new[] { (createController, ""), (editController, "Input.") })
+        {
+            Assert.Equal(3, controller.ModelState.ErrorCount);
+            Assert.Equal("Ad geçersiz.", Assert.Single(controller.ModelState[prefix + "CompanyName"]!.Errors).ErrorMessage);
+            Assert.Equal("E-posta geçersiz.", Assert.Single(controller.ModelState[prefix + "Email"]!.Errors).ErrorMessage);
+            Assert.Equal("Telefon geçersiz.", Assert.Single(controller.ModelState[prefix + "Phone"]!.Errors).ErrorMessage);
+        }
+    }
+
+    [Fact]
     public async Task Create_WhenSuccessful_RedirectsToDetailsAndSetsSuccessMessage()
     {
         var created = Supplier(id: 17, companyName: "New Supplier");

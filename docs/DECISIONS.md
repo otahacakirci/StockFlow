@@ -214,3 +214,14 @@ Kayıtlar hafif **ADR (Architecture Decision Record)** formatındadır; bu dosya
   - *Negatif farkı `AdjustmentOut` ile kapatmak* elendi: tutarsız veriyi sessizce "düzeltir"; sorunun kaynağı görünmez olur.
   - *İade hareketinde sipariş bağını serbest bırakmak* elendi: kısıt Faz 3'e kadar zayıf kalırdı.
   - Bedel: açılış stoklu ürün oluşturulduğu anda silinemez; yanlış girilen açılış stoğu Faz 3'teki düzeltme akışıyla giderilir.
+
+## DEC-015 · Çoklu `ServiceError` sonucu ve bütün formlarda alan hatalarının biriktirilmesi
+- **Tarih:** 2026-12-03
+- **Durum:** Onaylandı
+- **İlgili DESIGN:** §2.3 Faz 1, §5.5 (FR-STOCK-04), §8.2 (NFR-ERR-06), AC-15, AC-16, §10.1
+- **Bağlam:** `ServiceResult` tek hata taşıyordu ve onay reddi eksik ürün bilgisini gizliyordu (#107). İş tanımı çoklu hata desteğini istiyor, ama hangi Service'lerin hataları biriktireceğini söylemiyordu.
+- **Karar:** Kategori, ürün, müşteri, tedarikçi ve sipariş taslağı doğrulamalarının tamamı alan hatalarını biriktirir (kullanıcı kararı). Sözleşme: `ServiceResult` / `ServiceResult<T>` bir `Errors` listesi taşır; `Error` ilk öğedir ve tek hatalı `Failure(ServiceError)` aynen kalır. `ServiceError` isteğe bağlı `Field` (girdi modeline göre alan yolu) alır; boşsa controller hata kodundan alana eşler. Bir sonuçtaki hatalar aynı kategoridedir.
+- **Gerekçe ve Alternatifler:**
+  - *Yalnız sipariş taslağı* ve *sipariş + ürün* kapsamları elendi: formlar arasında farklı davranış bırakırdı.
+  - *Karışık kategorili sonuç* elendi: HTTP durumu ve görünüm seçimi hataların sırasına bağlı olurdu.
+  - Bedel: farklı kategorideki hatalar (ör. biçim hatası ile bulunamayan kategori) aynı yanıtta görünmez.

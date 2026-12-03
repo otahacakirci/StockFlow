@@ -12,6 +12,7 @@ description: "MVC sunum katmanı: ince controller, ServiceResult→HTTP eşlemes
 - Sunucunun hesapladığı değerler (`UnitPrice`, `TotalAmount`, edit sırasında `StockQuantity`) POST modeline **eklenmez**; istemciden gelse bile bağlanamamalıdır (AC-05).
 
 ## ServiceResult → HTTP eşlemesi (NFR-ERR-01…04, FR-UX-02)
+- Status ve görünüm `result.Error` (ilk hata) ile seçilir; `result.Errors` içindeki **bütün** hatalar `ModelState`'e yazılır. Alan anahtarı `error.Field`, boşsa hata kodu eşlemesidir.
 - `Validation` → `ModelState`'e alan bazlı hata + aynı form, HTTP 400; girilen değerler ve seçim listeleri yeniden yüklenir (FR-PARTY-05).
 - `NotFound` → ilgili domain listesine dönüş bağlantısı veren güvenli 404 görünümü.
 - `BusinessRule` → güncel veriyle yeniden oluşturulmuş onay/detay görünümü, HTTP 409.
