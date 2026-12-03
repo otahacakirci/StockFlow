@@ -5,6 +5,8 @@ namespace StockFlow.Domain.Entities;
 /// vardır; terminal siparişte her mutasyon <see cref="DomainRule.OrderNotDraft"/> ile reddedilir (BR-STATE-01/02).
 /// Kalem birim fiyatı ürün fiyatının sunucu snapshot'ıdır ve mevcut Draft kaleminde korunur; toplam her yazımda
 /// kalemlerden yeniden hesaplanır (FR-ORD-05/06). Onay, stokları ve hareketleri tek adımda ya hep ya hiç uygular.
+/// Değiştiren metotların reddedeceği kurallar, hiçbir şeyi değiştirmeyen <c>Find*Violation(s)</c> sorgularıyla aynı
+/// koddan önceden okunabilir; Service tipli ön kontrollerini bu sorgulardan alır (DEC-018).
 /// </summary>
 public class Order
 {
@@ -47,6 +49,9 @@ public class Order
 
     public IReadOnlyCollection<StockMovement> StockMovements => stockMovements;
 
+    private StockMovementType ConfirmationMovementType =>
+        Type == OrderType.Sale ? StockMovementType.SaleOut : StockMovementType.PurchaseIn;
+
     /// <summary>
     /// Taraf, sipariş numarası ve en az bir kalemle Draft oluşturur. Her kalemin birim fiyatı ürünün güncel fiyatıdır;
     /// aynı ürün birden fazla kalemde yer alamaz. Stok değiştirmez.
@@ -59,7 +64,7 @@ public class Order
         IEnumerable<OrderLine> lines)
     {
         ArgumentNullException.ThrowIfNull(party);
-        var validatedLines = ValidateLines(lines);
+        var plannedItems = PlanItemsOrThrow(lines, draft: null, out var totalAmount);
 
         var order = new Order
         {
@@ -72,10 +77,7 @@ public class Order
                 nameof(CreatedByUserId))
         };
 
-        var plannedItems = validatedLines
-            .Select(line => new PlannedItem(line, ExistingItem: null, line.Product.Price))
-            .ToList();
-        order.TotalAmount = CalculateTotal(plannedItems);
+        order.TotalAmount = totalAmount;
         order.ApplyParty(party);
         foreach (var plannedItem in plannedItems)
         {
@@ -83,6 +85,15 @@ public class Order
         }
 
         return order;
+    }
+
+    /// <summary>
+    /// <see cref="CreateDraft"/>'ın bu satırları reddedeceği ilk kuralı (kalem yok, yinelenen ürün, miktar, birim fiyat,
+    /// toplam üst sınırı) hiçbir şey oluşturmadan döndürür; satırlar geçerliyse <c>null</c>.
+    /// </summary>
+    public static DomainRule? FindDraftViolation(IEnumerable<OrderLine> lines)
+    {
+        return PlanItems(lines, draft: null, out _, out _)?.Rule;
     }
 
     /// <summary>Draft siparişin tarafını (ve dolayısıyla türünü) değiştirir.</summary>
@@ -101,14 +112,7 @@ public class Order
     public IReadOnlyList<OrderItem> ReplaceItems(IEnumerable<OrderLine> lines)
     {
         EnsureDraft();
-        var validatedLines = ValidateLines(lines);
-
-        var plannedItems = validatedLines
-            .Select(line => FindItem(line.Product) is { } existingItem
-                ? new PlannedItem(line, existingItem, existingItem.UnitPrice)
-                : new PlannedItem(line, ExistingItem: null, line.Product.Price))
-            .ToList();
-        var totalAmount = CalculateTotal(plannedItems);
+        var plannedItems = PlanItemsOrThrow(lines, this, out var totalAmount);
 
         var retainedItems = plannedItems
             .Where(plannedItem => plannedItem.ExistingItem is not null)
@@ -138,6 +142,35 @@ public class Order
     }
 
     /// <summary>
+    /// <see cref="ReplaceItems"/>'ın bu satırları reddedeceği ilk kuralı hiçbir kalemi değiştirmeden döndürür; korunan
+    /// kalemlerin birim fiyat snapshot'ını hesaba katar. Sipariş Draft değilse <see cref="DomainRule.OrderNotDraft"/>,
+    /// satırlar geçerliyse <c>null</c>.
+    /// </summary>
+    public DomainRule? FindReplaceItemsViolation(IEnumerable<OrderLine> lines)
+    {
+        return (DraftViolation() ?? PlanItems(lines, this, out _, out _))?.Rule;
+    }
+
+    /// <summary>
+    /// Onayın her kalemde uygulayacağı stok hareketini hiçbir şeyi değiştirmeden denetler ve uygulanamayan kalemleri
+    /// kalem sırasıyla döndürür: Sale'de yetersiz stok (<see cref="DomainRule.ProductStockInsufficient"/>), Purchase'ta
+    /// stok aralığı taşması (<see cref="DomainRule.ProductStockOutOfRange"/>). Kalem ürünleri yüklü olmalıdır. Boş liste
+    /// onayın stok açısından uygulanabilir olduğunu gösterir; <see cref="Confirm"/> aynı denetimi kullanır (FR-STOCK-04).
+    /// </summary>
+    public IReadOnlyList<OrderStockViolation> FindConfirmationStockViolations()
+    {
+        EnsureItemProductsLoaded();
+        var movementType = ConfirmationMovementType;
+        var rule = movementType.IsInbound() ? DomainRule.ProductStockOutOfRange : DomainRule.ProductStockInsufficient;
+
+        return items
+            .OrderBy(item => item.Id)
+            .Where(item => !item.Product.CanAdjustStock(movementType, item.Quantity))
+            .Select(item => new OrderStockViolation(item, rule))
+            .ToList();
+    }
+
+    /// <summary>
     /// Draft siparişi onaylar: kalem ürünleri yüklü olmalıdır. Önce bütün kalemlerin stok etkisi doğrulanır; biri bile
     /// uygulanamıyorsa hiçbir ürün, hareket veya durum değişmez. Ardından her kalem için stok
     /// <see cref="StockMovementType.PurchaseIn"/> / <see cref="StockMovementType.SaleOut"/> hareketiyle değişir, toplam
@@ -155,17 +188,9 @@ public class Order
                 "Kalemi bulunmayan sipariş onaylanamaz.");
         }
 
-        if (items.Any(item => item.Product is null || item.Product.Id != item.ProductId))
+        if (FindConfirmationStockViolations() is [var firstViolation, ..])
         {
-            throw new DomainRuleViolationException(
-                DomainRule.OrderItemProductMissing,
-                "Onay için bütün kalem ürünleri yüklenmiş olmalıdır.");
-        }
-
-        var movementType = Type == OrderType.Sale ? StockMovementType.SaleOut : StockMovementType.PurchaseIn;
-        if (items.Any(item => !item.Product.CanAdjustStock(movementType, item.Quantity)))
-        {
-            throw movementType.IsInbound()
+            throw firstViolation.Rule == DomainRule.ProductStockOutOfRange
                 ? new DomainRuleViolationException(
                     DomainRule.ProductStockOutOfRange,
                     "Onay, en az bir ürünün stok miktarını desteklenen aralığın dışına çıkarıyor.")
@@ -174,9 +199,15 @@ public class Order
                     "Onay için en az bir kalemde yeterli stok bulunmuyor.");
         }
 
-        var totalAmount = CalculateTotal(items
+        var currentItems = items
             .Select(item => new PlannedItem(new OrderLine(item.Product, item.Quantity), item, item.UnitPrice))
-            .ToList());
+            .ToList();
+        if (CalculateTotal(currentItems, out var totalAmount) is { } totalViolation)
+        {
+            throw totalViolation;
+        }
+
+        var movementType = ConfirmationMovementType;
         var description = BuildMovementDescription(movementType);
         foreach (var item in items)
         {
@@ -205,13 +236,30 @@ public class Order
         stockMovements.Add(movement);
     }
 
-    private void EnsureDraft()
+    private DomainRuleViolationException? DraftViolation()
     {
-        if (Status != OrderStatus.Draft)
-        {
-            throw new DomainRuleViolationException(
+        return Status == OrderStatus.Draft
+            ? null
+            : new DomainRuleViolationException(
                 DomainRule.OrderNotDraft,
                 $"Bu işlem yalnız taslak siparişte yapılabilir; sipariş durumu {Status}.");
+    }
+
+    private void EnsureDraft()
+    {
+        if (DraftViolation() is { } violation)
+        {
+            throw violation;
+        }
+    }
+
+    private void EnsureItemProductsLoaded()
+    {
+        if (items.Any(item => item.Product is null || item.Product.Id != item.ProductId))
+        {
+            throw new DomainRuleViolationException(
+                DomainRule.OrderItemProductMissing,
+                "Stok denetimi ve onay için bütün kalem ürünleri yüklenmiş olmalıdır.");
         }
     }
 
@@ -267,47 +315,75 @@ public class Order
         return $"Sipariş {OrderNumber}: {movementName}.";
     }
 
-    // Kayıtlı ürünler kimlikle, henüz kaydedilmemiş ürünler (ör. demo seed) nesne kimliğiyle karşılaştırılır.
-    private static List<OrderLine> ValidateLines(IEnumerable<OrderLine> lines)
+    private static List<PlannedItem> PlanItemsOrThrow(
+        IEnumerable<OrderLine> lines,
+        Order? draft,
+        out decimal totalAmount)
+    {
+        return PlanItems(lines, draft, out var plannedItems, out totalAmount) is { } violation
+            ? throw violation
+            : plannedItems;
+    }
+
+    // Satırları doğrular, kalem planını ve toplamı hesaplar; hiçbir kalemi değiştirmez. İhlali fırlatmadan döndürür:
+    // değiştiren metotlar onu fırlatır, Find*Violation sorguları yalnız kuralını okur (tek kaynak). Draft verilirse
+    // korunan kalemler snapshot'ı, yeni ürünler güncel fiyatı kullanır. Kayıtlı ürünler kimlikle, henüz kaydedilmemiş
+    // ürünler (ör. demo seed) nesne kimliğiyle karşılaştırılır.
+    private static DomainRuleViolationException? PlanItems(
+        IEnumerable<OrderLine> lines,
+        Order? draft,
+        out List<PlannedItem> plannedItems,
+        out decimal totalAmount)
     {
         ArgumentNullException.ThrowIfNull(lines);
-        var validatedLines = lines.ToList();
-        if (validatedLines.Count == 0)
+        plannedItems = [];
+        totalAmount = 0;
+
+        var requestedLines = lines.ToList();
+        if (requestedLines.Count == 0)
         {
-            throw new DomainRuleViolationException(
+            return new DomainRuleViolationException(
                 DomainRule.OrderItemsRequired,
                 "Sipariş en az bir kalem içermelidir.");
         }
 
         var persistedProductIds = new HashSet<int>();
         var transientProducts = new HashSet<Product>(ReferenceEqualityComparer.Instance);
-        foreach (var line in validatedLines)
+        foreach (var line in requestedLines)
         {
             if (line.Product is null)
             {
                 throw new ArgumentException("Sipariş kaleminin ürünü belirtilmelidir.", nameof(lines));
             }
 
-            OrderItem.EnsureQuantity(line.Quantity);
+            if (OrderItem.FindQuantityViolation(line.Quantity) is { } quantityViolation)
+            {
+                return quantityViolation;
+            }
 
             var isUnique = line.Product.Id > 0
                 ? persistedProductIds.Add(line.Product.Id)
                 : transientProducts.Add(line.Product);
             if (!isUnique)
             {
-                throw new DomainRuleViolationException(
+                return new DomainRuleViolationException(
                     DomainRule.OrderDuplicateProduct,
                     "Aynı ürün siparişte birden fazla kalem olarak yer alamaz.");
             }
+
+            var existingItem = draft?.FindItem(line.Product);
+            plannedItems.Add(new PlannedItem(line, existingItem, existingItem?.UnitPrice ?? line.Product.Price));
         }
 
-        return validatedLines;
+        return CalculateTotal(plannedItems, out totalAmount);
     }
 
-    // Birim fiyatları ve toplam sınırını herhangi bir kalem değişmeden önce doğrular.
-    private static decimal CalculateTotal(IReadOnlyList<PlannedItem> plannedItems)
+    // Birim fiyatları ve toplam sınırını doğrular; ihlali fırlatmadan döndürür.
+    private static DomainRuleViolationException? CalculateTotal(
+        IReadOnlyList<PlannedItem> plannedItems,
+        out decimal totalAmount)
     {
-        decimal totalAmount = 0;
+        totalAmount = 0;
 
         try
         {
@@ -315,7 +391,7 @@ public class Order
             {
                 if (!MonetaryAmount.IsValidPositive(plannedItem.UnitPrice))
                 {
-                    throw new DomainRuleViolationException(
+                    return new DomainRuleViolationException(
                         DomainRule.OrderItemPriceInvalid,
                         "Sipariş kaleminin birim fiyatı pozitif ve saklanabilir aralıkta olmalıdır.");
                 }
@@ -325,10 +401,10 @@ public class Order
         }
         catch (OverflowException)
         {
-            throw TotalOutOfRange();
+            return TotalOutOfRange();
         }
 
-        return totalAmount > MonetaryAmount.Maximum ? throw TotalOutOfRange() : totalAmount;
+        return totalAmount > MonetaryAmount.Maximum ? TotalOutOfRange() : null;
     }
 
     private static DomainRuleViolationException TotalOutOfRange()

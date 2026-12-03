@@ -28,7 +28,7 @@
 | Açılış stoğu | `StockMovementType.OpeningBalance` | Ürün oluşturulurken başlangıç stoğu > 0 ise yazılan siparişsiz ilk hareket |
 | Stok defteri değişmezi | `StockLedgerAssertions` (test) | Her ürün için Σ(giriş) − Σ(çıkış) = `Product.StockQuantity` |
 | Atomik onay | `ConfirmDraftAsync` | Stok + hareket + durum tek transaction'da |
-| Onay planı | `OrderStockConfirmationPlanner` | DB'siz stok hesabı |
+| Onay stok denetimi | `Order.FindConfirmationStockViolations` → `OrderStockViolation` | Entity değiştirmeden uygulanamayan kalemleri döner |
 | Satır sürümü | `Product.RowVersion`, `Order.RowVersion` (`rowversion`) | EF Core concurrency token; her yazımda SQL Server değiştirir |
 | Güncelleme kilidi | `IOrderRepository.LockForUpdateAsync` / `IProductRepository.LockForUpdateAsync` → `SqlServerConcurrency.LockOrderForUpdateAsync` / `LockProductsForUpdateAsync` | `UPDLOCK, ROWLOCK`; sıra Order → Product (artan `Id`); Draft oluşturma yalnız sipariş numarası sayacını kilitler |
 | Eşzamanlılık çakışması | `SqlServerConcurrency.IsConcurrencyConflict` | RowVersion uyuşmazlığı veya SQL 1205 (deadlock kurbanı) |

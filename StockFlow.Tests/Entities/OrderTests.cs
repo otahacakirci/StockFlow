@@ -204,6 +204,98 @@ public sealed class OrderTests
     }
 
     [Fact]
+    public void FindConfirmationStockViolations_WhenEveryItemCanBeApplied_ReturnsEmpty()
+    {
+        var first = NewProduct(category, stockQuantity: 5);
+        var second = NewProduct(category, stockQuantity: 2);
+
+        Assert.Empty(NewSaleDraft(NewCustomer(), (first, 5), (second, 1)).FindConfirmationStockViolations());
+        Assert.Empty(NewPurchaseDraft(NewSupplier(), (first, 100)).FindConfirmationStockViolations());
+    }
+
+    [Fact]
+    public void FindConfirmationStockViolations_Sale_ReportsEveryShortItemInItemOrderWithoutChanges()
+    {
+        var shortFirst = NewProduct(category, stockQuantity: 1);
+        var sufficient = NewProduct(category, stockQuantity: 10);
+        var shortSecond = NewProduct(category, stockQuantity: 0);
+        var order = NewSaleDraft(NewCustomer(), (shortFirst, 2), (sufficient, 4), (shortSecond, 3));
+
+        var violations = order.FindConfirmationStockViolations();
+
+        Assert.Equal([shortFirst, shortSecond], violations.Select(violation => violation.Item.Product));
+        Assert.All(violations, violation => Assert.Equal(DomainRule.ProductStockInsufficient, violation.Rule));
+        Assert.Equal([2, 3], violations.Select(violation => violation.Item.Quantity));
+        AssertUnchangedDraft(order, (shortFirst, 1), (sufficient, 10), (shortSecond, 0));
+    }
+
+    [Fact]
+    public void FindConfirmationStockViolations_Purchase_ReportsEveryOverflowingItemWithoutChanges()
+    {
+        var nearMaximum = NewProduct(category, stockQuantity: int.MaxValue - 1);
+        var regular = NewProduct(category, stockQuantity: 3);
+        var atMaximum = NewProduct(category, stockQuantity: int.MaxValue);
+        var order = NewPurchaseDraft(NewSupplier(), (nearMaximum, 2), (regular, 50), (atMaximum, 1));
+
+        var violations = order.FindConfirmationStockViolations();
+
+        Assert.Equal([nearMaximum, atMaximum], violations.Select(violation => violation.Item.Product));
+        Assert.All(violations, violation => Assert.Equal(DomainRule.ProductStockOutOfRange, violation.Rule));
+        AssertUnchangedDraft(order, (nearMaximum, int.MaxValue - 1), (regular, 3), (atMaximum, int.MaxValue));
+    }
+
+    [Fact]
+    public void FindDraftViolation_ReturnsTheRuleCreateDraftWouldReject()
+    {
+        var product = NewProduct(category, price: 10m);
+        var expensive = NewProduct(category, price: MonetaryAmount.Maximum);
+
+        Assert.Null(Order.FindDraftViolation([new OrderLine(product, 3)]));
+        Assert.Equal(DomainRule.OrderItemsRequired, Order.FindDraftViolation([]));
+        Assert.Equal(DomainRule.OrderItemQuantityInvalid, Order.FindDraftViolation([new OrderLine(product, 0)]));
+        Assert.Equal(
+            DomainRule.OrderDuplicateProduct,
+            Order.FindDraftViolation([new OrderLine(product, 1), new OrderLine(product, 2)]));
+        Assert.Equal(DomainRule.OrderTotalOutOfRange, Order.FindDraftViolation([new OrderLine(expensive, 2)]));
+    }
+
+    [Fact]
+    public void FindReplaceItemsViolation_UsesRetainedSnapshotAndLeavesItemsUnchanged()
+    {
+        // Fiyat düzenlemesi kalıcı bir kategori kimliği ister; DB'siz testte kimlik doğrudan verilir.
+        var retained = NewProduct(categoryId: 1, price: 10m);
+        var order = NewSaleDraft(NewCustomer(), (retained, 2));
+        var originalItem = order.Items.Single();
+
+        // Korunan kalemin toplamı snapshot'tan hesaplanır; ürün fiyatı sonradan sınırına çıksa bile ihlal yoktur.
+        SetPrice(retained, MonetaryAmount.Maximum);
+        Assert.Null(order.FindReplaceItemsViolation([new OrderLine(retained, 5)]));
+
+        // Yeni ürün güncel fiyatıyla girer ve toplamı taşırır.
+        var expensive = NewProduct(category, price: MonetaryAmount.Maximum);
+        Assert.Equal(
+            DomainRule.OrderTotalOutOfRange,
+            order.FindReplaceItemsViolation([new OrderLine(retained, 1), new OrderLine(expensive, 1)]));
+
+        Assert.Same(originalItem, order.Items.Single());
+        Assert.Equal(2, originalItem.Quantity);
+        Assert.Equal(10m, originalItem.UnitPrice);
+        Assert.Equal(20m, order.TotalAmount);
+    }
+
+    [Theory]
+    [InlineData(OrderStatus.Confirmed)]
+    [InlineData(OrderStatus.Cancelled)]
+    public void FindReplaceItemsViolation_OnTerminalOrder_ReturnsOrderNotDraft(OrderStatus status)
+    {
+        var product = NewProduct(category, price: 5m, stockQuantity: 10);
+        var order = NewSaleDraft(NewCustomer(), (product, 2)).WithStatus(status, ConfirmedAt);
+
+        Assert.Equal(DomainRule.OrderNotDraft, order.FindReplaceItemsViolation([new OrderLine(product, 1)]));
+        Assert.Equal(2, order.Items.Single().Quantity);
+    }
+
+    [Fact]
     public void Cancel_MovesDraftToCancelledWithoutStockMovements()
     {
         var product = NewProduct(category, stockQuantity: 5);
@@ -275,6 +367,17 @@ public sealed class OrderTests
         Assert.Equal(movementCount, order.StockMovements.Count);
         Assert.Same(item, order.Items.Single());
         Assert.Equal(2, item.Quantity);
+    }
+
+    private static void AssertUnchangedDraft(Order order, params (Product Product, int Stock)[] expectedStocks)
+    {
+        Assert.Equal(OrderStatus.Draft, order.Status);
+        Assert.Empty(order.StockMovements);
+        foreach (var (product, stock) in expectedStocks)
+        {
+            Assert.Equal(stock, product.StockQuantity);
+            AssertLedgerMatchesStock(product);
+        }
     }
 
     private static void AssertLedgerMatchesStock(Product product)

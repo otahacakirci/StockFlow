@@ -53,11 +53,18 @@ public class OrderItem
 
     internal static void EnsureQuantity(int quantity)
     {
-        if (quantity <= 0)
+        if (FindQuantityViolation(quantity) is { } violation)
         {
-            throw new DomainRuleViolationException(
+            throw violation;
+        }
+    }
+
+    internal static DomainRuleViolationException? FindQuantityViolation(int quantity)
+    {
+        return quantity > 0
+            ? null
+            : new DomainRuleViolationException(
                 DomainRule.OrderItemQuantityInvalid,
                 "Sipariş kaleminin miktarı sıfırdan büyük olmalıdır.");
-        }
     }
 }

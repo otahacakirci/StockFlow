@@ -9,7 +9,7 @@ description: "xUnit test kuralları: Testcontainers SQL Server üzerinde izole t
 ## Test veritabanı ([DEC-011](../../docs/DECISIONS.md), NFR-TEST-01, NFR-TEST-03)
 - Veritabanına dokunan testler `SqlServerDatabaseTestBase`'den türetilir ve `CreateDbContext()` / `AddTestDbContext()` kullanır; her test, koşu başına tek SQL Server konteynerinde (`SqlServerTestContainer`) kendi `StockFlow_Tests_<guid>` veritabanını alır.
 - EF Core InMemory, SQLite, LocalDB veya geliştirme veritabanı kullanma; uygulama connection string'ini, User Secrets'ı veya ortamdan bağlantı değerini test sürecine yükleme. Bağlantı yalnızca konteynerden gelir. Docker yoksa test açıkça başarısız olmalı, atlanmamalı.
-- Veritabanı gerektirmeyen testler (saf politika, planner, ViewModel doğrulama, controller stub) veritabanı açmaz ve konteyner başlatmaz; DI kaydı gerekiyorsa `SqlServerTestDatabase.AddUninitializedDbContext` kullanılır.
+- Veritabanı gerektirmeyen testler (saf politika, Domain entity, ViewModel doğrulama, controller stub) veritabanı açmaz ve konteyner başlatmaz; DI kaydı gerekiyorsa `SqlServerTestDatabase.AddUninitializedDbContext` kullanılır.
 - Testler birbirinden bağımsızdır; paylaşılan statik durum veya sıra bağımlılığı yok.
 
 ## Hangi test türü
@@ -18,7 +18,7 @@ description: "xUnit test kuralları: Testcontainers SQL Server üzerinde izole t
 | Domain invariant'ı, durum geçişi, stok/defter kuralı | `Entities/<Entity>Tests` (DB'siz; ihlalde `DomainRule` ve entity'nin değişmediği doğrulanır) |
 | Service iş kuralı / sorgu | `Services/<Domain>ServiceTests` — ilişkisel, gerçek constraint ve transaction ile; Service'i `Infrastructure/TestServices` ile gerçek port implementasyonlarıyla kur |
 | ViewModel ↔ DTO eşlemesi | `Mapping/ViewModelMappingTests` (DB'siz; yeni eşleyici ve alan otomatik taranır, alt küme eşlemesine ayrı test) |
-| Saf hesap/politika | DB'siz birim testi (`OrderStockConfirmationPlannerTests`, `Services/Common/*`) |
+| Saf hesap/politika | DB'siz birim testi (`Services/Common/*`) |
 | ViewModel doğrulaması | `ViewModels/<Domain>/*InputModelTests` |
 | Controller sonuç/hata eşlemesi, yetki öznitelikleri | `Controllers/*ControllerTests` (stub Service) |
 | Gerçek pipeline davranışı (auth, antiforgery, routing, 404/500) | `Integration/MvcAcceptanceTests` + `StockFlowWebApplicationFactory` |

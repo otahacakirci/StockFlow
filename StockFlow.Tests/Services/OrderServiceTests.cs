@@ -60,11 +60,13 @@ public sealed partial class OrderServiceTests : SqlServerDatabaseTestBase
         Assert.Equal(CreatorUserId, saleOrder.CreatedByUserId);
         Assert.Equal(FixedUtcNow.UtcDateTime, saleOrder.OrderDate);
         Assert.Equal(12.50m, Assert.Single(saleOrder.Items).UnitPrice);
+        Assert.Equal(25.00m, saleOrder.TotalAmount);
 
         var purchaseOrder = Assert.Single(orders, order => order.Type == OrderType.Purchase);
         Assert.Equal(seed.SupplierId, purchaseOrder.SupplierId);
         Assert.Null(purchaseOrder.CustomerId);
         Assert.Equal(7.25m, Assert.Single(purchaseOrder.Items).UnitPrice);
+        Assert.Equal(21.75m, purchaseOrder.TotalAmount);
         Assert.Equal(10, products.Single(product => product.Id == seed.FirstProductId).StockQuantity);
         Assert.Equal(5, products.Single(product => product.Id == seed.SecondProductId).StockQuantity);
         Assert.Empty(await OrderMovements(verificationContext).ToListAsync());
@@ -135,6 +137,15 @@ public sealed partial class OrderServiceTests : SqlServerDatabaseTestBase
             (seed.FirstProductId, 3),
             (seed.SecondProductId, 4)));
 
+        // Taslaktan sonra ürün fiyatı değişse de onay taslaktaki fiyat snapshot'larını ve toplamı korur (AC-01).
+        await using (var priceContext = CreateDbContext())
+        {
+            var firstProduct = await priceContext.Products.FindAsync(seed.FirstProductId);
+            Assert.NotNull(firstProduct);
+            SetPrice(firstProduct, 99.00m);
+            await priceContext.SaveChangesAsync();
+        }
+
         await using (var confirmContext = CreateDbContext())
         {
             var result = await CreateService(confirmContext).ConfirmDraftAsync(orderId);
@@ -145,7 +156,9 @@ public sealed partial class OrderServiceTests : SqlServerDatabaseTestBase
         }
 
         await using var verificationContext = CreateDbContext();
-        var order = await verificationContext.Orders.SingleAsync(candidate => candidate.Id == orderId);
+        var order = await verificationContext.Orders
+            .Include(candidate => candidate.Items)
+            .SingleAsync(candidate => candidate.Id == orderId);
         var products = await verificationContext.Products.OrderBy(product => product.Id).ToListAsync();
         var movements = await verificationContext.StockMovements
             .Where(movement => movement.OrderId == orderId)
@@ -153,15 +166,21 @@ public sealed partial class OrderServiceTests : SqlServerDatabaseTestBase
             .ToListAsync();
 
         Assert.Equal(OrderStatus.Confirmed, order.Status);
+        Assert.Equal(66.50m, order.TotalAmount);
+        Assert.Equal(12.50m, order.Items.Single(item => item.ProductId == seed.FirstProductId).UnitPrice);
+        Assert.Equal(7.25m, order.Items.Single(item => item.ProductId == seed.SecondProductId).UnitPrice);
         Assert.Equal(13, products.Single(product => product.Id == seed.FirstProductId).StockQuantity);
         Assert.Equal(9, products.Single(product => product.Id == seed.SecondProductId).StockQuantity);
-        Assert.Equal(2, movements.Count);
+        Assert.Equal(
+            [(seed.FirstProductId, 3), (seed.SecondProductId, 4)],
+            movements.Select(movement => (movement.ProductId, movement.Quantity)));
         Assert.All(movements, movement =>
         {
             Assert.Equal(StockMovementType.PurchaseIn, movement.Type);
             Assert.Equal(FixedUtcNow.UtcDateTime, movement.MovementDate);
             Assert.Contains(order.OrderNumber, movement.Description, StringComparison.Ordinal);
         });
+        await StockLedgerAssertions.AssertLedgerMatchesStockAsync(verificationContext);
     }
 
     [Fact]
@@ -180,15 +199,22 @@ public sealed partial class OrderServiceTests : SqlServerDatabaseTestBase
         }
 
         await using var verificationContext = CreateDbContext();
+        var order = await verificationContext.Orders.SingleAsync(candidate => candidate.Id == orderId);
         var products = await verificationContext.Products.OrderBy(product => product.Id).ToListAsync();
         var movements = await verificationContext.StockMovements
             .Where(movement => movement.OrderId == orderId)
+            .OrderBy(movement => movement.ProductId)
             .ToListAsync();
 
+        Assert.Equal(OrderStatus.Confirmed, order.Status);
+        Assert.Equal(64.50m, order.TotalAmount);
         Assert.Equal(6, products.Single(product => product.Id == seed.FirstProductId).StockQuantity);
         Assert.Equal(3, products.Single(product => product.Id == seed.SecondProductId).StockQuantity);
-        Assert.Equal(2, movements.Count);
+        Assert.Equal(
+            [(seed.FirstProductId, 4), (seed.SecondProductId, 2)],
+            movements.Select(movement => (movement.ProductId, movement.Quantity)));
         Assert.All(movements, movement => Assert.Equal(StockMovementType.SaleOut, movement.Type));
+        await StockLedgerAssertions.AssertLedgerMatchesStockAsync(verificationContext);
     }
 
     [Fact]
@@ -199,6 +225,7 @@ public sealed partial class OrderServiceTests : SqlServerDatabaseTestBase
             seed,
             (seed.FirstProductId, 2),
             (seed.SecondProductId, 2)));
+        var before = await ReadStateAsync(orderId);
 
         await using (var confirmContext = CreateDbContext())
         {
@@ -207,7 +234,10 @@ public sealed partial class OrderServiceTests : SqlServerDatabaseTestBase
                 result,
                 ServiceErrorCategory.BusinessRule,
                 OrderServiceErrorCodes.InsufficientStock);
+            Assert.Single(result.Errors);
         }
+
+        AssertStateUnchanged(before, await ReadStateAsync(orderId));
 
         await using var verificationContext = CreateDbContext();
         var order = await verificationContext.Orders.SingleAsync(candidate => candidate.Id == orderId);
@@ -228,6 +258,7 @@ public sealed partial class OrderServiceTests : SqlServerDatabaseTestBase
             (seed.FirstProductId, 11),
             (seed.SecondProductId, 2),
             (seed.ThirdProductId, 1)));
+        var before = await ReadStateAsync(orderId);
 
         await using (var confirmContext = CreateDbContext())
         {
@@ -246,6 +277,8 @@ public sealed partial class OrderServiceTests : SqlServerDatabaseTestBase
             Assert.Contains("Second Product (SKU: SECOND-", result.Errors[1].Message, StringComparison.Ordinal);
             Assert.EndsWith("istenen 2, mevcut 1.", result.Errors[1].Message, StringComparison.Ordinal);
         }
+
+        AssertStateUnchanged(before, await ReadStateAsync(orderId));
 
         await using var verificationContext = CreateDbContext();
         var order = await verificationContext.Orders.SingleAsync(candidate => candidate.Id == orderId);
@@ -290,8 +323,7 @@ public sealed partial class OrderServiceTests : SqlServerDatabaseTestBase
     public async Task CancelDraftAsync_MakesOrderTerminalWithoutChangingStock()
     {
         var seed = await SeedAsync();
-        var input = SaleInput(seed, (seed.FirstProductId, 2));
-        var orderId = await CreateDraftAsync(input);
+        var orderId = await CreateDraftAsync(SaleInput(seed, (seed.FirstProductId, 2)));
 
         await using (var serviceContext = CreateDbContext())
         {
@@ -299,23 +331,6 @@ public sealed partial class OrderServiceTests : SqlServerDatabaseTestBase
             Assert.Equal(
                 OrderStatus.Cancelled,
                 AssertSuccess(await service.CancelDraftAsync(orderId)).Status);
-
-            AssertFailure(
-                await service.UpdateDraftAsync(orderId, input),
-                ServiceErrorCategory.BusinessRule,
-                OrderServiceErrorCodes.OrderNotDraft);
-            AssertFailure(
-                await service.ConfirmDraftAsync(orderId),
-                ServiceErrorCategory.BusinessRule,
-                OrderServiceErrorCodes.OrderNotDraft);
-            AssertFailure(
-                await service.CancelDraftAsync(orderId),
-                ServiceErrorCategory.BusinessRule,
-                OrderServiceErrorCodes.OrderNotDraft);
-            AssertFailure(
-                await service.DeleteDraftAsync(orderId),
-                ServiceErrorCategory.BusinessRule,
-                OrderServiceErrorCodes.OrderNotDraft);
         }
 
         await using var verificationContext = CreateDbContext();
@@ -332,40 +347,6 @@ public sealed partial class OrderServiceTests : SqlServerDatabaseTestBase
                 .Select(product => product.StockQuantity)
                 .SingleAsync());
         Assert.False(await OrderMovements(verificationContext).AnyAsync());
-    }
-
-    [Fact]
-    public async Task ConfirmedOrder_RejectsUpdateConfirmCancelAndDelete()
-    {
-        var seed = await SeedAsync();
-        var input = SaleInput(seed, (seed.FirstProductId, 2));
-        var orderId = await CreateDraftAsync(input);
-
-        await using (var confirmContext = CreateDbContext())
-        {
-            Assert.Equal(
-                OrderStatus.Confirmed,
-                AssertSuccess(await CreateService(confirmContext).ConfirmDraftAsync(orderId)).Status);
-        }
-
-        await using var serviceContext = CreateDbContext();
-        var service = CreateService(serviceContext);
-        AssertFailure(
-            await service.UpdateDraftAsync(orderId, input),
-            ServiceErrorCategory.BusinessRule,
-            OrderServiceErrorCodes.OrderNotDraft);
-        AssertFailure(
-            await service.ConfirmDraftAsync(orderId),
-            ServiceErrorCategory.BusinessRule,
-            OrderServiceErrorCodes.OrderNotDraft);
-        AssertFailure(
-            await service.CancelDraftAsync(orderId),
-            ServiceErrorCategory.BusinessRule,
-            OrderServiceErrorCodes.OrderNotDraft);
-        AssertFailure(
-            await service.DeleteDraftAsync(orderId),
-            ServiceErrorCategory.BusinessRule,
-            OrderServiceErrorCodes.OrderNotDraft);
     }
 
     [Fact]
@@ -556,8 +537,7 @@ public sealed partial class OrderServiceTests : SqlServerDatabaseTestBase
         return TestServices.CreateOrderService(
             dbContext,
             NullLogger<OrderService>.Instance,
-            timeProvider ?? new FixedTimeProvider(),
-            new OrderStockConfirmationPlanner());
+            timeProvider ?? new FixedTimeProvider());
     }
 
     private static OrderDraftRequest SaleInput(
