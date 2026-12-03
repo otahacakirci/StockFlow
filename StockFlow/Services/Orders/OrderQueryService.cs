@@ -18,6 +18,11 @@ internal sealed class OrderQueryService(ApplicationDbContext dbContext) : IOrder
         var normalizedQuery = NormalizeQuery(query);
         var orders = dbContext.Orders.AsNoTracking();
 
+        if (normalizedQuery.SearchTerm is not null)
+        {
+            orders = orders.Where(order => order.OrderNumber.Contains(normalizedQuery.SearchTerm));
+        }
+
         if (normalizedQuery.Type.HasValue)
         {
             orders = orders.Where(order => order.Type == normalizedQuery.Type.Value);
@@ -53,6 +58,7 @@ internal sealed class OrderQueryService(ApplicationDbContext dbContext) : IOrder
 
         return ServiceResult<OrderListViewModel>.Success(new OrderListViewModel(
             items,
+            normalizedQuery.SearchTerm,
             normalizedQuery.Type,
             normalizedQuery.Status,
             normalizedQuery.SortOrder,
@@ -144,6 +150,9 @@ internal sealed class OrderQueryService(ApplicationDbContext dbContext) : IOrder
 
     private static NormalizedOrderListQuery NormalizeQuery(OrderListQueryModel? query)
     {
+        var searchTerm = string.IsNullOrWhiteSpace(query?.SearchTerm)
+            ? null
+            : query.SearchTerm.Trim();
         OrderType? type = query?.Type is { } requestedType && Enum.IsDefined(requestedType)
             ? requestedType
             : null;
@@ -155,7 +164,7 @@ internal sealed class OrderQueryService(ApplicationDbContext dbContext) : IOrder
             : OrderSortOrder.DateDescending;
         var pageRequest = ListPagingPolicy.Normalize(query?.Page, query?.PageSize);
 
-        return new NormalizedOrderListQuery(type, status, sortOrder, pageRequest);
+        return new NormalizedOrderListQuery(searchTerm, type, status, sortOrder, pageRequest);
     }
 
     private static ServiceResult<T> OrderNotFound<T>()
@@ -167,6 +176,7 @@ internal sealed class OrderQueryService(ApplicationDbContext dbContext) : IOrder
     }
 
     private sealed record NormalizedOrderListQuery(
+        string? SearchTerm,
         OrderType? Type,
         OrderStatus? Status,
         OrderSortOrder SortOrder,

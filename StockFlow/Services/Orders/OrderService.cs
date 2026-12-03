@@ -80,10 +80,7 @@ internal sealed class OrderService : IOrderService
         }
 
         var validatedDraft = validation.Value!;
-        var order = CreateDraftOrder(input, validatedDraft, createdByUserId);
-
-        dbContext.Orders.Add(order);
-        await PersistChangesAsync("create", order, cancellationToken);
+        var order = await PersistNewDraftAsync(input, validatedDraft, createdByUserId, cancellationToken);
 
         logger.LogInformation(
             "Draft order {OrderId} created with order number {OrderNumber} and {ItemCount} items.",
@@ -388,16 +385,51 @@ internal sealed class OrderService : IOrderService
             .LoadAsync(cancellationToken);
     }
 
-    private Order CreateDraftOrder(
+    // DEC-016: sipariş numarası, siparişle aynı transaction'da kilitli tür + UTC yıl sayacından ayrılır. Kayıt
+    // başarısız olursa transaction sayacı da geri alır; böylece numara yalnız fiziksel silinen Draft'ta boşluk bırakır.
+    private async Task<Order> PersistNewDraftAsync(
         OrderDraftInputModel input,
         ValidatedDraft validatedDraft,
-        string createdByUserId)
+        string createdByUserId,
+        CancellationToken cancellationToken)
+    {
+        var orderDate = timeProvider.GetUtcNow().UtcDateTime;
+        await using var transaction = await dbContext.Database.BeginTransactionAsync(cancellationToken);
+
+        try
+        {
+            var sequence = await dbContext.ReserveNextOrderNumberSequenceAsync(
+                input.Type,
+                orderDate.Year,
+                cancellationToken);
+            var orderNumber = OrderNumberFormat.Format(input.Type, orderDate.Year, sequence);
+            var order = CreateDraftOrder(input, validatedDraft, createdByUserId, orderNumber, orderDate);
+
+            dbContext.Orders.Add(order);
+            await PersistChangesAsync("create", order, cancellationToken);
+            await transaction.CommitAsync(cancellationToken);
+            return order;
+        }
+        catch
+        {
+            await RollbackAfterUnexpectedFailureAsync(transaction, orderId: 0);
+            dbContext.ChangeTracker.Clear();
+            throw;
+        }
+    }
+
+    private static Order CreateDraftOrder(
+        OrderDraftInputModel input,
+        ValidatedDraft validatedDraft,
+        string createdByUserId,
+        string orderNumber,
+        DateTime orderDate)
     {
         var order = new Order
         {
-            OrderNumber = Guid.NewGuid().ToString("N"),
+            OrderNumber = orderNumber,
             Status = OrderStatus.Draft,
-            OrderDate = timeProvider.GetUtcNow().UtcDateTime,
+            OrderDate = orderDate,
             TotalAmount = validatedDraft.TotalAmount,
             CreatedByUserId = createdByUserId,
             Items = validatedDraft.Items.Select(CreateOrderItem).ToList()

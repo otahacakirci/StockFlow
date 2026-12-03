@@ -4,6 +4,7 @@ namespace StockFlow.ViewModels.Orders;
 
 public sealed record OrderListViewModel(
     IReadOnlyList<OrderListItemViewModel> Items,
+    string? SearchTerm,
     OrderType? Type,
     OrderStatus? Status,
     OrderSortOrder SortOrder,

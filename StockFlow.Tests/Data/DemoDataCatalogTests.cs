@@ -64,6 +64,26 @@ public sealed class DemoDataCatalogTests
             dataSet.Orders.Count,
             dataSet.Orders.Select(order => order.OrderNumber).Distinct(StringComparer.Ordinal).Count());
 
+        // DEC-016: tür + yıl içinde tarih sırasıyla 1'den ardışık; sayaç son değeri tutar.
+        foreach (var group in dataSet.Orders.GroupBy(order => (order.Type, order.OrderDate.Year)))
+        {
+            var expectedNumbers = Enumerable.Range(1, group.Count())
+                .Select(sequence => OrderNumberFormat.Format(group.Key.Type, group.Key.Year, sequence));
+            Assert.Equal(
+                expectedNumbers,
+                group.OrderBy(order => order.OrderDate).Select(order => order.OrderNumber));
+
+            var counter = Assert.Single(
+                dataSet.OrderNumberCounters,
+                candidate => candidate.Type == group.Key.Type && candidate.Year == group.Key.Year);
+            Assert.Equal(group.Count(), counter.LastValue);
+        }
+
+        Assert.Equal(2, dataSet.OrderNumberCounters.Count);
+        Assert.All(
+            dataSet.Orders.SelectMany(order => order.StockMovements),
+            movement => Assert.StartsWith($"Sipariş {movement.Order!.OrderNumber}:", movement.Description));
+
         var openingStocks = DemoDataCatalog.GetOpeningStockQuantities();
         var firstOrderDate = dataSet.Orders.Min(order => order.OrderDate);
         var movements = dataSet.Orders

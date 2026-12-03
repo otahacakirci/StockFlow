@@ -81,6 +81,7 @@ internal sealed class DemoDataSeeder(
             dbContext.Customers.AddRange(dataSet.Customers);
             dbContext.Suppliers.AddRange(dataSet.Suppliers);
             dbContext.Orders.AddRange(dataSet.Orders);
+            dbContext.OrderNumberCounters.AddRange(dataSet.OrderNumberCounters);
 
             await dbContext.SaveChangesAsync(cancellationToken);
             await transaction.CommitAsync(cancellationToken);
@@ -113,7 +114,8 @@ internal sealed class DemoDataSeeder(
             || await dbContext.Suppliers.AnyAsync(cancellationToken)
             || await dbContext.Orders.AnyAsync(cancellationToken)
             || await dbContext.OrderItems.AnyAsync(cancellationToken)
-            || await dbContext.StockMovements.AnyAsync(cancellationToken);
+            || await dbContext.StockMovements.AnyAsync(cancellationToken)
+            || await dbContext.OrderNumberCounters.AnyAsync(cancellationToken);
     }
 
     private async Task<DemoCreatorUserIds> LoadCreatorUserIdsAsync(

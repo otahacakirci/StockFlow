@@ -20,6 +20,66 @@ public sealed class SqlServerConcurrencyTests : SqlServerDatabaseTestBase
             () => dbContext.LockOrderForUpdateAsync(1, CancellationToken.None));
         await Assert.ThrowsAsync<InvalidOperationException>(
             () => dbContext.LockProductsForUpdateAsync([1], CancellationToken.None));
+        await Assert.ThrowsAsync<InvalidOperationException>(
+            () => dbContext.ReserveNextOrderNumberSequenceAsync(OrderType.Sale, 2026, CancellationToken.None));
+        Assert.False(await dbContext.OrderNumberCounters.AnyAsync());
+    }
+
+    [Fact]
+    public async Task ReserveNextOrderNumberSequenceAsync_HoldsCounterUntilCommitAndRollsBackWithTransaction()
+    {
+        await using var reservingContext = CreateDbContext();
+        await using (var transaction = await reservingContext.Database.BeginTransactionAsync())
+        {
+            Assert.Equal(1, await reservingContext.ReserveNextOrderNumberSequenceAsync(OrderType.Sale, 2026, CancellationToken.None));
+            Assert.Equal(2, await reservingContext.ReserveNextOrderNumberSequenceAsync(OrderType.Sale, 2026, CancellationToken.None));
+            Assert.Equal(1, await reservingContext.ReserveNextOrderNumberSequenceAsync(OrderType.Purchase, 2026, CancellationToken.None));
+
+            // Henüz commit edilmemiş yılın ilk satırı dahil sayaç anahtarları kilitlidir; ikinci istek bekler.
+            await using var competingContext = CreateDbContext();
+            await competingContext.Database.OpenConnectionAsync();
+            await competingContext.Database.ExecuteSqlRawAsync("SET LOCK_TIMEOUT 500");
+            await using (var competingTransaction = await competingContext.Database.BeginTransactionAsync())
+            {
+                var exception = await Assert.ThrowsAnyAsync<Exception>(() =>
+                    competingContext.ReserveNextOrderNumberSequenceAsync(OrderType.Sale, 2026, CancellationToken.None));
+                Assert.Contains(LockRequestTimeoutErrorNumber, SqlErrorNumbers(exception));
+                await competingTransaction.RollbackAsync();
+            }
+
+            await transaction.RollbackAsync();
+        }
+
+        await using var verificationContext = CreateDbContext();
+        Assert.False(await verificationContext.OrderNumberCounters.AnyAsync());
+
+        await using var retryTransaction = await verificationContext.Database.BeginTransactionAsync();
+        Assert.Equal(1, await verificationContext.ReserveNextOrderNumberSequenceAsync(OrderType.Sale, 2026, CancellationToken.None));
+        await retryTransaction.CommitAsync();
+    }
+
+    [Fact]
+    public async Task ReserveNextOrderNumberSequenceAsync_WhenFirstReservationsOfYearRace_DoesNotViolateKey()
+    {
+        const int participantCount = 6;
+
+        var sequences = await Task.WhenAll(Enumerable.Range(0, participantCount).Select(_ => Task.Run(async () =>
+        {
+            await using var dbContext = CreateDbContext();
+            await using var transaction = await dbContext.Database.BeginTransactionAsync();
+            var sequence = await dbContext.ReserveNextOrderNumberSequenceAsync(
+                OrderType.Purchase,
+                2031,
+                CancellationToken.None);
+            await transaction.CommitAsync();
+            return sequence;
+        })));
+
+        Assert.Equal(Enumerable.Range(1, participantCount), sequences.Order());
+
+        await using var verificationContext = CreateDbContext();
+        var counter = await verificationContext.OrderNumberCounters.AsNoTracking().SingleAsync();
+        Assert.Equal((OrderType.Purchase, 2031, participantCount), (counter.Type, counter.Year, counter.LastValue));
     }
 
     [Fact]

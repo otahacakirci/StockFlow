@@ -4,6 +4,8 @@ namespace StockFlow.ViewModels.Orders;
 
 public sealed class OrderListQueryModel
 {
+    public string? SearchTerm { get; set; }
+
     public OrderType? Type { get; set; }
 
     public OrderStatus? Status { get; set; }

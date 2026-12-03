@@ -298,8 +298,16 @@ public sealed partial class OrderServiceTests
         private readonly TaskCompletionSource allArrived =
             new(TaskCreationOptions.RunContinuationsAsynchronously);
         private int arrivedCount;
+        private int waitingCount;
+        private int maxWaitingCount;
 
         public int ArrivedCount => Volatile.Read(ref arrivedCount);
+
+        /// <summary>
+        /// Kayıt aşamasında aynı anda bekleyen en yüksek bağlam sayısı. İki işlem de kaydediyor ama kilit onları
+        /// seri çalıştırıyorsa 1 kalır.
+        /// </summary>
+        public int MaxWaitingCount => Volatile.Read(ref maxWaitingCount);
 
         public SaveChangesInterceptor CreateInterceptor()
         {
@@ -308,12 +316,28 @@ public sealed partial class OrderServiceTests
 
         private async Task ArriveAndWaitAsync(CancellationToken cancellationToken)
         {
-            if (Interlocked.Increment(ref arrivedCount) >= participantCount)
+            var waiting = Interlocked.Increment(ref waitingCount);
+            int observedMax;
+            do
             {
-                allArrived.TrySetResult();
+                observedMax = Volatile.Read(ref maxWaitingCount);
             }
+            while (waiting > observedMax
+                   && Interlocked.CompareExchange(ref maxWaitingCount, waiting, observedMax) != observedMax);
 
-            await Task.WhenAny(allArrived.Task, Task.Delay(timeout, cancellationToken));
+            try
+            {
+                if (Interlocked.Increment(ref arrivedCount) >= participantCount)
+                {
+                    allArrived.TrySetResult();
+                }
+
+                await Task.WhenAny(allArrived.Task, Task.Delay(timeout, cancellationToken));
+            }
+            finally
+            {
+                Interlocked.Decrement(ref waitingCount);
+            }
         }
 
         private sealed class RendezvousInterceptor(SavingChangesRendezvous rendezvous)

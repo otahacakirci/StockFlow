@@ -63,6 +63,58 @@ public sealed class OrderQueryServiceTests : SqlServerDatabaseTestBase
         Assert.Empty(dbContext.ChangeTracker.Entries());
     }
 
+    // FR-QUERY-06 (DEC-016): sipariş numarasıyla kısmi arama veritabanında uygulanır ve diğer filtre/sayfalamayla birleşir.
+    [Fact]
+    public async Task GetListAsync_SearchesByOrderNumberTogetherWithFiltersAndPaging()
+    {
+        var seed = await SeedAsync();
+        var firstSaleId = await SeedNumberedOrderAsync(
+            seed, "SO-2026-00001", OrderType.Sale, OrderStatus.Draft, UtcDate(1), (seed.FirstProductId, 1, 12.50m));
+        var secondSaleId = await SeedNumberedOrderAsync(
+            seed, "SO-2026-00002", OrderType.Sale, OrderStatus.Confirmed, UtcDate(2), (seed.FirstProductId, 1, 12.50m));
+        var purchaseId = await SeedNumberedOrderAsync(
+            seed, "PO-2026-00001", OrderType.Purchase, OrderStatus.Draft, UtcDate(3), (seed.SecondProductId, 1, 7.25m));
+        await SeedNumberedOrderAsync(
+            seed, "SO-2025-00007", OrderType.Sale, OrderStatus.Draft, UtcDate(4), (seed.FirstProductId, 1, 12.50m));
+
+        await using var dbContext = CreateDbContext();
+        var service = new OrderQueryService(dbContext);
+
+        var exact = AssertSuccess(await service.GetListAsync(new OrderListQueryModel { SearchTerm = "  PO-2026-00001  " }));
+        Assert.Equal("PO-2026-00001", exact.SearchTerm);
+        Assert.Equal(purchaseId, Assert.Single(exact.Items).Id);
+
+        var caseInsensitivePartial = AssertSuccess(await service.GetListAsync(new OrderListQueryModel { SearchTerm = "so-2026" }));
+        Assert.Equal([secondSaleId, firstSaleId], caseInsensitivePartial.Items.Select(order => order.Id));
+
+        var withStatus = AssertSuccess(await service.GetListAsync(new OrderListQueryModel
+        {
+            SearchTerm = "2026-0000",
+            Status = OrderStatus.Draft
+        }));
+        Assert.Equal([purchaseId, firstSaleId], withStatus.Items.Select(order => order.Id));
+
+        var paged = AssertSuccess(await service.GetListAsync(new OrderListQueryModel
+        {
+            SearchTerm = "2026",
+            SortOrder = OrderSortOrder.DateAscending,
+            Page = 2,
+            PageSize = 2
+        }));
+        Assert.Equal(3, paged.TotalCount);
+        Assert.Equal(2, paged.TotalPages);
+        Assert.Equal(purchaseId, Assert.Single(paged.Items).Id);
+
+        var blank = AssertSuccess(await service.GetListAsync(new OrderListQueryModel { SearchTerm = "   " }));
+        Assert.Null(blank.SearchTerm);
+        Assert.Equal(4, blank.TotalCount);
+
+        var none = AssertSuccess(await service.GetListAsync(new OrderListQueryModel { SearchTerm = "SO-2027" }));
+        Assert.Empty(none.Items);
+        Assert.Equal(0, none.TotalCount);
+        Assert.Empty(dbContext.ChangeTracker.Entries());
+    }
+
     [Fact]
     public async Task GetListAsync_AppliesStableDateSortAndServerPagination()
     {
@@ -375,8 +427,19 @@ public sealed class OrderQueryServiceTests : SqlServerDatabaseTestBase
             secondProduct.Id);
     }
 
-    private async Task<int> SeedOrderAsync(
+    private Task<int> SeedOrderAsync(
         SeedData seed,
+        OrderType type,
+        OrderStatus status,
+        DateTime orderDate,
+        params (int ProductId, int Quantity, decimal UnitPrice)[] items)
+    {
+        return SeedNumberedOrderAsync(seed, Guid.NewGuid().ToString("N"), type, status, orderDate, items);
+    }
+
+    private async Task<int> SeedNumberedOrderAsync(
+        SeedData seed,
+        string orderNumber,
         OrderType type,
         OrderStatus status,
         DateTime orderDate,
@@ -385,7 +448,7 @@ public sealed class OrderQueryServiceTests : SqlServerDatabaseTestBase
         await using var dbContext = CreateDbContext();
         var order = new Order
         {
-            OrderNumber = Guid.NewGuid().ToString("N"),
+            OrderNumber = orderNumber,
             Type = type,
             Status = status,
             OrderDate = orderDate,

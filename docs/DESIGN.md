@@ -215,6 +215,7 @@ flowchart TD
 - **FR-ORD-06 [ZORUNLU]** `Order.TotalAmount` = Σ(Quantity × UnitPrice), sunucuda hesaplanır.
 - **FR-ORD-07 [ZORUNLU]** Draft; Admin ve Employee tarafından düzenlenir (kalem ekle/çıkar); yalnız Admin onaylar, iptal eder, siler.
 - **FR-ORD-08 [ZORUNLU]** Confirmed ve Cancelled siparişler düzenlenmez, kalemleri değişmez, fiziksel olarak silinmez.
+- **FR-ORD-09 [ZORUNLU]** Sipariş numarası Draft oluşturulurken sunucuda verilir ve sonra değişmez. Biçim: satışta `SO-<yıl>-<sıra>`, alışta `PO-<yıl>-<sıra>`; yıl, sipariş tarihiyle aynı andaki UTC yıldır (`TimeProvider`); sıra en az beş hanedir (`SO-2026-00001`) ve 99999'dan sonra hane sayısı büyür. Sıra her tür ve yıl için 1'den başlar (yıllık sıfırlama). Numara siparişle aynı transaction'da kilitli `OrderNumberCounters` satırından ayrılır: eşzamanlı oluşturmada numaralar benzersizdir (`UX_Orders_OrderNumber` ayrıca korur) ve başarısız oluşturma numara tüketmez. Yalnız fiziksel silinen Draft sırada boşluk bırakır ([DEC-016](DECISIONS.md#dec-016--sipariş-numarası-tür--yıl-sayacı-ve-yeniden-numaralandırma)).
 
 ### 5.5 Stok ve hareket geçmişi
 - **FR-STOCK-01 [ZORUNLU]** Draft oluşturma/düzenleme `Product.StockQuantity` değiştirmez.
@@ -232,6 +233,7 @@ flowchart TD
 - **FR-QUERY-03 [ZORUNLU]** Listeler sunucu taraflı sayfalanır; page/size güvenli sınırlara normalize edilir.
 - **FR-QUERY-04 [ZORUNLU]** Filtre ve sıralama seçimleri sayfa bağlantılarında korunur.
 - **FR-QUERY-05 [ZORUNLU]** Salt-okunur sorgular `AsNoTracking` kullanır; yalnız gerekli ilişkiler yüklenir, filtreler veritabanında uygulanır.
+- **FR-QUERY-06 [ZORUNLU]** Order listesi sipariş numarasının bir parçasıyla aranır (baştaki/sondaki boşluk yok sayılır, boş arama filtre uygulamaz); arama tür, durum, sıralama ve sayfalamayla birleşir ve sayfa bağlantılarında korunur.
 
 ### 5.7 Dashboard
 - **FR-DASH-01 [ZORUNLU]** Toplam ürün, düşük stok, müşteri, tedarikçi ve sipariş sayıları gösterilir.
@@ -255,7 +257,8 @@ flowchart TD
 | Product | Name, Sku, Price, StockQuantity, MinimumStockQuantity, RowVersion | Category, OrderItem, StockMovement |
 | Customer | Name, Email, Phone, Address | Sale Order; geçmiş varken silinmez |
 | Supplier | CompanyName ve iletişim alanları | Purchase Order; geçmiş varken silinmez |
-| Order | OrderNumber, Type, Status, OrderDate, TotalAmount, CreatedByUserId, RowVersion | Customer veya Supplier; birçok OrderItem |
+| Order | OrderNumber, Type, Status, OrderDate, TotalAmount, CreatedByUserId, RowVersion | Customer veya Supplier; birçok OrderItem; numara FR-ORD-09 biçiminde |
+| OrderNumberCounter | Type, Year, LastValue | Tür + UTC yıl başına son verilen sipariş numarası sırası; ilişki yok |
 | OrderItem | ProductId, Quantity, UnitPrice | Fiyatın sipariş anındaki sunucu snapshot'ı |
 | StockMovement | OrderId (opsiyonel), ProductId, Type, Quantity, Description, MovementDate | Sipariş bağı türe göre (FR-STOCK-06); pozitif miktar; yön Type ile |
 
@@ -284,6 +287,7 @@ erDiagram
 - `OrderItem.Quantity > 0`; `UnitPrice` sunucudaki `Product.Price` değerinden kopyalanır.
 - Sale Order yalnız Customer, Purchase Order yalnız Supplier ile ilişkilidir.
 - `Order.TotalAmount` sunucuda hesaplanan satır toplamıdır.
+- `Order.OrderNumber` benzersizdir; her (tür, yıl) için `OrderNumberCounters.LastValue`, o tür ve yılda verilmiş en büyük sıradır (FR-ORD-09).
 - `StockMovement.Quantity > 0`; yön hareket türüyle belirlenir; sipariş bağı türle uyumludur (FR-STOCK-06).
 - Her ürün için hareketlerin işaretli net toplamı `Product.StockQuantity`'ye eşittir (FR-STOCK-08).
 - Confirmed ve Cancelled siparişler audit geçmişidir; düzenlenmez ve silinmez.
@@ -407,6 +411,8 @@ flowchart TD
 | AC-14 Defter mutabakatı | Demo seed yüklü; Draft siparişler ve yeni ürünler | Draft Purchase/Sale siparişleri onaylanır; açılış stoklu ve stoksuz ürün oluşturulur | Her ürün için hareket net toplamı mevcut stoğa eşittir; açılış stoklu ürünün tek siparişsiz `OpeningBalance` hareketi vardır, stoksuz ürünün hareketi yoktur; ürün ve açılış hareketi birlikte yazılır veya hiçbiri yazılmaz |
 | AC-15 Çoklu yetersiz stok | Draft Sale'de iki kalem yetersiz, bir kalem yeterli | Admin onaylamayı dener | 409; iki yetersiz kalemin ürün adı, SKU, istenen ve mevcut miktarı listelenir; sipariş Draft; stok ve hareket geçmişi değişmez |
 | AC-16 Çok alanlı doğrulama | Birden fazla alanı geçersiz form girdisi | Service'e gönderilir | Bütün alan hataları tek yanıtta ilgili alanlarda gösterilir; hiçbir kayıt yazılmaz |
+| AC-17 Eşzamanlı sipariş numarası | Aynı tür ve yılda birden çok Draft | Draft'lar gerçek SQL Server'da paralel oluşturulur | Bütün numaralar benzersiz ve 1'den ardışıktır; sayaç son değeri tutar; başarısız oluşturma numara tüketmez |
+| AC-18 Yıl değişimi | Bir türün UTC yılında sıra ilerlemiş | Sonraki UTC yılda Draft oluşturulur | Numara `<önek>-<yeni yıl>-00001` olur; önceki yılın sayacı değişmez; yerel saatle yıl değişmiş ama UTC'de değişmemişse eski yıl sürer |
 
 ## 10. Tasarım Ödünleşimleri ve Bilinen Sınırlar
 
@@ -421,6 +427,7 @@ Bu bölüm, bilinçli tasarım tercihlerini ve mevcut tasarımın açıkça bili
 | MediatR/CQRS/AutoMapper yok | Akış izlenebilirliği ve açık mapping; ek seremoni yok | Elle yazılmış projection kodu | Kalıcı (§2.4.1) |
 | Tipli `ServiceResult` (Validation / NotFound / BusinessRule / Conflict) | Beklenen hataları exception'dan ayırır; HTTP eşlemesi deterministik | Bir sonuçtaki hatalar tek kategoriyi paylaşır; farklı kategorideki hatalar ayrı yanıtlarda görünür | Faz 2 (merkezi HTTP eşleyicisi), Faz 4 (`ProblemDetails`) |
 | `RowVersion` + sıralı pesimistik kilit (`UPDLOCK, ROWLOCK`; Order → Product artan `Id`) | Eşzamanlı onaylar 409 yağmuru olmadan sıraya girer; deadlock sıralamayla önlenir; Faz 3'ün oku-hesapla-yaz kuralları change tracker içinde kalır ([DEC-008](DECISIONS.md#dec-008--stok-eşzamanlılığı-rowversion-ve-sıralı-pesimistik-kilit)) | Aynı ürünleri içeren onaylar birbirini bekler; kilit ipuçlu SQL `Data/` katmanındadır; ürünler kalem sayısı kadar tekil sorguyla kilitlenir | Korunur; Faz 2'de kilit sorguları Infrastructure'a, Faz 3'te depo stoklarına genişler |
+| Tür + yıl sayaç tablosuyla sipariş numarası (`UPDLOCK, HOLDLOCK`, siparişle aynı transaction) | Yıllık sıfırlama doğal; rollback numarayı da geri aldığı için sıra boşluksuz ([DEC-016](DECISIONS.md#dec-016--sipariş-numarası-tür--yıl-sayacı-ve-yeniden-numaralandırma)) | Aynı tür ve yıldaki Draft oluşturmaları commit'e kadar birbirini bekler; fiziksel silinen Draft boşluk bırakır | Korunur; Faz 2'de kilit sorgusu Infrastructure'a taşınır |
 | Bağımlılıksız `OrderStockConfirmationPlanner` | Stok hesabı DB'siz test edilebilir; kalıcılaştırma ayrı tutulur | Planlama ve uygulama iki adımda | Korunur; Faz 2'de domain davranışına taşınabilir |
 | Gerçek SQL Server (Testcontainers) testleri, InMemory yok | Constraint, transaction ve migration davranışı gerçek motorda, Windows ve Linux'ta aynı imajla kanıtlanır | Testler çalışan Docker gerektirir; LocalDB geri dönüşü yok ([DEC-011](DECISIONS.md#dec-011--testcontainers-mssql-ile-test-başına-izole-veritabanı)) | Korunur |
 | Otomatik migration yok, secret'larda fail-fast | Şema değişikliği bilinçli adımdır; eksik yapılandırma sessizce geçmez | Kurulumda manuel `dotnet ef database update` | Faz 6'da yalnız geliştirme profili için yeniden değerlendirilir ([DEC-003](DECISIONS.md#dec-003--otomatik-migration-yok-ve-yapılandırmada-fail-fast)) |
@@ -430,6 +437,5 @@ Bu bölüm, bilinçli tasarım tercihlerini ve mevcut tasarımın açıkça bili
 | Sınır | Bugünkü durum | Çözüm fazı |
 | --- | --- | --- |
 | **Form düzeyinde iyimser eşzamanlılık yok** | Ürün ve Draft düzenleme formları ile onay/iptal/silme sayfaları `RowVersion` taşımaz. İki kullanıcı aynı kaydı farklı zamanlarda açıp kaydederse son kaydeden kazanır (yalnız aynı istek içindeki yarış 409 üretir). Onay, sayfanın açıldığı andaki değil kilit anındaki kalemleri uygular. | Ayrı iş (form token'ı); API için Faz 4 `ETag`/`If-Match` |
-| **Sipariş numarası** | Kullanıcıya gösterilen numara 32 karakterlik GUID'dir. | Faz 1 |
 | **İş katmanı sunuma bağımlı** | Service sözleşmeleri `StockFlow.ViewModels.*` tiplerini kullanır. | Faz 2 |
 | **Tek fiyat modeli** | Product yalnızca `Price` taşır; Purchase siparişleri de bu değeri snapshot alır. Alış maliyeti, stok değerlemesi ve brüt kâr hesaplanamaz. | Faz 3, Paket 1 |

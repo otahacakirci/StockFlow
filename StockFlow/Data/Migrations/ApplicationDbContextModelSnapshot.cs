@@ -380,6 +380,30 @@ namespace StockFlow.Data.Migrations
                         });
                 });
 
+            modelBuilder.Entity("StockFlow.Entities.OrderNumberCounter", b =>
+                {
+                    b.Property<int>("Type")
+                        .HasColumnType("int");
+
+                    b.Property<int>("Year")
+                        .HasColumnType("int");
+
+                    b.Property<int>("LastValue")
+                        .HasColumnType("int");
+
+                    b.HasKey("Type", "Year")
+                        .HasName("PK_OrderNumberCounters");
+
+                    b.ToTable("OrderNumberCounters", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_OrderNumberCounters_LastValue_Positive", "[LastValue] > 0");
+
+                            t.HasCheckConstraint("CK_OrderNumberCounters_Type_Valid", "[Type] IN (1, 2)");
+
+                            t.HasCheckConstraint("CK_OrderNumberCounters_Year_Valid", "[Year] BETWEEN 2000 AND 9999");
+                        });
+                });
+
             modelBuilder.Entity("StockFlow.Entities.Product", b =>
                 {
                     b.Property<int>("Id")
