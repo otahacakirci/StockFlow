@@ -4,16 +4,26 @@ using Microsoft.AspNetCore.Mvc.ModelBinding;
 
 namespace StockFlow.Web.ModelBinding;
 
+/// <summary>
+/// Virgüllü, en fazla iki ondalık basamaklı Türkçe decimal girdiyi bağlar. Hata mesajları alan adını model
+/// metadata'sından (<c>[Display(Name = ...)]</c>) alır; böylece binder her decimal alanda kullanılabilir.
+/// </summary>
 public sealed class TurkishDecimalModelBinder : IModelBinder
 {
-    public const string EmptyValueErrorMessage = "Fiyat alanı zorunludur.";
-    public const string InvalidFormatErrorMessage =
-        "Fiyatı 19,34 biçiminde, virgülden sonra en fazla iki basamakla girin.";
-
     private static readonly CultureInfo TurkishCulture = CultureInfo.GetCultureInfo("tr-TR");
     private static readonly Regex DecimalPattern = new(
         @"^-?\d+(?:,\d{1,2})?$",
         RegexOptions.CultureInvariant);
+
+    public static string GetEmptyValueErrorMessage(string fieldName)
+    {
+        return $"{fieldName} alanı zorunludur.";
+    }
+
+    public static string GetInvalidFormatErrorMessage(string fieldName)
+    {
+        return $"{fieldName} alanını 19,34 biçiminde, virgülden sonra en fazla iki basamakla girin.";
+    }
 
     public Task BindModelAsync(ModelBindingContext bindingContext)
     {
@@ -32,7 +42,7 @@ public sealed class TurkishDecimalModelBinder : IModelBinder
         {
             bindingContext.ModelState.TryAddModelError(
                 bindingContext.ModelName,
-                EmptyValueErrorMessage);
+                GetEmptyValueErrorMessage(bindingContext.ModelMetadata.GetDisplayName()));
             return Task.CompletedTask;
         }
 
@@ -43,7 +53,7 @@ public sealed class TurkishDecimalModelBinder : IModelBinder
         {
             bindingContext.ModelState.TryAddModelError(
                 bindingContext.ModelName,
-                InvalidFormatErrorMessage);
+                GetInvalidFormatErrorMessage(bindingContext.ModelMetadata.GetDisplayName()));
             return Task.CompletedTask;
         }
 
