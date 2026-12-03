@@ -2,11 +2,12 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Migrations;
 using Microsoft.Extensions.Logging.Abstractions;
-using StockFlow.Data;
-using StockFlow.Entities;
-using StockFlow.Services.Orders;
+using StockFlow.Domain.Entities;
+using StockFlow.Infrastructure.Data;
+using StockFlow.Infrastructure.Identity;
 using StockFlow.Tests.Infrastructure;
-using StockFlow.ViewModels.Orders;
+using StockFlow.Web.Services.Orders;
+using StockFlow.Web.ViewModels.Orders;
 
 namespace StockFlow.Tests.Data;
 

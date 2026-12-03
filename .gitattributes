@@ -18,4 +18,4 @@
 *.gif binary
 
 # Üçüncü taraf dağıtım dosyalarının upstream whitespace biçimini koru.
-StockFlow/wwwroot/lib/** -whitespace
+StockFlow.Web/wwwroot/lib/** -whitespace

@@ -70,8 +70,8 @@ Değerler kalıcı sözleşmedir ([DEC-014](DECISIONS.md#dec-014--stok-hareket-d
 
 | Kavram | Kod | Kaynak |
 |---|---|---|
-| Yönetici | `Admin` | `Security/AppRoles.cs` |
-| Çalışan | `Employee` | `Security/AppRoles.cs` |
+| Yönetici | `Admin` | `StockFlow.Application/Security/AppRoles.cs` |
+| Çalışan | `Employee` | `StockFlow.Application/Security/AppRoles.cs` |
 
 ## 4. Service Sözleşmesi ve Hatalar
 

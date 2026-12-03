@@ -1,6 +1,6 @@
 using Microsoft.EntityFrameworkCore;
-using StockFlow.Data;
-using StockFlow.Entities;
+using StockFlow.Domain.Entities;
+using StockFlow.Infrastructure.Data;
 
 namespace StockFlow.Tests.Infrastructure;
 

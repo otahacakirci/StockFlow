@@ -1,18 +1,19 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging.Abstractions;
-using StockFlow.Entities;
-using StockFlow.Services.Categories;
-using StockFlow.Services.Common;
-using StockFlow.Services.Customers;
-using StockFlow.Services.Orders;
-using StockFlow.Services.Products;
-using StockFlow.Services.Suppliers;
+using StockFlow.Application.Common;
+using StockFlow.Domain.Entities;
+using StockFlow.Infrastructure.Identity;
 using StockFlow.Tests.Infrastructure;
-using StockFlow.ViewModels.Categories;
-using StockFlow.ViewModels.Customers;
-using StockFlow.ViewModels.Orders;
-using StockFlow.ViewModels.Products;
-using StockFlow.ViewModels.Suppliers;
+using StockFlow.Web.Services.Categories;
+using StockFlow.Web.Services.Customers;
+using StockFlow.Web.Services.Orders;
+using StockFlow.Web.Services.Products;
+using StockFlow.Web.Services.Suppliers;
+using StockFlow.Web.ViewModels.Categories;
+using StockFlow.Web.ViewModels.Customers;
+using StockFlow.Web.ViewModels.Orders;
+using StockFlow.Web.ViewModels.Products;
+using StockFlow.Web.ViewModels.Suppliers;
 
 namespace StockFlow.Tests.Services;
 
@@ -201,7 +202,7 @@ public sealed class MultiFieldValidationServiceTests : SqlServerDatabaseTestBase
         Assert.Equal(expected, errors.Select(error => (error.Code, error.Field!)));
     }
 
-    private static OrderService CreateOrderService(StockFlow.Data.ApplicationDbContext dbContext)
+    private static OrderService CreateOrderService(StockFlow.Infrastructure.Data.ApplicationDbContext dbContext)
     {
         return new OrderService(
             dbContext,

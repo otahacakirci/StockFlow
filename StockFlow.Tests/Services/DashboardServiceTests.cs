@@ -1,9 +1,9 @@
 using Microsoft.EntityFrameworkCore;
-using StockFlow.Entities;
-using StockFlow.Services.Common;
-using StockFlow.Services.Dashboard;
+using StockFlow.Application.Common;
+using StockFlow.Domain.Entities;
 using StockFlow.Tests.Infrastructure;
-using StockFlow.ViewModels.Dashboard;
+using StockFlow.Web.Services.Dashboard;
+using StockFlow.Web.ViewModels.Dashboard;
 
 namespace StockFlow.Tests.Services;
 

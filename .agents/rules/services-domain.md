@@ -1,6 +1,6 @@
 ---
 trigger: glob
-globs: "StockFlow/Services/**, StockFlow/Entities/**"
+globs: "StockFlow.Domain/**, StockFlow.Application/**, StockFlow.Web/Services/**"
 description: "Service katmanı ve domain: sipariş yaşam döngüsü, atomik onay, fiyat snapshot'ı, silme politikası, tipli hata sonuçları, sorgu ve logging kuralları."
 ---
 
@@ -10,6 +10,7 @@ description: "Service katmanı ve domain: sipariş yaşam döngüsü, atomik ona
 - İş kuralı, durum geçişi, stok kararı, fiyat güvenliği ve transaction sınırı Service katmanındadır. Controller veya View'a iş kuralı taşıma.
 - Rol sınırı HTTP katmanının işidir; Service'e rol kontrolü ekleme (audit için kullanıcı kimliği parametre olarak alınabilir).
 - Zaman için `DateTime.UtcNow` yerine enjekte edilen `TimeProvider` kullan; testler deterministik kalmalı.
+- Proje sınırları (DEC-007, ARCH-04/05): `StockFlow.Domain` hiçbir pakete veya projeye bağlanmaz (veri anotasyonu dahil); `StockFlow.Application` MVC'ye, EF Core'a, Infrastructure'a ve Web'e bağlanmaz. Service'ler ViewModel ve `ApplicationDbContext` kullandıkları için #111'e kadar geçici olarak `StockFlow.Web/Services`'tedir; EF/MVC'siz ortak sözleşmeyi Application'a, entity kuralını Domain'e ekle.
 
 ## Sipariş yaşam döngüsü (DESIGN §5.4, §7)
 - Yalnız `Draft → Confirmed` ve `Draft → Cancelled` geçişleri vardır. `Confirmed` ve `Cancelled` terminaldir: düzenleme, kalem değişikliği, yeniden onay, iptal ve silme Service'te `BusinessRule` ile reddedilir (BR-STATE-01/02, AC-04).

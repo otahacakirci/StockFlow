@@ -1,8 +1,8 @@
 using System.ComponentModel.DataAnnotations;
 using System.Reflection;
 using Microsoft.AspNetCore.Mvc;
-using StockFlow.ModelBinding;
-using StockFlow.ViewModels.Products;
+using StockFlow.Web.ModelBinding;
+using StockFlow.Web.ViewModels.Products;
 
 namespace StockFlow.Tests.ViewModels.Products;
 

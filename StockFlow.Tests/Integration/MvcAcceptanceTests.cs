@@ -3,11 +3,11 @@ using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
-using StockFlow.Data;
-using StockFlow.Entities;
-using StockFlow.Services.Common;
-using StockFlow.Services.Dashboard;
-using StockFlow.ViewModels.Dashboard;
+using StockFlow.Application.Common;
+using StockFlow.Domain.Entities;
+using StockFlow.Infrastructure.Data;
+using StockFlow.Web.Services.Dashboard;
+using StockFlow.Web.ViewModels.Dashboard;
 
 namespace StockFlow.Tests.Integration;
 

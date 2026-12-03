@@ -5,7 +5,7 @@ using Microsoft.AspNetCore.Mvc.Abstractions;
 using Microsoft.AspNetCore.Mvc.ModelBinding;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.Primitives;
-using StockFlow.ModelBinding;
+using StockFlow.Web.ModelBinding;
 
 namespace StockFlow.Tests.ModelBinding;
 

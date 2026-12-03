@@ -80,7 +80,7 @@ foreach ($file in $candidateFiles) {
     $isNamedTextFile = [System.IO.Path]::GetFileName($normalizedPath) -in @('.gitignore', '.gitattributes')
 
     if ((-not $isNamedTextFile -and $extension -notin $textExtensions) -or
-        $normalizedPath.StartsWith('StockFlow/wwwroot/lib/', [System.StringComparison]::OrdinalIgnoreCase) -or
+        $normalizedPath.StartsWith('StockFlow.Web/wwwroot/lib/', [System.StringComparison]::OrdinalIgnoreCase) -or
         $normalizedPath -eq 'scripts/validate-repository-hygiene.ps1') {
         continue
     }

@@ -4,8 +4,8 @@
 **StockFlow**, küçük ve orta ölçekli işletmeler için kategori, ürün, müşteri, tedarikçi, satış/satın alma siparişi ve stok hareketlerini yöneten bir mini ERP'dir; staj MVP'sinden .NET Backend / Fullstack-Lite portföy projesine, DESIGN v2'nin faz kapılarıyla (§2.2–§2.3) dönüştürülmektedir. Temel değeri: Draft siparişler stoğu etkilemez, Confirm işlemi sipariş durumunu, stokları ve hareket geçmişini tek SQL transaction'da tutarlı biçimde değiştirir.
 
 - **Tek doğru kaynak:** `docs/DESIGN.md` (ürün + tasarım). Normal şartlarda değiştirilmez; yalnızca kullanıcı onaylı kararlar (`DEC-XXX`), faz kapsamını uygulayan PR'ların ayrıntılı gereksinimleri (DESIGN GATE-03) veya belgenin kod gerçeğiyle açıkça uyumsuzlaştığı durumlarda ajan tarafından güncellenir ve değişiklik özetlenir.
-- **Teknoloji (DESIGN §3.1):** .NET 10 · ASP.NET Core MVC + Razor + Bootstrap · EF Core 10 + SQL Server (geliştirmede LocalDB) · cookie tabanlı ASP.NET Core Identity · xUnit + `Microsoft.AspNetCore.Mvc.Testing`.
-- **Çözüm:** `StockFlow.slnx` → `StockFlow/` (tek MVC host: Controllers, Services, Data, Entities, ViewModels, Views) ve `StockFlow.Tests/`.
+- **Teknoloji (DESIGN §3.1):** .NET 10 · ASP.NET Core MVC + Razor + Bootstrap · EF Core 10 + SQL Server (geliştirmede LocalDB) · cookie tabanlı ASP.NET Core Identity · xUnit + `Microsoft.AspNetCore.Mvc.Testing` + NetArchTest.
+- **Çözüm:** `StockFlow.slnx` → `StockFlow.Domain/` (entity'ler), `StockFlow.Application/` (ortak sözleşmeler), `StockFlow.Infrastructure/` (EF Core, migration, Identity, seeder), `StockFlow.Web/` (tek MVC host: Controllers, ViewModels, Views ve #111'e kadar Services) ve `StockFlow.Tests/`. Bağımlılık yönü proje referansları ve NetArchTest ile zorlanır ([DEC-007](docs/DECISIONS.md)).
 - **Yol haritası:** `docs/roadmap.md` kullanıcının kişisel planıdır; yön için okunur, kullanıcı açıkça istemedikçe düzenlenmez.
 
 ## Değişmez Kurallar

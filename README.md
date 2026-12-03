@@ -36,9 +36,9 @@ StockFlow; küçük ve orta ölçekli işletmeler için kategori, ürün, müşt
 - ASP.NET Core Identity ve güvenli cookie oturumu
 - EF Core 10 ve Microsoft SQL Server provider
 - SQL Server LocalDB veya desteklenen tam SQL Server örneği
-- xUnit, `Microsoft.AspNetCore.Mvc.Testing` ve `Testcontainers.MsSql`
+- xUnit, `Microsoft.AspNetCore.Mvc.Testing`, `Testcontainers.MsSql` ve NetArchTest
 
-Uygulama tek MVC hostu içinde çalışır. Controller sınıfları doğrudan `ApplicationDbContext` kullanmaz; HTTP giriş/çıkışları ViewModel, iş ve stok kuralları Service katmanı üzerinden yürütülür.
+Çözüm yalın, 4 projeli bir modüler monolittir ([DEC-007](docs/DECISIONS.md#dec-007--yalın-4-projeli-modüler-monolit-ve-aggregatee-özel-portlar)): `StockFlow.Domain` (entity ve enum'lar, dış paket yok), `StockFlow.Application` (ortak `ServiceResult` sözleşmesi ve roller), `StockFlow.Infrastructure` (EF Core `ApplicationDbContext`, migration'lar, Identity ve seeder'lar) ve tek çalıştırılabilir host olan `StockFlow.Web` (MVC, Razor, Service'ler ve composition root). Bağımlılık yönü proje referansları ve NetArchTest testleriyle zorlanır. Controller sınıfları doğrudan `ApplicationDbContext` kullanmaz; HTTP giriş/çıkışları ViewModel, iş ve stok kuralları Service katmanı üzerinden yürütülür.
 
 ## Ön koşullar
 
@@ -66,7 +66,7 @@ Doğrulanmış LocalDB hedefi `(localdb)\MSSQLLocalDB` üzerindeki `StockFlow` v
 
 ```powershell
 $stockFlowConnection = 'Server=(localdb)\MSSQLLocalDB;' + 'Database=StockFlow;Trusted_Connection=True;TrustServerCertificate=True'
-dotnet user-secrets set "ConnectionStrings:DefaultConnection" "$stockFlowConnection" --project StockFlow/StockFlow.csproj
+dotnet user-secrets set "ConnectionStrings:DefaultConnection" "$stockFlowConnection" --project StockFlow.Web/StockFlow.Web.csproj
 Remove-Variable stockFlowConnection
 ```
 
@@ -77,14 +77,14 @@ Tam SQL Server kullanıyorsanız aynı anahtara yöneticinizin sağladığı gü
 Identity başlangıç kullanıcıları sabit parola içermez. Aşağıdaki örnek e-postalar güvenli örnek domainini kullanır; parolalar çalıştırma sırasında sizden alınır ve yalnız User Secrets içine yazılır:
 
 ```powershell
-dotnet user-secrets set "IdentitySeed:Admin:Email" "admin@example.com" --project StockFlow/StockFlow.csproj
+dotnet user-secrets set "IdentitySeed:Admin:Email" "admin@example.com" --project StockFlow.Web/StockFlow.Web.csproj
 $adminSeedPassword = Read-Host "Yerel Admin için güçlü parola"
-dotnet user-secrets set "IdentitySeed:Admin:Password" "$adminSeedPassword" --project StockFlow/StockFlow.csproj
+dotnet user-secrets set "IdentitySeed:Admin:Password" "$adminSeedPassword" --project StockFlow.Web/StockFlow.Web.csproj
 Remove-Variable adminSeedPassword
 
-dotnet user-secrets set "IdentitySeed:Employee:Email" "employee@example.com" --project StockFlow/StockFlow.csproj
+dotnet user-secrets set "IdentitySeed:Employee:Email" "employee@example.com" --project StockFlow.Web/StockFlow.Web.csproj
 $employeeSeedPassword = Read-Host "Yerel Employee için güçlü parola"
-dotnet user-secrets set "IdentitySeed:Employee:Password" "$employeeSeedPassword" --project StockFlow/StockFlow.csproj
+dotnet user-secrets set "IdentitySeed:Employee:Password" "$employeeSeedPassword" --project StockFlow.Web/StockFlow.Web.csproj
 Remove-Variable employeeSeedPassword
 ```
 
@@ -103,9 +103,9 @@ Uygulama migration'ları otomatik uygulamaz. Önce mevcut migration zincirini ve
 
 ```powershell
 $env:ASPNETCORE_ENVIRONMENT = "Development"
-dotnet ef database update --project StockFlow/StockFlow.csproj --startup-project StockFlow/StockFlow.csproj
+dotnet ef database update --project StockFlow.Infrastructure/StockFlow.Infrastructure.csproj --startup-project StockFlow.Web/StockFlow.Web.csproj
 dotnet build StockFlow.slnx --no-restore
-dotnet run --project StockFlow/StockFlow.csproj --launch-profile https
+dotnet run --project StockFlow.Web/StockFlow.Web.csproj --launch-profile https
 ```
 
 Varsayılan profil `https://localhost:7141` ve HTTPS'e yönlendirilen `http://localhost:5117` adreslerini kullanır. Güvenli Identity cookie'si nedeniyle tarayıcıda HTTPS adresini açın.
@@ -115,9 +115,9 @@ Varsayılan profil `https://localhost:7141` ve HTTPS'e yönlendirilen `http://lo
 Demo veriler varsayılan olarak kapalıdır. Yalnız `Development` ortamında ve `DemoData:Enabled=true` olduğunda, Identity seed tamamlandıktan sonra yüklenir:
 
 ```powershell
-dotnet user-secrets set "DemoData:Enabled" "true" --project StockFlow/StockFlow.csproj
+dotnet user-secrets set "DemoData:Enabled" "true" --project StockFlow.Web/StockFlow.Web.csproj
 $env:ASPNETCORE_ENVIRONMENT = "Development"
-dotnet run --project StockFlow/StockFlow.csproj --launch-profile https
+dotnet run --project StockFlow.Web/StockFlow.Web.csproj --launch-profile https
 ```
 
 Ortam değişkeni kullanılıyorsa eşdeğer anahtar şudur:
@@ -139,7 +139,7 @@ Güvenlik davranışı:
 Demo seed'i sonraki başlangıçlar için kapatmak isterseniz:
 
 ```powershell
-dotnet user-secrets set "DemoData:Enabled" "false" --project StockFlow/StockFlow.csproj
+dotnet user-secrets set "DemoData:Enabled" "false" --project StockFlow.Web/StockFlow.Web.csproj
 ```
 
 Bu komut daha önce oluşturulmuş demo verileri silmez.
@@ -172,6 +172,7 @@ Veritabanına dokunan testler, test koşusu başına bir kez başlatılan SQL Se
 
 - `InitialDomainSchema` migration'ı yedi domain tablosunu oluşturur.
 - `AddIdentitySchema` migration'ı Identity tablolarını ve `Orders.CreatedByUserId` ilişkisini ekler.
+- Migration'lar `StockFlow.Infrastructure/Data/Migrations/` altındadır; yenisi `dotnet ef migrations add <Ad> --project StockFlow.Infrastructure/StockFlow.Infrastructure.csproj --startup-project StockFlow.Web/StockFlow.Web.csproj` ile eklenir.
 - Demo veri eklenmesi şemayı değiştirmez ve yeni migration gerektirmez.
 - Confirmed ve Cancelled siparişler terminaldir; yeniden açılmaz, düzenlenmez veya fiziksel olarak silinmez.
 

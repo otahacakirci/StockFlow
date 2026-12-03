@@ -1,6 +1,6 @@
-using Microsoft.Extensions.DependencyInjection;
 using Microsoft.EntityFrameworkCore.Diagnostics;
-using StockFlow.Data;
+using Microsoft.Extensions.DependencyInjection;
+using StockFlow.Infrastructure.Data;
 
 namespace StockFlow.Tests.Infrastructure;
 

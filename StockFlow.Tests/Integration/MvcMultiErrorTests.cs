@@ -2,8 +2,8 @@ using System.Net;
 using System.Text.RegularExpressions;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
-using StockFlow.Data;
-using StockFlow.Entities;
+using StockFlow.Domain.Entities;
+using StockFlow.Infrastructure.Data;
 using StockFlow.Tests.Infrastructure;
 
 namespace StockFlow.Tests.Integration;

@@ -6,14 +6,14 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
-using StockFlow.Controllers;
-using StockFlow.Data;
-using StockFlow.Entities;
-using StockFlow.Models;
-using StockFlow.Security;
-using StockFlow.Services.Common;
-using StockFlow.Services.StockMovements;
-using StockFlow.ViewModels.StockMovements;
+using StockFlow.Application.Common;
+using StockFlow.Application.Security;
+using StockFlow.Domain.Entities;
+using StockFlow.Infrastructure.Data;
+using StockFlow.Web.Controllers;
+using StockFlow.Web.Models;
+using StockFlow.Web.Services.StockMovements;
+using StockFlow.Web.ViewModels.StockMovements;
 
 namespace StockFlow.Tests.Controllers;
 

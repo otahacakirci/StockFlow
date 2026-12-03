@@ -1,4 +1,4 @@
-using StockFlow.Entities;
+using StockFlow.Domain.Entities;
 
 namespace StockFlow.Tests.Entities;
 

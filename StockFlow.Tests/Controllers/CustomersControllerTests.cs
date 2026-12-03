@@ -4,12 +4,12 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.ViewFeatures;
 using Microsoft.Extensions.Logging.Abstractions;
-using StockFlow.Controllers;
-using StockFlow.Models;
-using StockFlow.Security;
-using StockFlow.Services.Common;
-using StockFlow.Services.Customers;
-using StockFlow.ViewModels.Customers;
+using StockFlow.Application.Common;
+using StockFlow.Application.Security;
+using StockFlow.Web.Controllers;
+using StockFlow.Web.Models;
+using StockFlow.Web.Services.Customers;
+using StockFlow.Web.ViewModels.Customers;
 
 namespace StockFlow.Tests.Controllers;
 

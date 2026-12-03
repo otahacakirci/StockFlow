@@ -2,7 +2,7 @@ using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.Extensions.DependencyInjection;
-using StockFlow.Data;
+using StockFlow.Infrastructure.Data;
 
 namespace StockFlow.Tests.Infrastructure;
 

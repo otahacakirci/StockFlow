@@ -1,5 +1,5 @@
 using System.ComponentModel.DataAnnotations;
-using StockFlow.ViewModels.Suppliers;
+using StockFlow.Web.ViewModels.Suppliers;
 
 namespace StockFlow.Tests.ViewModels.Suppliers;
 

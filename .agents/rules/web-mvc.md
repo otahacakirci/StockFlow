@@ -1,13 +1,14 @@
 ---
 trigger: glob
-globs: "StockFlow/Controllers/**, StockFlow/Views/**, StockFlow/ViewModels/**, StockFlow/ModelBinding/**, StockFlow/wwwroot/js/**, StockFlow/wwwroot/css/**"
+globs: "StockFlow.Web/Controllers/**, StockFlow.Web/Views/**, StockFlow.Web/ViewModels/**, StockFlow.Web/ModelBinding/**, StockFlow.Web/wwwroot/js/**, StockFlow.Web/wwwroot/css/**"
 description: "MVC sunum katmanı: ince controller, ServiceResult→HTTP eşlemesi, rol yetkisi, antiforgery, ViewModel sınırı, Türkçe UI ve tr-TR biçimlendirme."
 ---
 
 # Web / MVC Kuralları
 
-## İnce Controller (DESIGN §3.2, ARCH-01, ARCH-02)
+## İnce Controller (DESIGN §3.2–§3.3, ARCH-01, ARCH-02, ARCH-07)
 - Controller `ApplicationDbContext` enjekte etmez ve iş kuralı içermez; model binding, ViewModel doğrulama, Service çağrısı ve sonuç seçimi yapar.
+- Sunum katmanı (controller, ViewModel, `Models`, `ModelBinding`, View) `StockFlow.Infrastructure.Data`'ya, EF Core'a ve Domain entity sınıflarına bağlanmaz; Domain enum'ları gösterilebilir. Domain'e yazım yalnız Service üzerinden yapılır (`Architecture/ArchitectureTests`).
 - Entity tipleri action parametresi veya View modeli olamaz; giriş için `*InputModel`, çıkış için `*ViewModel`/`*PageViewModel` kullan (`docs/GLOSSARY.md` §5).
 - Sunucunun hesapladığı değerler (`UnitPrice`, `TotalAmount`, edit sırasında `StockQuantity`) POST modeline **eklenmez**; istemciden gelse bile bağlanamamalıdır (AC-05).
 
