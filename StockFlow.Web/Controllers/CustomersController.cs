@@ -2,9 +2,10 @@ using System.Diagnostics;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using StockFlow.Application.Common;
+using StockFlow.Application.Customers;
 using StockFlow.Application.Security;
+using StockFlow.Web.Mapping;
 using StockFlow.Web.Models;
-using StockFlow.Web.Services.Customers;
 using StockFlow.Web.ViewModels.Customers;
 
 namespace StockFlow.Web.Controllers;
@@ -21,10 +22,10 @@ public sealed class CustomersController(
         CustomerListQueryModel query,
         CancellationToken cancellationToken)
     {
-        var result = await customerService.GetListAsync(query, cancellationToken);
+        var result = await customerService.GetListAsync(query.ToRequest(), cancellationToken);
 
         return result.IsSuccess && result.Value is not null
-            ? View(result.Value)
+            ? View(result.Value.ToViewModel())
             : UnexpectedFailure("list", result.Error);
     }
 
@@ -37,7 +38,7 @@ public sealed class CustomersController(
 
         if (result.IsSuccess && result.Value is not null)
         {
-            return View(result.Value);
+            return View(result.Value.ToViewModel());
         }
 
         return IsCustomerNotFound(result.Error)
@@ -62,7 +63,7 @@ public sealed class CustomersController(
             return View(input);
         }
 
-        var result = await customerService.CreateAsync(input, cancellationToken);
+        var result = await customerService.CreateAsync(input.ToRequest(), cancellationToken);
 
         if (result.IsSuccess && result.Value is not null)
         {
@@ -124,7 +125,7 @@ public sealed class CustomersController(
             return View(page);
         }
 
-        var result = await customerService.UpdateAsync(id, input, cancellationToken);
+        var result = await customerService.UpdateAsync(id, input.ToRequest(), cancellationToken);
 
         if (result.IsSuccess && result.Value is not null)
         {
@@ -153,7 +154,7 @@ public sealed class CustomersController(
 
         if (result.IsSuccess && result.Value is not null)
         {
-            return View(result.Value);
+            return View(result.Value.ToViewModel());
         }
 
         return IsCustomerNotFound(result.Error)
@@ -190,7 +191,7 @@ public sealed class CustomersController(
             if (customerResult.IsSuccess && customerResult.Value is not null)
             {
                 Response.StatusCode = StatusCodes.Status409Conflict;
-                return View(nameof(Delete), customerResult.Value);
+                return View(nameof(Delete), customerResult.Value.ToViewModel());
             }
 
             return IsCustomerNotFound(customerResult.Error)

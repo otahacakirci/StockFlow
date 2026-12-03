@@ -3,8 +3,9 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using StockFlow.Application.Common;
 using StockFlow.Application.Security;
+using StockFlow.Application.StockMovements;
+using StockFlow.Web.Mapping;
 using StockFlow.Web.Models;
-using StockFlow.Web.Services.StockMovements;
 using StockFlow.Web.ViewModels.StockMovements;
 
 namespace StockFlow.Web.Controllers;
@@ -25,10 +26,10 @@ public sealed class StockMovementsController(
             return View(ToPageViewModel(query));
         }
 
-        var result = await stockMovementQueryService.GetListAsync(query, cancellationToken);
+        var result = await stockMovementQueryService.GetListAsync(query.ToRequest(), cancellationToken);
         if (result.IsSuccess && result.Value is not null)
         {
-            return View(ToPageViewModel(result.Value));
+            return View(ToPageViewModel(result.Value.ToViewModel()));
         }
 
         if (result.Error?.Category == ServiceErrorCategory.Validation)
@@ -50,7 +51,7 @@ public sealed class StockMovementsController(
 
         if (result.IsSuccess && result.Value is not null)
         {
-            return View(result.Value);
+            return View(result.Value.ToViewModel());
         }
 
         return IsStockMovementNotFound(result.Error)

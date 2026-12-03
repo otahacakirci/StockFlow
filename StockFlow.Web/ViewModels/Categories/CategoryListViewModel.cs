@@ -1,3 +1,5 @@
+using StockFlow.Application.Categories;
+
 namespace StockFlow.Web.ViewModels.Categories;
 
 public sealed record CategoryListViewModel(

@@ -1,11 +1,12 @@
 using System.Diagnostics;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using StockFlow.Application.Categories;
 using StockFlow.Application.Common;
+using StockFlow.Application.Products;
 using StockFlow.Application.Security;
+using StockFlow.Web.Mapping;
 using StockFlow.Web.Models;
-using StockFlow.Web.Services.Categories;
-using StockFlow.Web.Services.Products;
 using StockFlow.Web.ViewModels.Products;
 
 namespace StockFlow.Web.Controllers;
@@ -23,7 +24,7 @@ public sealed class ProductsController(
         ProductListQueryModel query,
         CancellationToken cancellationToken)
     {
-        var productResult = await productService.GetListAsync(query, cancellationToken);
+        var productResult = await productService.GetListAsync(query.ToRequest(), cancellationToken);
         if (!productResult.IsSuccess || productResult.Value is null)
         {
             return UnexpectedFailure("list", productResult.Error);
@@ -36,8 +37,8 @@ public sealed class ProductsController(
         }
 
         return View(new ProductListPageViewModel(
-            productResult.Value,
-            categoryResult.Value));
+            productResult.Value.ToViewModel(),
+            categoryResult.Value.ToViewModels()));
     }
 
     [HttpGet]
@@ -49,7 +50,7 @@ public sealed class ProductsController(
 
         if (result.IsSuccess && result.Value is not null)
         {
-            return View(result.Value);
+            return View(result.Value.ToViewModel());
         }
 
         return IsProductNotFound(result.Error)
@@ -82,7 +83,7 @@ public sealed class ProductsController(
                 "create_validation_categories");
         }
 
-        var result = await productService.CreateAsync(input, cancellationToken);
+        var result = await productService.CreateAsync(input.ToRequest(), cancellationToken);
 
         if (result.IsSuccess && result.Value is not null)
         {
@@ -119,18 +120,9 @@ public sealed class ProductsController(
                 : UnexpectedFailure("edit", result.Error, id);
         }
 
-        var input = new ProductUpdateInputModel
-        {
-            Name = result.Value.Name,
-            Sku = result.Value.Sku,
-            Price = result.Value.Price,
-            MinimumStockQuantity = result.Value.MinimumStockQuantity,
-            CategoryId = result.Value.CategoryId
-        };
-
         return await EditFormViewAsync(
             result.Value,
-            input,
+            result.Value.ToInputModel(),
             GetLocalReturnUrl(returnUrl),
             cancellationToken,
             "edit_categories");
@@ -157,7 +149,7 @@ public sealed class ProductsController(
                 "edit_validation");
         }
 
-        var result = await productService.UpdateAsync(id, input, cancellationToken);
+        var result = await productService.UpdateAsync(id, input.ToRequest(), cancellationToken);
 
         if (result.IsSuccess && result.Value is not null)
         {
@@ -208,7 +200,7 @@ public sealed class ProductsController(
 
         if (result.IsSuccess && result.Value is not null)
         {
-            return View(result.Value);
+            return View(result.Value.ToViewModel());
         }
 
         return IsProductNotFound(result.Error)
@@ -245,7 +237,7 @@ public sealed class ProductsController(
             if (productResult.IsSuccess && productResult.Value is not null)
             {
                 Response.StatusCode = StatusCodes.Status409Conflict;
-                return View(nameof(Delete), productResult.Value);
+                return View(nameof(Delete), productResult.Value.ToViewModel());
             }
 
             return IsProductNotFound(productResult.Error)
@@ -264,7 +256,7 @@ public sealed class ProductsController(
         var categoryResult = await categoryService.GetSelectionOptionsAsync(cancellationToken);
 
         return categoryResult.IsSuccess && categoryResult.Value is not null
-            ? View(nameof(Create), new ProductCreatePageViewModel(input, categoryResult.Value))
+            ? View(nameof(Create), new ProductCreatePageViewModel(input, categoryResult.Value.ToViewModels()))
             : UnexpectedFailure(operation, categoryResult.Error);
     }
 
@@ -292,7 +284,7 @@ public sealed class ProductsController(
     }
 
     private async Task<IActionResult> EditFormViewAsync(
-        ProductViewModel product,
+        ProductResponse product,
         ProductUpdateInputModel input,
         string returnUrl,
         CancellationToken cancellationToken,
@@ -308,7 +300,7 @@ public sealed class ProductsController(
             product.Id,
             product.StockQuantity,
             input,
-            categoryResult.Value,
+            categoryResult.Value.ToViewModels(),
             returnUrl));
     }
 

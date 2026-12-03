@@ -1,3 +1,5 @@
+using StockFlow.Application.Suppliers;
+
 namespace StockFlow.Web.ViewModels.Suppliers;
 
 public sealed class SupplierListQueryModel

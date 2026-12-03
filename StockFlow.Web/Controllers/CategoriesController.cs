@@ -1,10 +1,11 @@
 using System.Diagnostics;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using StockFlow.Application.Categories;
 using StockFlow.Application.Common;
 using StockFlow.Application.Security;
+using StockFlow.Web.Mapping;
 using StockFlow.Web.Models;
-using StockFlow.Web.Services.Categories;
 using StockFlow.Web.ViewModels.Categories;
 
 namespace StockFlow.Web.Controllers;
@@ -21,10 +22,10 @@ public sealed class CategoriesController(
         CategoryListQueryModel query,
         CancellationToken cancellationToken)
     {
-        var result = await categoryService.GetListAsync(query, cancellationToken);
+        var result = await categoryService.GetListAsync(query.ToRequest(), cancellationToken);
 
         return result.IsSuccess && result.Value is not null
-            ? View(result.Value)
+            ? View(result.Value.ToViewModel())
             : UnexpectedFailure("list", result.Error);
     }
 
@@ -37,7 +38,7 @@ public sealed class CategoriesController(
 
         if (result.IsSuccess && result.Value is not null)
         {
-            return View(result.Value);
+            return View(result.Value.ToViewModel());
         }
 
         return IsNotFound(result.Error)
@@ -64,7 +65,7 @@ public sealed class CategoriesController(
             return View(input);
         }
 
-        var result = await categoryService.CreateAsync(input, cancellationToken);
+        var result = await categoryService.CreateAsync(input.ToRequest(), cancellationToken);
 
         if (result.IsSuccess && result.Value is not null)
         {
@@ -122,7 +123,7 @@ public sealed class CategoriesController(
             return View(page);
         }
 
-        var result = await categoryService.UpdateAsync(id, input, cancellationToken);
+        var result = await categoryService.UpdateAsync(id, input.ToRequest(), cancellationToken);
 
         if (result.IsSuccess && result.Value is not null)
         {
@@ -151,7 +152,7 @@ public sealed class CategoriesController(
 
         if (result.IsSuccess && result.Value is not null)
         {
-            return View(result.Value);
+            return View(result.Value.ToViewModel());
         }
 
         return IsNotFound(result.Error)
@@ -188,7 +189,7 @@ public sealed class CategoriesController(
             if (categoryResult.IsSuccess && categoryResult.Value is not null)
             {
                 Response.StatusCode = StatusCodes.Status409Conflict;
-                return View(nameof(Delete), categoryResult.Value);
+                return View(nameof(Delete), categoryResult.Value.ToViewModel());
             }
 
             return IsNotFound(categoryResult.Error)

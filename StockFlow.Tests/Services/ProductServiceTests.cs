@@ -2,13 +2,12 @@ using System.Data.Common;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.Extensions.Logging.Abstractions;
+using StockFlow.Application.Categories;
 using StockFlow.Application.Common;
+using StockFlow.Application.Products;
 using StockFlow.Domain.Entities;
 using StockFlow.Infrastructure.Data;
 using StockFlow.Tests.Infrastructure;
-using StockFlow.Web.Services.Categories;
-using StockFlow.Web.Services.Products;
-using StockFlow.Web.ViewModels.Products;
 
 namespace StockFlow.Tests.Services;
 
@@ -27,7 +26,7 @@ public sealed class ProductServiceTests : SqlServerDatabaseTestBase
         await using var dbContext = CreateDbContext();
         var service = CreateService(dbContext);
 
-        var result = AssertSuccess(await service.GetListAsync(new ProductListQueryModel
+        var result = AssertSuccess(await service.GetListAsync(new ProductListRequest
         {
             SearchTerm = "  off  ",
             CategoryId = categories.FirstId,
@@ -49,7 +48,7 @@ public sealed class ProductServiceTests : SqlServerDatabaseTestBase
         Assert.True(item.IsLowStock);
         Assert.True(item.CanDelete);
 
-        var nameSearch = AssertSuccess(await service.GetListAsync(new ProductListQueryModel
+        var nameSearch = AssertSuccess(await service.GetListAsync(new ProductListRequest
         {
             SearchTerm = "shelf"
         }));
@@ -67,7 +66,7 @@ public sealed class ProductServiceTests : SqlServerDatabaseTestBase
         await using var dbContext = CreateDbContext();
         var service = CreateService(dbContext);
 
-        var normalized = AssertSuccess(await service.GetListAsync(new ProductListQueryModel
+        var normalized = AssertSuccess(await service.GetListAsync(new ProductListRequest
         {
             SearchTerm = "   ",
             CategoryId = 0,
@@ -83,7 +82,7 @@ public sealed class ProductServiceTests : SqlServerDatabaseTestBase
         Assert.Equal(100, normalized.PageSize);
         Assert.Equal(["Alpha", "Beta"], normalized.Items.Select(item => item.Name));
 
-        var empty = AssertSuccess(await service.GetListAsync(new ProductListQueryModel
+        var empty = AssertSuccess(await service.GetListAsync(new ProductListRequest
         {
             SearchTerm = "missing",
             Page = -1,
@@ -134,7 +133,7 @@ public sealed class ProductServiceTests : SqlServerDatabaseTestBase
         var serviceResult = await CreateService(dbContext).GetSelectionOptionsAsync();
         Assert.True(serviceResult.IsSuccess);
         Assert.Null(serviceResult.Error);
-        var result = Assert.IsAssignableFrom<IReadOnlyList<ProductSelectionOptionViewModel>>(
+        var result = Assert.IsAssignableFrom<IReadOnlyList<ProductSelectionOptionResponse>>(
             serviceResult.Value);
 
         Assert.Equal(3, result.Count);
@@ -152,7 +151,7 @@ public sealed class ProductServiceTests : SqlServerDatabaseTestBase
         var categories = await SeedCategoriesAsync();
 
         await using var dbContext = CreateDbContext();
-        var created = AssertSuccess(await CreateService(dbContext).CreateAsync(new ProductCreateInputModel
+        var created = AssertSuccess(await CreateService(dbContext).CreateAsync(new CreateProductRequest
         {
             Name = "  Opening Product  ",
             Sku = "  Open-001  ",
@@ -333,7 +332,7 @@ public sealed class ProductServiceTests : SqlServerDatabaseTestBase
         {
             var updated = AssertSuccess(await CreateService(updateContext).UpdateAsync(
                 productId,
-                new ProductUpdateInputModel
+                new UpdateProductRequest
                 {
                     Name = "  Updated  ",
                     Sku = "  UPDATED  ",
@@ -621,7 +620,7 @@ public sealed class ProductServiceTests : SqlServerDatabaseTestBase
         await dbContext.SaveChangesAsync();
     }
 
-    private static ProductCreateInputModel ValidCreate(
+    private static CreateProductRequest ValidCreate(
         int categoryId,
         string name = "Valid Product",
         string sku = "VALID-SKU",
@@ -629,7 +628,7 @@ public sealed class ProductServiceTests : SqlServerDatabaseTestBase
         int stockQuantity = 0,
         int minimumStockQuantity = 0)
     {
-        return new ProductCreateInputModel
+        return new CreateProductRequest
         {
             Name = name,
             Sku = sku,
@@ -640,9 +639,9 @@ public sealed class ProductServiceTests : SqlServerDatabaseTestBase
         };
     }
 
-    private static ProductUpdateInputModel ValidUpdate(int categoryId, string sku = "UPDATED-SKU")
+    private static UpdateProductRequest ValidUpdate(int categoryId, string sku = "UPDATED-SKU")
     {
-        return new ProductUpdateInputModel
+        return new UpdateProductRequest
         {
             Name = "Updated Product",
             Sku = sku,
@@ -654,7 +653,7 @@ public sealed class ProductServiceTests : SqlServerDatabaseTestBase
 
     private static ProductService CreateService(ApplicationDbContext dbContext)
     {
-        return new ProductService(dbContext, new TestTimeProvider(FixedUtcNow), NullLogger<ProductService>.Instance);
+        return TestServices.CreateProductService(dbContext, new TestTimeProvider(FixedUtcNow), NullLogger<ProductService>.Instance);
     }
 
     private static T AssertSuccess<T>(ServiceResult<T> result)

@@ -1,8 +1,9 @@
 using Microsoft.EntityFrameworkCore;
 using StockFlow.Application.Common;
+using StockFlow.Application.Ports;
 using StockFlow.Domain.Entities;
 using StockFlow.Infrastructure.Data;
-using StockFlow.Web.Services.Common;
+using StockFlow.Infrastructure.Data.Repositories;
 
 namespace StockFlow.Tests.Services.Common;
 
@@ -18,7 +19,7 @@ public sealed class TrackedPersistenceTests
 
         var thrown = await Assert.ThrowsAsync<TestPersistenceException>(() =>
             TrackedPersistence.SaveChangesAsync(
-                dbContext,
+                new CustomerRepository(dbContext),
                 exception => loggedException = exception,
                 CancellationToken.None));
 
@@ -37,7 +38,7 @@ public sealed class TrackedPersistenceTests
 
         var thrown = await Assert.ThrowsAsync<OperationCanceledException>(() =>
             TrackedPersistence.SaveChangesAsync(
-                dbContext,
+                new CustomerRepository(dbContext),
                 _ => logCalled = true,
                 CancellationToken.None));
 
@@ -56,7 +57,7 @@ public sealed class TrackedPersistenceTests
         var unexpectedLogged = false;
 
         var error = await TrackedPersistence.TrySaveChangesAsync(
-            dbContext,
+            new CustomerRepository(dbContext),
             ExpectingConcurrencyConflict(),
             (exception, _) => loggedConflict = exception,
             _ => unexpectedLogged = true,
@@ -79,8 +80,8 @@ public sealed class TrackedPersistenceTests
 
         var thrown = await Assert.ThrowsAsync<DbUpdateConcurrencyException>(() =>
             TrackedPersistence.TrySaveChangesAsync(
-                dbContext,
-                new ExpectedSaveFailures(new Dictionary<string, ServiceError>()),
+                new CustomerRepository(dbContext),
+                new ExpectedSaveFailures(new Dictionary<PersistenceConstraint, ServiceError>()),
                 (_, _) => expectedLogged = true,
                 exception => loggedException = exception,
                 CancellationToken.None));
@@ -102,7 +103,7 @@ public sealed class TrackedPersistenceTests
 
         var thrown = await Assert.ThrowsAsync<TestPersistenceException>(() =>
             TrackedPersistence.TrySaveChangesAsync(
-                dbContext,
+                new CustomerRepository(dbContext),
                 ExpectingConcurrencyConflict(),
                 (_, _) => expectedLogged = true,
                 exception => loggedException = exception,
@@ -124,7 +125,7 @@ public sealed class TrackedPersistenceTests
 
         var thrown = await Assert.ThrowsAsync<OperationCanceledException>(() =>
             TrackedPersistence.TrySaveChangesAsync(
-                dbContext,
+                new CustomerRepository(dbContext),
                 ExpectingConcurrencyConflict(),
                 (_, _) => logCalled = true,
                 _ => logCalled = true,
@@ -142,7 +143,7 @@ public sealed class TrackedPersistenceTests
 
     private static ExpectedSaveFailures ExpectingConcurrencyConflict()
     {
-        return new ExpectedSaveFailures(new Dictionary<string, ServiceError>(), ConflictError);
+        return new ExpectedSaveFailures(new Dictionary<PersistenceConstraint, ServiceError>(), ConflictError);
     }
 
     private static ApplicationDbContext CreateThrowingContext(Exception exception)

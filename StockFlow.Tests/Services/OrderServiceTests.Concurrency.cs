@@ -1,9 +1,9 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
 using StockFlow.Application.Common;
+using StockFlow.Application.Orders;
 using StockFlow.Domain.Entities;
 using StockFlow.Infrastructure.Data;
-using StockFlow.Web.Services.Orders;
 
 namespace StockFlow.Tests.Services;
 

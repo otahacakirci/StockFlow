@@ -1,9 +1,8 @@
 using Microsoft.EntityFrameworkCore;
 using StockFlow.Application.Common;
+using StockFlow.Application.Dashboard;
 using StockFlow.Domain.Entities;
 using StockFlow.Tests.Infrastructure;
-using StockFlow.Web.Services.Dashboard;
-using StockFlow.Web.ViewModels.Dashboard;
 
 namespace StockFlow.Tests.Services;
 
@@ -14,7 +13,7 @@ public sealed class DashboardServiceTests : SqlServerDatabaseTestBase
     {
         await using var dbContext = CreateDbContext();
 
-        var dashboard = AssertSuccess(await new DashboardService(dbContext).GetAsync());
+        var dashboard = AssertSuccess(await TestServices.CreateDashboardService(dbContext).GetAsync());
 
         Assert.Equal(0, dashboard.TotalProductCount);
         Assert.Equal(0, dashboard.LowStockProductCount);
@@ -32,7 +31,7 @@ public sealed class DashboardServiceTests : SqlServerDatabaseTestBase
         await SeedAsync();
 
         await using var dbContext = CreateDbContext();
-        var dashboard = AssertSuccess(await new DashboardService(dbContext).GetAsync());
+        var dashboard = AssertSuccess(await TestServices.CreateDashboardService(dbContext).GetAsync());
 
         Assert.Equal(3, dashboard.TotalProductCount);
         Assert.Equal(2, dashboard.LowStockProductCount);
@@ -49,7 +48,7 @@ public sealed class DashboardServiceTests : SqlServerDatabaseTestBase
         var seed = await SeedAsync();
 
         await using var dbContext = CreateDbContext();
-        var dashboard = AssertSuccess(await new DashboardService(dbContext).GetAsync());
+        var dashboard = AssertSuccess(await TestServices.CreateDashboardService(dbContext).GetAsync());
 
         var tiedOrderIds = new[] { seed.FirstTiedSaleOrderId, seed.SecondTiedSaleOrderId }
             .OrderByDescending(id => id);
@@ -93,7 +92,7 @@ public sealed class DashboardServiceTests : SqlServerDatabaseTestBase
 
         await using (var queryContext = CreateDbContext())
         {
-            Assert.True((await new DashboardService(queryContext).GetAsync()).IsSuccess);
+            Assert.True((await TestServices.CreateDashboardService(queryContext).GetAsync()).IsSuccess);
             Assert.Empty(queryContext.ChangeTracker.Entries());
         }
 

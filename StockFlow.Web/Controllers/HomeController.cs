@@ -1,9 +1,10 @@
 using System.Diagnostics;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using StockFlow.Application.Dashboard;
 using StockFlow.Application.Security;
+using StockFlow.Web.Mapping;
 using StockFlow.Web.Models;
-using StockFlow.Web.Services.Dashboard;
 
 namespace StockFlow.Web.Controllers;
 
@@ -27,7 +28,7 @@ public sealed class HomeController(
             return View("Error", CreateErrorViewModel());
         }
 
-        return View(result.Value);
+        return View(result.Value.ToViewModel());
     }
 
     [ResponseCache(Duration = 0, Location = ResponseCacheLocation.None, NoStore = true)]

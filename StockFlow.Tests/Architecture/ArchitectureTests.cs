@@ -1,18 +1,21 @@
 using System.Reflection;
+using System.Runtime.CompilerServices;
 using NetArchTest.Rules;
 using StockFlow.Application.Common;
+using StockFlow.Application.Orders;
+using StockFlow.Application.Ports;
 using StockFlow.Domain.Entities;
 using StockFlow.Infrastructure.Data;
 using StockFlow.Web.Controllers;
+using StockFlow.Web.Mapping;
 using StockFlow.Web.ModelBinding;
 using StockFlow.Web.Models;
-using StockFlow.Web.Services.Orders;
 using StockFlow.Web.ViewModels.Orders;
 
 namespace StockFlow.Tests.Architecture;
 
 /// <summary>
-/// Proje bağımlılık yönü (DESIGN §3.3, ARCH-04…07, AC-20; DEC-007): Web → Application + Infrastructure,
+/// Proje bağımlılık yönü (DESIGN §3.3, ARCH-04…09, AC-20, AC-21; DEC-007): Web → Application + Infrastructure,
 /// Infrastructure → Application + Domain, Application → Domain. Her kural, seçtiği tip kümesinin boş
 /// olmadığını da doğrular; namespace taşınırsa kural sessizce geçmez.
 /// </summary>
@@ -20,6 +23,8 @@ public sealed class ArchitectureTests
 {
     private const string DomainNamespace = "StockFlow.Domain";
     private const string ApplicationNamespace = "StockFlow.Application";
+    private const string ApplicationPortsNamespace = "StockFlow.Application.Ports";
+    private const string SqlClient = "Microsoft.Data.SqlClient";
     private const string InfrastructureNamespace = "StockFlow.Infrastructure";
     private const string InfrastructureDataNamespace = "StockFlow.Infrastructure.Data";
     private const string WebNamespace = "StockFlow.Web";
@@ -38,14 +43,12 @@ public sealed class ArchitectureTests
     private static readonly Assembly InfrastructureAssembly = typeof(ApplicationDbContext).Assembly;
     private static readonly Assembly WebAssembly = typeof(OrdersController).Assembly;
 
-    /// <summary>
-    /// Web'in sunum katmanı. <c>StockFlow.Web.Services</c> bilinçli olarak dışarıdadır: Service'ler
-    /// Application DTO'ları gelene kadar (#111) Web'de durur ve EF Core ile entity'leri kullanır.
-    /// </summary>
+    /// <summary>Web'in sunum katmanı; composition root (<c>Program</c>) dışındaki bütün Web kodu.</summary>
     private static readonly string[] WebPresentationNamespaces =
     [
         $"{WebNamespace}.Controllers",
         $"{WebNamespace}.ViewModels",
+        $"{WebNamespace}.Mapping",
         $"{WebNamespace}.Models",
         $"{WebNamespace}.ModelBinding",
         CompiledViewsNamespace,
@@ -85,10 +88,94 @@ public sealed class ArchitectureTests
     {
         var result = Types.InAssembly(ApplicationAssembly)
             .ShouldNot()
-            .HaveDependencyOnAny(InfrastructureNamespace, WebNamespace, AspNetCore, EntityFrameworkCore)
+            .HaveDependencyOnAny(InfrastructureNamespace, WebNamespace, AspNetCore, EntityFrameworkCore, SqlClient)
             .GetResult();
 
         AssertRule(ApplicationAssembly, result);
+
+        // Kural boş bir projede de geçerdi; Service'lerin ve DTO'ların gerçekten burada olduğu doğrulanır.
+        var types = Types.InAssembly(ApplicationAssembly).GetTypes().ToList();
+        Assert.Contains(typeof(OrderService), types);
+        Assert.Contains(typeof(OrderDraftRequest), types);
+        Assert.Contains(typeof(OrderDetailResponse), types);
+    }
+
+    [Fact]
+    public void Application_ReferencesNoWebOrPersistenceAssemblies()
+    {
+        var references = ApplicationAssembly.GetReferencedAssemblies()
+            .Select(reference => reference.Name!)
+            .ToList();
+
+        Assert.Contains(DomainNamespace, references);
+        Assert.DoesNotContain(
+            references,
+            name => name == WebNamespace
+                || name == InfrastructureNamespace
+                || name.StartsWith(AspNetCore, StringComparison.Ordinal)
+                || name.StartsWith(EntityFrameworkCore, StringComparison.Ordinal)
+                || name.StartsWith(SqlClient, StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void ApplicationContracts_CarryNoDataAnnotationsOrMvcTypes()
+    {
+        var contracts = Types.InAssembly(ApplicationAssembly)
+            .That()
+            .HaveNameEndingWith("Request")
+            .Or()
+            .HaveNameEndingWith("Response");
+        var selected = contracts.GetTypes().ToList();
+        Assert.Contains(typeof(OrderDraftRequest), selected);
+        Assert.Contains(typeof(OrderDetailResponse), selected);
+
+        var result = contracts
+            .ShouldNot()
+            .HaveDependencyOnAny(DataAnnotations, AspNetCore)
+            .GetResult();
+
+        AssertSuccessful(result);
+    }
+
+    [Theory]
+    [InlineData(typeof(ServiceResult))]
+    [InlineData(typeof(ApplicationDbContext))]
+    public void InnerLayers_DoNotExposeInternalsToOuterLayers(Type markerType)
+    {
+        var friends = markerType.Assembly.GetCustomAttributes<InternalsVisibleToAttribute>()
+            .Select(attribute => attribute.AssemblyName)
+            .ToList();
+
+        Assert.Equal(["StockFlow.Tests"], friends);
+    }
+
+    [Fact]
+    public void Web_HasNoServiceLayerOfItsOwn()
+    {
+        var types = Types.InAssembly(WebAssembly).GetTypes().ToList();
+
+        Assert.Contains(typeof(OrdersController), types);
+        Assert.DoesNotContain(
+            types,
+            type => type.Namespace?.StartsWith($"{WebNamespace}.Services", StringComparison.Ordinal) == true);
+    }
+
+    [Fact]
+    public void WebPresentation_DoesNotDependOnApplicationPorts()
+    {
+        // Controller → Service sınırı: port'lar yalnız Application Service'leri ve Infrastructure içindir.
+        Assert.NotEmpty(Types.InAssembly(ApplicationAssembly)
+            .That()
+            .ResideInNamespace(ApplicationPortsNamespace)
+            .GetTypes());
+        Assert.Equal(ApplicationPortsNamespace, typeof(IOrderRepository).Namespace);
+
+        var result = WebPresentationTypes()
+            .ShouldNot()
+            .HaveDependencyOnAny(ApplicationPortsNamespace)
+            .GetResult();
+
+        AssertSuccessful(result);
     }
 
     [Fact]
@@ -155,21 +242,21 @@ public sealed class ArchitectureTests
     public void EntityClassDependencyRule_MatchesWholeTypeNamesOnly()
     {
         // Pozitif kontrol: kural gerçek entity bağımlılığını yakalar; negatif kontrol: yalnız
-        // OrderType kullanan bir ViewModel "Order" sınıfı adıyla öneki eşleştiği için yakalanmaz.
-        var entityDependents = Types.InAssembly(WebAssembly)
+        // OrderType kullanan bir çıktı modeli "Order" sınıfı adıyla öneki eşleştiği için yakalanmaz.
+        var entityDependents = Types.InAssembly(ApplicationAssembly)
             .That()
             .HaveDependencyOnAny(DomainEntityClassNames())
             .GetTypes()
             .ToList();
-        var orderTypeDependents = Types.InAssembly(WebAssembly)
+        var orderTypeDependents = Types.InAssembly(ApplicationAssembly)
             .That()
             .HaveDependencyOn(typeof(OrderType).FullName!)
             .GetTypes()
             .ToList();
 
         Assert.Contains(typeof(OrderService), entityDependents);
-        Assert.Contains(typeof(OrderListItemViewModel), orderTypeDependents);
-        Assert.DoesNotContain(typeof(OrderListItemViewModel), entityDependents);
+        Assert.Contains(typeof(OrderListItemResponse), orderTypeDependents);
+        Assert.DoesNotContain(typeof(OrderListItemResponse), entityDependents);
     }
 
     private static string[] DomainEntityClassNames()
@@ -196,6 +283,7 @@ public sealed class ArchitectureTests
         var selected = predicates.GetTypes().ToList();
         Assert.Contains(typeof(OrdersController), selected);
         Assert.Contains(typeof(OrderListItemViewModel), selected);
+        Assert.Contains(typeof(OrderMappings), selected);
         Assert.Contains(typeof(ErrorViewModel), selected);
         Assert.Contains(typeof(TurkishDecimalModelBinder), selected);
         Assert.Contains(selected, type => type.Namespace == CompiledViewsNamespace);

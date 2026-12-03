@@ -1,3 +1,5 @@
+using StockFlow.Application.Customers;
+
 namespace StockFlow.Web.ViewModels.Customers;
 
 public sealed class CustomerListQueryModel

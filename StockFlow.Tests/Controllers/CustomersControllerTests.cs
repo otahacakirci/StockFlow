@@ -5,10 +5,10 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.ViewFeatures;
 using Microsoft.Extensions.Logging.Abstractions;
 using StockFlow.Application.Common;
+using StockFlow.Application.Customers;
 using StockFlow.Application.Security;
 using StockFlow.Web.Controllers;
 using StockFlow.Web.Models;
-using StockFlow.Web.Services.Customers;
 using StockFlow.Web.ViewModels.Customers;
 
 namespace StockFlow.Tests.Controllers;
@@ -25,8 +25,8 @@ public sealed class CustomersControllerTests
             Page = 2,
             PageSize = 10
         };
-        var list = new CustomerListViewModel(
-            [new CustomerViewModel(7, "Office", "office@example.com", null, null, 2)],
+        var list = new CustomerListResponse(
+            [new CustomerResponse(7, "Office", "office@example.com", null, null, 2)],
             "office",
             CustomerSortOrder.NameDescending,
             2,
@@ -36,7 +36,7 @@ public sealed class CustomersControllerTests
         var service = new StubCustomerService
         {
             GetListHandler = (_, _) => Task.FromResult(
-                ServiceResult<CustomerListViewModel>.Success(list))
+                ServiceResult<CustomerListResponse>.Success(list))
         };
         using var cancellationTokenSource = new CancellationTokenSource();
         var controller = CreateController(service);
@@ -44,8 +44,8 @@ public sealed class CustomersControllerTests
         var actionResult = await controller.Index(query, cancellationTokenSource.Token);
 
         var viewResult = Assert.IsType<ViewResult>(actionResult);
-        Assert.Same(list, viewResult.Model);
-        Assert.Same(query, service.ReceivedListQuery);
+        ViewModelAssert.Mapped(list, viewResult.Model);
+        Assert.Equivalent(query, service.ReceivedListQuery, strict: true);
         Assert.Equal(cancellationTokenSource.Token, service.ReceivedCancellationToken);
     }
 
@@ -55,7 +55,7 @@ public sealed class CustomersControllerTests
         var service = new StubCustomerService
         {
             GetListHandler = (_, _) => Task.FromResult(
-                ServiceResult<CustomerListViewModel>.Failure(new ServiceError(
+                ServiceResult<CustomerListResponse>.Failure(new ServiceError(
                     ServiceErrorCategory.Validation,
                     CustomerServiceErrorCodes.InputRequired,
                     "Beklenmeyen sonuç.")))
@@ -92,7 +92,7 @@ public sealed class CustomersControllerTests
         var service = new StubCustomerService
         {
             GetByIdHandler = (_, _) => Task.FromResult(
-                ServiceResult<CustomerViewModel>.Failure(NotFoundError()))
+                ServiceResult<CustomerResponse>.Failure(NotFoundError()))
         };
         var controller = CreateController(service);
 
@@ -138,9 +138,9 @@ public sealed class CustomersControllerTests
         var service = new StubCustomerService
         {
             CreateHandler = (_, _) => Task.FromResult(
-                ServiceResult<CustomerViewModel>.Failure(error)),
+                ServiceResult<CustomerResponse>.Failure(error)),
             UpdateHandler = (_, _, _) => Task.FromResult(
-                ServiceResult<CustomerViewModel>.Failure(error))
+                ServiceResult<CustomerResponse>.Failure(error))
         };
         var createController = CreateController(service);
         var editController = CreateController(service);
@@ -182,8 +182,8 @@ public sealed class CustomersControllerTests
         ];
         var service = new StubCustomerService
         {
-            CreateHandler = (_, _) => Task.FromResult(ServiceResult<CustomerViewModel>.Failure(errors)),
-            UpdateHandler = (_, _, _) => Task.FromResult(ServiceResult<CustomerViewModel>.Failure(errors))
+            CreateHandler = (_, _) => Task.FromResult(ServiceResult<CustomerResponse>.Failure(errors)),
+            UpdateHandler = (_, _, _) => Task.FromResult(ServiceResult<CustomerResponse>.Failure(errors))
         };
         var createController = CreateController(service);
         var editController = CreateController(service);
@@ -207,7 +207,7 @@ public sealed class CustomersControllerTests
         var service = new StubCustomerService
         {
             CreateHandler = (_, _) => Task.FromResult(
-                ServiceResult<CustomerViewModel>.Success(created))
+                ServiceResult<CustomerResponse>.Success(created))
         };
         var controller = CreateController(service);
 
@@ -225,7 +225,7 @@ public sealed class CustomersControllerTests
     public async Task EditGet_WithLocalReturnUrl_PopulatesFieldsAndPreservesExactTarget(
         string returnUrl)
     {
-        var customer = new CustomerViewModel(
+        var customer = new CustomerResponse(
             5,
             "Office",
             "office@example.com",
@@ -235,7 +235,7 @@ public sealed class CustomersControllerTests
         var service = new StubCustomerService
         {
             GetByIdHandler = (_, _) => Task.FromResult(
-                ServiceResult<CustomerViewModel>.Success(customer))
+                ServiceResult<CustomerResponse>.Success(customer))
         };
         var controller = CreateController(service);
 
@@ -262,7 +262,7 @@ public sealed class CustomersControllerTests
         var service = new StubCustomerService
         {
             GetByIdHandler = (_, _) => Task.FromResult(
-                ServiceResult<CustomerViewModel>.Success(customer))
+                ServiceResult<CustomerResponse>.Success(customer))
         };
         var controller = CreateController(service);
 
@@ -300,7 +300,7 @@ public sealed class CustomersControllerTests
         var service = new StubCustomerService
         {
             UpdateHandler = (_, _, _) => Task.FromResult(
-                ServiceResult<CustomerViewModel>.Success(updated))
+                ServiceResult<CustomerResponse>.Success(updated))
         };
         using var cancellationTokenSource = new CancellationTokenSource();
         var controller = CreateController(service);
@@ -315,7 +315,7 @@ public sealed class CustomersControllerTests
         Assert.Equal(nameof(CustomersController.Details), redirect.ActionName);
         Assert.Equal(updated.Id, redirect.RouteValues?["id"]);
         Assert.Equal(updated.Id, service.ReceivedCustomerId);
-        Assert.Same(input, service.ReceivedInput);
+        Assert.Equivalent(input, service.ReceivedInput, strict: true);
         Assert.Equal(cancellationTokenSource.Token, service.ReceivedCancellationToken);
         Assert.Equal("Müşteri başarıyla güncellendi.", controller.TempData["SuccessMessage"]);
     }
@@ -326,7 +326,7 @@ public sealed class CustomersControllerTests
         var service = new StubCustomerService
         {
             UpdateHandler = (_, _, _) => Task.FromResult(
-                ServiceResult<CustomerViewModel>.Failure(NotFoundError()))
+                ServiceResult<CustomerResponse>.Failure(NotFoundError()))
         };
         var controller = CreateController(service);
 
@@ -352,7 +352,7 @@ public sealed class CustomersControllerTests
                 CustomerServiceErrorCodes.CustomerHasOrders,
                 "Sipariş geçmişi bulunan müşteri fiziksel olarak silinemez."))),
             GetByIdHandler = (_, _) => Task.FromResult(
-                ServiceResult<CustomerViewModel>.Success(customer))
+                ServiceResult<CustomerResponse>.Success(customer))
         };
         var controller = CreateController(service);
 
@@ -360,7 +360,7 @@ public sealed class CustomersControllerTests
 
         var viewResult = Assert.IsType<ViewResult>(actionResult);
         Assert.Equal(nameof(CustomersController.Delete), viewResult.ViewName);
-        Assert.Same(customer, viewResult.Model);
+        ViewModelAssert.Mapped(customer, viewResult.Model);
         Assert.Equal(StatusCodes.Status409Conflict, controller.Response.StatusCode);
         Assert.False(controller.ModelState.IsValid);
         Assert.Equal(
@@ -468,12 +468,12 @@ public sealed class CustomersControllerTests
         };
     }
 
-    private static CustomerViewModel Customer(
+    private static CustomerResponse Customer(
         int id,
         string name,
         int orderCount = 0)
     {
-        return new CustomerViewModel(
+        return new CustomerResponse(
             id,
             name,
             "customer@example.com",
@@ -492,19 +492,19 @@ public sealed class CustomersControllerTests
 
     private sealed class StubCustomerService : ICustomerService
     {
-        public Func<CustomerListQueryModel?, CancellationToken, Task<ServiceResult<CustomerListViewModel>>>?
+        public Func<CustomerListRequest?, CancellationToken, Task<ServiceResult<CustomerListResponse>>>?
             GetListHandler
         { get; init; }
 
-        public Func<int, CancellationToken, Task<ServiceResult<CustomerViewModel>>>?
+        public Func<int, CancellationToken, Task<ServiceResult<CustomerResponse>>>?
             GetByIdHandler
         { get; init; }
 
-        public Func<CustomerInputModel?, CancellationToken, Task<ServiceResult<CustomerViewModel>>>?
+        public Func<CustomerRequest?, CancellationToken, Task<ServiceResult<CustomerResponse>>>?
             CreateHandler
         { get; init; }
 
-        public Func<int, CustomerInputModel?, CancellationToken, Task<ServiceResult<CustomerViewModel>>>?
+        public Func<int, CustomerRequest?, CancellationToken, Task<ServiceResult<CustomerResponse>>>?
             UpdateHandler
         { get; init; }
 
@@ -518,14 +518,14 @@ public sealed class CustomersControllerTests
 
         public int? ReceivedCustomerId { get; private set; }
 
-        public CustomerInputModel? ReceivedInput { get; private set; }
+        public CustomerRequest? ReceivedInput { get; private set; }
 
-        public CustomerListQueryModel? ReceivedListQuery { get; private set; }
+        public CustomerListRequest? ReceivedListQuery { get; private set; }
 
         public CancellationToken ReceivedCancellationToken { get; private set; }
 
-        public Task<ServiceResult<CustomerListViewModel>> GetListAsync(
-            CustomerListQueryModel? query = null,
+        public Task<ServiceResult<CustomerListResponse>> GetListAsync(
+            CustomerListRequest? query = null,
             CancellationToken cancellationToken = default)
         {
             ReceivedListQuery = query;
@@ -535,7 +535,7 @@ public sealed class CustomersControllerTests
                 : throw MissingHandlerException();
         }
 
-        public Task<ServiceResult<CustomerViewModel>> GetByIdAsync(
+        public Task<ServiceResult<CustomerResponse>> GetByIdAsync(
             int customerId,
             CancellationToken cancellationToken = default)
         {
@@ -546,14 +546,14 @@ public sealed class CustomersControllerTests
                 : throw MissingHandlerException();
         }
 
-        public Task<ServiceResult<IReadOnlyList<CustomerSelectionOptionViewModel>>> GetSelectionOptionsAsync(
+        public Task<ServiceResult<IReadOnlyList<CustomerSelectionOptionResponse>>> GetSelectionOptionsAsync(
             CancellationToken cancellationToken = default)
         {
             throw MissingHandlerException();
         }
 
-        public Task<ServiceResult<CustomerViewModel>> CreateAsync(
-            CustomerInputModel? input,
+        public Task<ServiceResult<CustomerResponse>> CreateAsync(
+            CustomerRequest? input,
             CancellationToken cancellationToken = default)
         {
             CreateCallCount++;
@@ -564,9 +564,9 @@ public sealed class CustomersControllerTests
                 : throw MissingHandlerException();
         }
 
-        public Task<ServiceResult<CustomerViewModel>> UpdateAsync(
+        public Task<ServiceResult<CustomerResponse>> UpdateAsync(
             int customerId,
-            CustomerInputModel? input,
+            CustomerRequest? input,
             CancellationToken cancellationToken = default)
         {
             UpdateCallCount++;

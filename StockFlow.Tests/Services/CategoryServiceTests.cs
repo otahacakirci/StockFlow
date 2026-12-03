@@ -1,12 +1,11 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.Extensions.Logging.Abstractions;
+using StockFlow.Application.Categories;
 using StockFlow.Application.Common;
 using StockFlow.Domain.Entities;
 using StockFlow.Infrastructure.Data;
 using StockFlow.Tests.Infrastructure;
-using StockFlow.Web.Services.Categories;
-using StockFlow.Web.ViewModels.Categories;
 
 namespace StockFlow.Tests.Services;
 
@@ -22,7 +21,7 @@ public sealed class CategoryServiceTests : SqlServerDatabaseTestBase
         await using var dbContext = CreateDbContext();
         var service = CreateService(dbContext);
 
-        var descending = AssertSuccess(await service.GetListAsync(new CategoryListQueryModel
+        var descending = AssertSuccess(await service.GetListAsync(new CategoryListRequest
         {
             SearchTerm = "  office  ",
             SortOrder = CategorySortOrder.NameDescending,
@@ -40,7 +39,7 @@ public sealed class CategoryServiceTests : SqlServerDatabaseTestBase
         Assert.Equal("Office Supplies", firstItem.Name);
         Assert.Equal(2, firstItem.ProductCount);
 
-        var ascendingSecondPage = AssertSuccess(await service.GetListAsync(new CategoryListQueryModel
+        var ascendingSecondPage = AssertSuccess(await service.GetListAsync(new CategoryListRequest
         {
             SearchTerm = "office",
             SortOrder = CategorySortOrder.NameAscending,
@@ -61,7 +60,7 @@ public sealed class CategoryServiceTests : SqlServerDatabaseTestBase
         await using var dbContext = CreateDbContext();
         var service = CreateService(dbContext);
 
-        var capped = AssertSuccess(await service.GetListAsync(new CategoryListQueryModel
+        var capped = AssertSuccess(await service.GetListAsync(new CategoryListRequest
         {
             SearchTerm = "   ",
             SortOrder = (CategorySortOrder)int.MaxValue,
@@ -76,7 +75,7 @@ public sealed class CategoryServiceTests : SqlServerDatabaseTestBase
         Assert.Equal(1, capped.TotalPages);
         Assert.Equal(["Alpha", "Beta"], capped.Items.Select(item => item.Name));
 
-        var defaults = AssertSuccess(await service.GetListAsync(new CategoryListQueryModel
+        var defaults = AssertSuccess(await service.GetListAsync(new CategoryListRequest
         {
             Page = -1,
             PageSize = 0
@@ -117,7 +116,7 @@ public sealed class CategoryServiceTests : SqlServerDatabaseTestBase
         var result = await CreateService(dbContext).GetSelectionOptionsAsync();
         Assert.True(result.IsSuccess);
         Assert.Null(result.Error);
-        var options = Assert.IsAssignableFrom<IReadOnlyList<CategorySelectionOptionViewModel>>(
+        var options = Assert.IsAssignableFrom<IReadOnlyList<CategorySelectionOptionResponse>>(
             result.Value);
 
         Assert.Equal([alphaId, betaId], options.Select(option => option.Id));
@@ -136,15 +135,15 @@ public sealed class CategoryServiceTests : SqlServerDatabaseTestBase
             ServiceErrorCategory.Validation,
             CategoryServiceErrorCodes.InputRequired);
         AssertFailure(
-            await service.CreateAsync(new CategoryInputModel { Name = "   " }),
+            await service.CreateAsync(new CategoryRequest { Name = "   " }),
             ServiceErrorCategory.Validation,
             CategoryServiceErrorCodes.NameRequired);
         AssertFailure(
-            await service.CreateAsync(new CategoryInputModel { Name = new string('x', 101) }),
+            await service.CreateAsync(new CategoryRequest { Name = new string('x', 101) }),
             ServiceErrorCategory.Validation,
             CategoryServiceErrorCodes.NameTooLong);
 
-        var created = AssertSuccess(await service.CreateAsync(new CategoryInputModel
+        var created = AssertSuccess(await service.CreateAsync(new CategoryRequest
         {
             Name = "  Consumables  "
         }));
@@ -173,19 +172,19 @@ public sealed class CategoryServiceTests : SqlServerDatabaseTestBase
 
         var updated = AssertSuccess(await service.UpdateAsync(
             categoryId,
-            new CategoryInputModel { Name = "  Updated  " }));
+            new CategoryRequest { Name = "  Updated  " }));
 
         Assert.Equal("Updated", updated.Name);
         Assert.Equal(1, updated.ProductCount);
 
         AssertFailure(
-            await service.UpdateAsync(categoryId, new CategoryInputModel { Name = " " }),
+            await service.UpdateAsync(categoryId, new CategoryRequest { Name = " " }),
             ServiceErrorCategory.Validation,
             CategoryServiceErrorCodes.NameRequired);
         AssertFailure(
             await service.UpdateAsync(
                 int.MaxValue,
-                new CategoryInputModel { Name = "Missing" }),
+                new CategoryRequest { Name = "Missing" }),
             ServiceErrorCategory.NotFound,
             CategoryServiceErrorCodes.CategoryNotFound);
 
@@ -243,7 +242,7 @@ public sealed class CategoryServiceTests : SqlServerDatabaseTestBase
             var service = CreateService(failingContext);
 
             await Assert.ThrowsAsync<TestPersistenceException>(() => service.CreateAsync(
-                new CategoryInputModel { Name = "Persistence Failure" }));
+                new CategoryRequest { Name = "Persistence Failure" }));
             Assert.Empty(failingContext.ChangeTracker.Entries());
         }
 
@@ -276,7 +275,7 @@ public sealed class CategoryServiceTests : SqlServerDatabaseTestBase
 
     private static CategoryService CreateService(ApplicationDbContext dbContext)
     {
-        return new CategoryService(
+        return TestServices.CreateCategoryService(
             dbContext,
             NullLogger<CategoryService>.Instance);
     }

@@ -2,11 +2,10 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.Extensions.Logging.Abstractions;
 using StockFlow.Application.Common;
+using StockFlow.Application.Customers;
 using StockFlow.Domain.Entities;
 using StockFlow.Infrastructure.Data;
 using StockFlow.Tests.Infrastructure;
-using StockFlow.Web.Services.Customers;
-using StockFlow.Web.ViewModels.Customers;
 
 namespace StockFlow.Tests.Services;
 
@@ -36,7 +35,7 @@ public sealed class CustomerServiceTests : SqlServerDatabaseTestBase
         await using var dbContext = CreateDbContext();
         var service = CreateService(dbContext);
 
-        var descending = AssertSuccess(await service.GetListAsync(new CustomerListQueryModel
+        var descending = AssertSuccess(await service.GetListAsync(new CustomerListRequest
         {
             SearchTerm = "  office  ",
             SortOrder = CustomerSortOrder.NameDescending,
@@ -54,7 +53,7 @@ public sealed class CustomerServiceTests : SqlServerDatabaseTestBase
         Assert.Equal("Office Customer", firstItem.Name);
         Assert.Equal(2, firstItem.OrderCount);
 
-        var ascendingSecondPage = AssertSuccess(await service.GetListAsync(new CustomerListQueryModel
+        var ascendingSecondPage = AssertSuccess(await service.GetListAsync(new CustomerListRequest
         {
             SearchTerm = "office",
             SortOrder = CustomerSortOrder.NameAscending,
@@ -63,7 +62,7 @@ public sealed class CustomerServiceTests : SqlServerDatabaseTestBase
         }));
         Assert.Equal("Office Customer", Assert.Single(ascendingSecondPage.Items).Name);
 
-        var phoneSearch = AssertSuccess(await service.GetListAsync(new CustomerListQueryModel
+        var phoneSearch = AssertSuccess(await service.GetListAsync(new CustomerListRequest
         {
             SearchTerm = "4444"
         }));
@@ -80,7 +79,7 @@ public sealed class CustomerServiceTests : SqlServerDatabaseTestBase
         await using var dbContext = CreateDbContext();
         var service = CreateService(dbContext);
 
-        var normalized = AssertSuccess(await service.GetListAsync(new CustomerListQueryModel
+        var normalized = AssertSuccess(await service.GetListAsync(new CustomerListRequest
         {
             SearchTerm = "   ",
             SortOrder = (CustomerSortOrder)int.MaxValue,
@@ -94,7 +93,7 @@ public sealed class CustomerServiceTests : SqlServerDatabaseTestBase
         Assert.Equal(100, normalized.PageSize);
         Assert.Equal(["Alpha", "Beta"], normalized.Items.Select(customer => customer.Name));
 
-        var empty = AssertSuccess(await service.GetListAsync(new CustomerListQueryModel
+        var empty = AssertSuccess(await service.GetListAsync(new CustomerListRequest
         {
             SearchTerm = "missing",
             Page = -1,
@@ -123,7 +122,7 @@ public sealed class CustomerServiceTests : SqlServerDatabaseTestBase
         var result = await CreateService(dbContext).GetSelectionOptionsAsync();
         Assert.True(result.IsSuccess);
         Assert.Null(result.Error);
-        var options = Assert.IsAssignableFrom<IReadOnlyList<CustomerSelectionOptionViewModel>>(
+        var options = Assert.IsAssignableFrom<IReadOnlyList<CustomerSelectionOptionResponse>>(
             result.Value);
 
         Assert.Equal([alphaId, betaId], options.Select(option => option.Id));
@@ -164,7 +163,7 @@ public sealed class CustomerServiceTests : SqlServerDatabaseTestBase
     public async Task CreateAsync_TrimsValuesAndNormalizesEmptyOptionalFieldsToNull()
     {
         await using var dbContext = CreateDbContext();
-        var created = AssertSuccess(await CreateService(dbContext).CreateAsync(new CustomerInputModel
+        var created = AssertSuccess(await CreateService(dbContext).CreateAsync(new CustomerRequest
         {
             Name = "  New Customer  ",
             Email = "  new.customer@example.com  ",
@@ -219,7 +218,7 @@ public sealed class CustomerServiceTests : SqlServerDatabaseTestBase
         {
             var updated = AssertSuccess(await CreateService(updateContext).UpdateAsync(
                 customerId,
-                new CustomerInputModel
+                new CustomerRequest
                 {
                     Name = "  Updated  ",
                     Email = "   ",
@@ -376,13 +375,13 @@ public sealed class CustomerServiceTests : SqlServerDatabaseTestBase
         return customer;
     }
 
-    private static CustomerInputModel ValidInput(
+    private static CustomerRequest ValidInput(
         string name = "Valid Customer",
         string? email = "valid.customer@example.com",
         string? phone = "+90 555 123 4567",
         string? address = "Valid address")
     {
-        return new CustomerInputModel
+        return new CustomerRequest
         {
             Name = name,
             Email = email,
@@ -393,7 +392,7 @@ public sealed class CustomerServiceTests : SqlServerDatabaseTestBase
 
     private static CustomerService CreateService(ApplicationDbContext dbContext)
     {
-        return new CustomerService(
+        return TestServices.CreateCustomerService(
             dbContext,
             NullLogger<CustomerService>.Instance);
     }

@@ -1,15 +1,14 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
+using StockFlow.Application.Categories;
 using StockFlow.Application.Common;
+using StockFlow.Application.Customers;
+using StockFlow.Application.Products;
+using StockFlow.Application.Suppliers;
 using StockFlow.Domain.Entities;
 using StockFlow.Infrastructure.Data;
 using StockFlow.Tests.Infrastructure;
-using StockFlow.Web.Services.Categories;
-using StockFlow.Web.Services.Customers;
-using StockFlow.Web.Services.Products;
-using StockFlow.Web.Services.Suppliers;
-using StockFlow.Web.ViewModels.Products;
 
 namespace StockFlow.Tests.Services;
 
@@ -140,7 +139,7 @@ public sealed class ConstraintViolationRaceTests : SqlServerDatabaseTestBase
             async () => await SeedProductAsync(categoryId, RacingSku));
         await using var dbContext = CreateDbContext(race);
 
-        var result = await new CategoryService(dbContext, NullLogger<CategoryService>.Instance)
+        var result = await TestServices.CreateCategoryService(dbContext, NullLogger<CategoryService>.Instance)
             .DeleteAsync(categoryId);
 
         Assert.True(race.HasFired);
@@ -157,7 +156,7 @@ public sealed class ConstraintViolationRaceTests : SqlServerDatabaseTestBase
         var race = Race<Customer>(EntityState.Deleted, () => SeedOrderAsync(customerId: customerId));
         await using var dbContext = CreateDbContext(race);
 
-        var result = await new CustomerService(dbContext, NullLogger<CustomerService>.Instance)
+        var result = await TestServices.CreateCustomerService(dbContext, NullLogger<CustomerService>.Instance)
             .DeleteAsync(customerId);
 
         Assert.True(race.HasFired);
@@ -174,7 +173,7 @@ public sealed class ConstraintViolationRaceTests : SqlServerDatabaseTestBase
         var race = Race<Supplier>(EntityState.Deleted, () => SeedOrderAsync(supplierId: supplierId));
         await using var dbContext = CreateDbContext(race);
 
-        var result = await new SupplierService(dbContext, NullLogger<SupplierService>.Instance)
+        var result = await TestServices.CreateSupplierService(dbContext, NullLogger<SupplierService>.Instance)
             .DeleteAsync(supplierId);
 
         Assert.True(race.HasFired);
@@ -200,7 +199,7 @@ public sealed class ConstraintViolationRaceTests : SqlServerDatabaseTestBase
         var logger = new RecordingLogger<ProductService>();
 
         var exception = await Assert.ThrowsAsync<DbUpdateException>(() =>
-            new ProductService(dbContext, TimeProvider.System, logger).CreateAsync(ValidCreate(categoryId, RacingSku)));
+            TestServices.CreateProductService(dbContext, TimeProvider.System, logger).CreateAsync(ValidCreate(categoryId, RacingSku)));
 
         Assert.Equal("CK_Products_Price_Positive", SqlServerConstraintViolation.FindConstraintName(exception));
         Assert.Same(exception, Assert.Single(logger.Errors));
@@ -320,12 +319,12 @@ public sealed class ConstraintViolationRaceTests : SqlServerDatabaseTestBase
 
     private static ProductService CreateProductService(ApplicationDbContext dbContext)
     {
-        return new ProductService(dbContext, TimeProvider.System, NullLogger<ProductService>.Instance);
+        return TestServices.CreateProductService(dbContext, TimeProvider.System, NullLogger<ProductService>.Instance);
     }
 
-    private static ProductCreateInputModel ValidCreate(int categoryId, string sku)
+    private static CreateProductRequest ValidCreate(int categoryId, string sku)
     {
-        return new ProductCreateInputModel
+        return new CreateProductRequest
         {
             Name = "Created Product",
             Sku = sku,
@@ -336,9 +335,9 @@ public sealed class ConstraintViolationRaceTests : SqlServerDatabaseTestBase
         };
     }
 
-    private static ProductUpdateInputModel ValidUpdate(int categoryId, string sku)
+    private static UpdateProductRequest ValidUpdate(int categoryId, string sku)
     {
-        return new ProductUpdateInputModel
+        return new UpdateProductRequest
         {
             Name = "Updated Product",
             Sku = sku,

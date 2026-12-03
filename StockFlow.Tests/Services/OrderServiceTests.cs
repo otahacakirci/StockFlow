@@ -2,13 +2,12 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.Extensions.Logging.Abstractions;
 using StockFlow.Application.Common;
+using StockFlow.Application.Orders;
+using StockFlow.Application.Products;
 using StockFlow.Domain.Entities;
 using StockFlow.Infrastructure.Data;
 using StockFlow.Infrastructure.Identity;
 using StockFlow.Tests.Infrastructure;
-using StockFlow.Web.Services.Orders;
-using StockFlow.Web.Services.Products;
-using StockFlow.Web.ViewModels.Orders;
 
 namespace StockFlow.Tests.Services;
 
@@ -446,8 +445,7 @@ public sealed partial class OrderServiceTests : SqlServerDatabaseTestBase
         await using var dbContext = CreateDbContext();
         var service = CreateService(dbContext);
 
-        var invalidParty = SaleInput(seed, (seed.FirstProductId, 1));
-        invalidParty.SupplierId = seed.SupplierId;
+        var invalidParty = SaleInput(seed, (seed.FirstProductId, 1)) with { SupplierId = seed.SupplierId };
         AssertFailure(
             await service.CreateDraftAsync(invalidParty, CreatorUserId),
             ServiceErrorCategory.Validation,
@@ -541,7 +539,7 @@ public sealed partial class OrderServiceTests : SqlServerDatabaseTestBase
             thirdProduct.Id);
     }
 
-    private async Task<int> CreateDraftAsync(OrderDraftInputModel input)
+    private async Task<int> CreateDraftAsync(OrderDraftRequest input)
     {
         await using var dbContext = CreateDbContext();
         var result = await CreateService(dbContext).CreateDraftAsync(input, CreatorUserId);
@@ -552,40 +550,40 @@ public sealed partial class OrderServiceTests : SqlServerDatabaseTestBase
         ApplicationDbContext dbContext,
         TimeProvider? timeProvider = null)
     {
-        return new OrderService(
+        return TestServices.CreateOrderService(
             dbContext,
             NullLogger<OrderService>.Instance,
             timeProvider ?? new FixedTimeProvider(),
             new OrderStockConfirmationPlanner());
     }
 
-    private static OrderDraftInputModel SaleInput(
+    private static OrderDraftRequest SaleInput(
         SeedData seed,
         params (int ProductId, int Quantity)[] items)
     {
         return DraftInput(OrderType.Sale, seed.CustomerId, null, items);
     }
 
-    private static OrderDraftInputModel PurchaseInput(
+    private static OrderDraftRequest PurchaseInput(
         SeedData seed,
         params (int ProductId, int Quantity)[] items)
     {
         return DraftInput(OrderType.Purchase, null, seed.SupplierId, items);
     }
 
-    private static OrderDraftInputModel DraftInput(
+    private static OrderDraftRequest DraftInput(
         OrderType type,
         int? customerId,
         int? supplierId,
         params (int ProductId, int Quantity)[] items)
     {
-        return new OrderDraftInputModel
+        return new OrderDraftRequest
         {
             Type = type,
             CustomerId = customerId,
             SupplierId = supplierId,
             Items = items
-                .Select(item => new OrderItemInputModel
+                .Select(item => new OrderItemRequest
                 {
                     ProductId = item.ProductId,
                     Quantity = item.Quantity
