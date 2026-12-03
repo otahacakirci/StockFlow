@@ -1,12 +1,13 @@
 ---
 trigger: glob
-globs: "StockFlow/Data/**, StockFlow/Options/**, StockFlow/Program.cs, StockFlow/appsettings*.json, StockFlow/Properties/**"
+globs: "StockFlow.Infrastructure/**, StockFlow.Web/Program.cs, StockFlow.Web/appsettings*.json, StockFlow.Web/Properties/**"
 description: "EF Core kalıcılık, migration, seed ve yapılandırma kuralları: Fluent configuration, constraint'ler, migration disiplini, kapılı seed'ler ve secret yönetimi."
 ---
 
 # Veri, Migration ve Yapılandırma Kuralları
 
 ## EF Core modeli (DESIGN §6, docs/ARCHITECTURE.md §4)
+- `ApplicationDbContext`, configuration'lar, migration'lar, Identity (`ApplicationUser`), seeder'lar, options ve SQL Server yardımcıları `StockFlow.Infrastructure`'dadır (aşağıdaki `Data/` yolları bu projeye görelidir); Infrastructure Web'e ve MVC'ye bağlanmaz (ARCH-06). Domain `ApplicationUser`'ı bilmez; kullanıcı FK'sı navigasyonsuz eşlenir. `InternalsVisibleTo("StockFlow.Web")` Service'ler Application'a taşınana kadar geçicidir (#111, DEC-007). Composition root `StockFlow.Web/Program.cs`'tir.
 - Mapping yalnızca `Data/Configurations/<Entity>Configuration.cs` içinde Fluent API ile yapılır; entity sınıflarına veri anotasyonu ekleme.
 - Para alanları `decimal(18,2)`; uzunluklar mevcut sınırlarla (ViewModel doğrulaması ve Service kurallarıyla aynı) tanımlanır.
 - Tek tablo invariant'ları CHECK constraint (`CK_<Tablo>_<Kural>`), benzersizlik `UX_<Tablo>_<Alanlar>`, sorgu indeksleri `IX_<Tablo>_<Alanlar>` adını taşır.
@@ -18,7 +19,7 @@ description: "EF Core kalıcılık, migration, seed ve yapılandırma kuralları
 
 ## Migration disiplini
 - Uygulanmış migration dosyalarını (`Migrations/2026*.cs`, `*.Designer.cs`) ve model snapshot'ı elle düzenleme. Model değişikliği yeni migration ile yapılır:
-  `dotnet ef migrations add <PascalCaseAd> --project StockFlow/StockFlow.csproj --startup-project StockFlow/StockFlow.csproj`
+  `dotnet ef migrations add <PascalCaseAd> --project StockFlow.Infrastructure/StockFlow.Infrastructure.csproj --startup-project StockFlow.Web/StockFlow.Web.csproj`
 - Üretilen migration'ı oku: beklenmeyen drop/rename, veri kaybı veya yanlış constraint varsa düzelt ve kullanıcıya bildir.
 - Uygulama migration'ı otomatik uygulamaz ([DEC-003](../../docs/DECISIONS.md)); `Program.cs`'e `Database.Migrate()` ekleme.
 - Şema değiştiğinde `docs/ARCHITECTURE.md` §4 ve gerekiyorsa `docs/DESIGN.md` §6 aynı değişiklikte güncellenir.

@@ -21,6 +21,7 @@ description: "xUnit test kuralları: Testcontainers SQL Server üzerinde izole t
 | Controller sonuç/hata eşlemesi, yetki öznitelikleri | `Controllers/*ControllerTests` (stub Service) |
 | Gerçek pipeline davranışı (auth, antiforgery, routing, 404/500) | `Integration/MvcAcceptanceTests` + `StockFlowWebApplicationFactory` |
 | Seed davranışı | `Data/*SeederTests` |
+| Proje bağımlılık yönü, yeni proje veya namespace | `Architecture/ArchitectureTests` (NetArchTest, DB'siz); yeni proje/namespace kuralları ve seçim korumalarını aynı değişiklikte güncelle |
 
 Ağırlığı Service ve gerçek HTTP entegrasyon testlerine ver; yalnızca stub etkileşimini doğrulayan kırılgan controller testlerini çoğaltma.
 
@@ -29,6 +30,7 @@ Ağırlığı Service ve gerçek HTTP entegrasyon testlerine ver; yalnızca stub
 - Başarısızlık testleri yalnızca sonucu değil **kalıcı durumu** doğrular: yeni bir `DbContext` ile sipariş durumu, ürün stokları ve `StockMovement` sayısının değişmediğini kanıtla.
 - Rol değişikliğinde hem öznitelik/policy testi hem gerçek pipeline testi (AC-06).
 - Hata sonucu testlerinde kategori ve kararlı hata kodu doğrulanır; mesaj metnine bağlanma.
+- Namespace veya assembly tarayan testler seçtikleri tip kümesinin boş olmadığını doğrular; aksi hâlde taşınan namespace testi sessizce geçirir (`ArchitectureTests`, `ViewModelTimestampTypeTests`).
 
 ## Eşzamanlılık testleri (DESIGN §7.2, AC-11, AC-12)
 - Yarış, aynı test veritabanına bağlı **iki ayrı** `DbContext` ve iki Service örneğiyle `Task.WhenAll` içinde kurulur; tek bağlamı paylaşma.
