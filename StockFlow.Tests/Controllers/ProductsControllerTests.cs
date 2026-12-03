@@ -398,6 +398,39 @@ public sealed class ProductsControllerTests
     }
 
     [Fact]
+    public async Task Edit_WhenServiceRejectsSeveralFields_AddsEveryErrorWith400()
+    {
+        var product = Product(id: 29, stockQuantity: 12);
+        var productService = new StubProductService
+        {
+            UpdateHandler = (_, _, _) => Task.FromResult(
+                ServiceResult<ProductViewModel>.Failure(
+                [
+                    new ServiceError(
+                        ServiceErrorCategory.Validation,
+                        ProductServiceErrorCodes.PriceInvalid,
+                        "Fiyat geçersiz.",
+                        "Price"),
+                    new ServiceError(
+                        ServiceErrorCategory.Validation,
+                        ProductServiceErrorCodes.SkuDuplicate,
+                        "SKU kullanımda.",
+                        "Sku")
+                ])),
+            GetByIdHandler = (_, _) => Task.FromResult(
+                ServiceResult<ProductViewModel>.Success(product))
+        };
+        var controller = CreateController(productService);
+
+        var actionResult = await controller.Edit(product.Id, null, ValidUpdate(), CancellationToken.None);
+
+        Assert.IsType<ViewResult>(actionResult);
+        Assert.Equal(StatusCodes.Status400BadRequest, controller.Response.StatusCode);
+        Assert.Equal("Fiyat geçersiz.", Assert.Single(controller.ModelState["Input.Price"]!.Errors).ErrorMessage);
+        Assert.Equal("SKU kullanımda.", Assert.Single(controller.ModelState["Input.Sku"]!.Errors).ErrorMessage);
+    }
+
+    [Fact]
     public async Task Edit_WhenSuccessful_ForwardsSafeInputAndRedirectsToDetails()
     {
         var updated = Product(id: 31);

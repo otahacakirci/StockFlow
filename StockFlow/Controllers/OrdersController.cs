@@ -114,7 +114,7 @@ public sealed class OrdersController(
 
         if (IsDraftFormError(result.Error))
         {
-            AddDraftFormError(result.Error!, input);
+            AddDraftFormErrors(result.Errors, input);
             return await FormViewAsync(
                 nameof(Create),
                 input,
@@ -202,7 +202,7 @@ public sealed class OrdersController(
 
         if (IsDraftFormError(result.Error))
         {
-            AddDraftFormError(result.Error!, input);
+            AddDraftFormErrors(result.Errors, input);
             return await ReloadEditFormAsync(
                 id,
                 input,
@@ -242,7 +242,7 @@ public sealed class OrdersController(
         return await DraftActionFailureAsync(
             nameof(Confirm),
             id,
-            result.Error,
+            result.Errors,
             cancellationToken,
             "confirm");
     }
@@ -275,7 +275,7 @@ public sealed class OrdersController(
         return await DraftActionFailureAsync(
             nameof(Cancel),
             id,
-            result.Error,
+            result.Errors,
             cancellationToken,
             "cancel");
     }
@@ -308,7 +308,7 @@ public sealed class OrdersController(
         return await DraftActionFailureAsync(
             nameof(Delete),
             id,
-            result.Error,
+            result.Errors,
             cancellationToken,
             "delete");
     }
@@ -341,10 +341,11 @@ public sealed class OrdersController(
     private async Task<IActionResult> DraftActionFailureAsync(
         string viewName,
         int orderId,
-        ServiceError? error,
+        IReadOnlyList<ServiceError> errors,
         CancellationToken cancellationToken,
         string operation)
     {
+        var error = errors.Count > 0 ? errors[0] : null;
         if (error?.Category == ServiceErrorCategory.NotFound)
         {
             return NotFoundView();
@@ -371,7 +372,11 @@ public sealed class OrdersController(
                 : UnexpectedFailure(operation + "_reload", detailResult.Error, orderId);
         }
 
-        ModelState.AddModelError(string.Empty, error.Message);
+        foreach (var detail in errors)
+        {
+            ModelState.AddModelError(string.Empty, detail.Message);
+        }
+
         Response.StatusCode = error.Category == ServiceErrorCategory.Validation
             ? StatusCodes.Status400BadRequest
             : StatusCodes.Status409Conflict;
@@ -527,9 +532,17 @@ public sealed class OrdersController(
         };
     }
 
+    private void AddDraftFormErrors(IReadOnlyList<ServiceError> errors, OrderDraftInputModel input)
+    {
+        foreach (var error in errors)
+        {
+            AddDraftFormError(error, input);
+        }
+    }
+
     private void AddDraftFormError(ServiceError error, OrderDraftInputModel input)
     {
-        var key = error.Code switch
+        var key = error.Field ?? error.Code switch
         {
             OrderServiceErrorCodes.InvalidOrderType => nameof(OrderDraftInputModel.Type),
             OrderServiceErrorCodes.InvalidParty => input.Type == OrderType.Purchase

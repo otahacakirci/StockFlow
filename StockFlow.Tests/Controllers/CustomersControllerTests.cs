@@ -171,6 +171,36 @@ public sealed class CustomersControllerTests
     }
 
     [Fact]
+    public async Task CreateAndEdit_WhenServiceRejectsSeveralFields_AddsEveryErrorInOneResponse()
+    {
+        ServiceError[] errors =
+        [
+            new(ServiceErrorCategory.Validation, CustomerServiceErrorCodes.NameRequired, "Ad geçersiz.", "Name"),
+            new(ServiceErrorCategory.Validation, CustomerServiceErrorCodes.EmailInvalid, "E-posta geçersiz.", "Email"),
+            // Alan adı taşımayan hata, hata kodundan alana eşlenir.
+            new(ServiceErrorCategory.Validation, CustomerServiceErrorCodes.PhoneInvalid, "Telefon geçersiz.")
+        ];
+        var service = new StubCustomerService
+        {
+            CreateHandler = (_, _) => Task.FromResult(ServiceResult<CustomerViewModel>.Failure(errors)),
+            UpdateHandler = (_, _, _) => Task.FromResult(ServiceResult<CustomerViewModel>.Failure(errors))
+        };
+        var createController = CreateController(service);
+        var editController = CreateController(service);
+
+        await createController.Create(ValidInput(), CancellationToken.None);
+        await editController.Edit(5, "/Customers", ValidInput(), CancellationToken.None);
+
+        foreach (var (controller, prefix) in new[] { (createController, ""), (editController, "Input.") })
+        {
+            Assert.Equal(3, controller.ModelState.ErrorCount);
+            Assert.Equal("Ad geçersiz.", Assert.Single(controller.ModelState[prefix + "Name"]!.Errors).ErrorMessage);
+            Assert.Equal("E-posta geçersiz.", Assert.Single(controller.ModelState[prefix + "Email"]!.Errors).ErrorMessage);
+            Assert.Equal("Telefon geçersiz.", Assert.Single(controller.ModelState[prefix + "Phone"]!.Errors).ErrorMessage);
+        }
+    }
+
+    [Fact]
     public async Task Create_WhenSuccessful_RedirectsToDetailsAndSetsSuccessMessage()
     {
         var created = Customer(id: 17, name: "New Customer");

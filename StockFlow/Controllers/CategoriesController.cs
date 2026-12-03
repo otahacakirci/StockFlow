@@ -74,7 +74,7 @@ public sealed class CategoriesController(
 
         if (result.Error?.Category == ServiceErrorCategory.Validation)
         {
-            AddValidationError(result.Error);
+            AddValidationErrors(result.Errors);
             return View(input);
         }
 
@@ -132,7 +132,7 @@ public sealed class CategoriesController(
 
         if (result.Error?.Category == ServiceErrorCategory.Validation)
         {
-            AddValidationError(result.Error, nameof(CategoryEditPageViewModel.Input));
+            AddValidationErrors(result.Errors, nameof(CategoryEditPageViewModel.Input));
             return View(page);
         }
 
@@ -199,12 +199,20 @@ public sealed class CategoriesController(
         return UnexpectedFailure("delete", result.Error, id);
     }
 
-    private void AddValidationError(ServiceError error, string? prefix = null)
+    private void AddValidationErrors(IReadOnlyList<ServiceError> errors, string? prefix = null)
     {
-        var key = error.Code is CategoryServiceErrorCodes.NameRequired
+        foreach (var error in errors)
+        {
+            AddValidationError(error, prefix);
+        }
+    }
+
+    private void AddValidationError(ServiceError error, string? prefix)
+    {
+        var key = error.Field ?? (error.Code is CategoryServiceErrorCodes.NameRequired
             or CategoryServiceErrorCodes.NameTooLong
             ? nameof(CategoryInputModel.Name)
-            : string.Empty;
+            : string.Empty);
 
         var modelStateKey = string.IsNullOrEmpty(key) || string.IsNullOrEmpty(prefix)
             ? key

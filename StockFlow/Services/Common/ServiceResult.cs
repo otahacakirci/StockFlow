@@ -5,22 +5,26 @@ namespace StockFlow.Services.Common;
 /// </summary>
 public sealed class ServiceResult
 {
-    private ServiceResult(bool isSuccess, ServiceError? error)
+    private ServiceResult(bool isSuccess, IReadOnlyList<ServiceError> errors)
     {
         IsSuccess = isSuccess;
-        Error = error;
+        Errors = errors;
     }
 
     public bool IsSuccess { get; }
 
-    public ServiceError? Error { get; }
+    /// <summary>İlk hata; sonucun kategorisini temsil eder. Başarıda <c>null</c>.</summary>
+    public ServiceError? Error => Errors.Count > 0 ? Errors[0] : null;
+
+    /// <summary>Bütün hatalar; başarıda boş.</summary>
+    public IReadOnlyList<ServiceError> Errors { get; }
 
     /// <summary>
     /// Hata içermeyen başarılı bir işlem sonucu oluşturur.
     /// </summary>
     public static ServiceResult Success()
     {
-        return new ServiceResult(true, null);
+        return new ServiceResult(true, []);
     }
 
     /// <summary>
@@ -29,7 +33,15 @@ public sealed class ServiceResult
     public static ServiceResult Failure(ServiceError error)
     {
         ArgumentNullException.ThrowIfNull(error);
-        return new ServiceResult(false, error);
+        return new ServiceResult(false, [error]);
+    }
+
+    /// <summary>
+    /// Aynı kategorideki bir veya daha çok hatayı sırasıyla taşıyan başarısız bir işlem sonucu oluşturur.
+    /// </summary>
+    public static ServiceResult Failure(IReadOnlyList<ServiceError> errors)
+    {
+        return new ServiceResult(false, ServiceErrorList.Snapshot(errors));
     }
 }
 
@@ -38,18 +50,22 @@ public sealed class ServiceResult
 /// </summary>
 public sealed class ServiceResult<T>
 {
-    private ServiceResult(bool isSuccess, T? value, ServiceError? error)
+    private ServiceResult(bool isSuccess, T? value, IReadOnlyList<ServiceError> errors)
     {
         IsSuccess = isSuccess;
         Value = value;
-        Error = error;
+        Errors = errors;
     }
 
     public bool IsSuccess { get; }
 
     public T? Value { get; }
 
-    public ServiceError? Error { get; }
+    /// <summary>İlk hata; sonucun kategorisini temsil eder. Başarıda <c>null</c>.</summary>
+    public ServiceError? Error => Errors.Count > 0 ? Errors[0] : null;
+
+    /// <summary>Bütün hatalar; başarıda boş.</summary>
+    public IReadOnlyList<ServiceError> Errors { get; }
 
     /// <summary>
     /// Boş olmayan dönüş değerini taşıyan başarılı bir sonuç oluşturur.
@@ -57,7 +73,7 @@ public sealed class ServiceResult<T>
     public static ServiceResult<T> Success(T value)
     {
         ArgumentNullException.ThrowIfNull(value);
-        return new ServiceResult<T>(true, value, null);
+        return new ServiceResult<T>(true, value, []);
     }
 
     /// <summary>
@@ -66,6 +82,14 @@ public sealed class ServiceResult<T>
     public static ServiceResult<T> Failure(ServiceError error)
     {
         ArgumentNullException.ThrowIfNull(error);
-        return new ServiceResult<T>(false, default, error);
+        return new ServiceResult<T>(false, default, [error]);
+    }
+
+    /// <summary>
+    /// Değer üretmeden aynı kategorideki bir veya daha çok hatayı sırasıyla taşıyan başarısız bir sonuç oluşturur.
+    /// </summary>
+    public static ServiceResult<T> Failure(IReadOnlyList<ServiceError> errors)
+    {
+        return new ServiceResult<T>(false, default, ServiceErrorList.Snapshot(errors));
     }
 }

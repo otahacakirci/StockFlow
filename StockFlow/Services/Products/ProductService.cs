@@ -134,26 +134,30 @@ internal sealed class ProductService(
                     "Ürün bilgileri zorunludur."));
         }
 
-        var validationError = ValidateAndNormalizeInput(
+        var validationErrors = ValidateAndNormalizeInput(
             input.Name,
             input.Sku,
             input.Price,
             input.MinimumStockQuantity,
             input.CategoryId,
             out var validatedInput);
-        if (validationError is not null)
-        {
-            return Rejected<ProductViewModel>("create", validationError);
-        }
-
         if (input.StockQuantity < 0)
         {
-            return Rejected<ProductViewModel>(
-                "create",
-                CreateError(
-                    ServiceErrorCategory.Validation,
-                    ProductServiceErrorCodes.StockQuantityInvalid,
-                    "Başlangıç stok miktarı sıfır veya pozitif olmalıdır."));
+            validationErrors.Add(CreateError(
+                ServiceErrorCategory.Validation,
+                ProductServiceErrorCodes.StockQuantityInvalid,
+                "Başlangıç stok miktarı sıfır veya pozitif olmalıdır.",
+                nameof(ProductCreateInputModel.StockQuantity)));
+        }
+
+        await AddDuplicateSkuErrorAsync(
+            validationErrors,
+            validatedInput.Sku,
+            excludedProductId: null,
+            cancellationToken);
+        if (validationErrors.Count > 0)
+        {
+            return Rejected<ProductViewModel>("create", validationErrors);
         }
 
         var categoryNameResult = await GetCategoryNameAsync(
@@ -162,11 +166,6 @@ internal sealed class ProductService(
         if (!categoryNameResult.IsSuccess)
         {
             return ServiceResult<ProductViewModel>.Failure(categoryNameResult.Error!);
-        }
-
-        if (await SkuExistsAsync(validatedInput.Sku, excludedProductId: null, cancellationToken))
-        {
-            return Rejected<ProductViewModel>("create", DuplicateSkuError());
         }
 
         var product = new Product
@@ -238,16 +237,17 @@ internal sealed class ProductService(
                 product.Id);
         }
 
-        var validationError = ValidateAndNormalizeInput(
+        var validationErrors = ValidateAndNormalizeInput(
             input.Name,
             input.Sku,
             input.Price,
             input.MinimumStockQuantity,
             input.CategoryId,
             out var validatedInput);
-        if (validationError is not null)
+        await AddDuplicateSkuErrorAsync(validationErrors, validatedInput.Sku, product.Id, cancellationToken);
+        if (validationErrors.Count > 0)
         {
-            return Rejected<ProductViewModel>("update", validationError, product.Id);
+            return Rejected<ProductViewModel>("update", validationErrors, product.Id);
         }
 
         var categoryNameResult = await GetCategoryNameAsync(
@@ -256,11 +256,6 @@ internal sealed class ProductService(
         if (!categoryNameResult.IsSuccess)
         {
             return ServiceResult<ProductViewModel>.Failure(categoryNameResult.Error!);
-        }
-
-        if (await SkuExistsAsync(validatedInput.Sku, product.Id, cancellationToken))
-        {
-            return Rejected<ProductViewModel>("update", DuplicateSkuError(), product.Id);
         }
 
         product.Name = validatedInput.Name;
@@ -473,7 +468,7 @@ internal sealed class ProductService(
             pageRequest);
     }
 
-    private static ServiceError? ValidateAndNormalizeInput(
+    private static List<ServiceError> ValidateAndNormalizeInput(
         string? name,
         string? sku,
         decimal price,
@@ -489,66 +484,86 @@ internal sealed class ProductService(
             price,
             minimumStockQuantity,
             categoryId);
+        var errors = new List<ServiceError>();
 
         if (normalizedName.Length == 0)
         {
-            return CreateError(
+            errors.Add(CreateError(
                 ServiceErrorCategory.Validation,
                 ProductServiceErrorCodes.NameRequired,
-                "Ürün adı zorunludur.");
+                "Ürün adı zorunludur.",
+                nameof(ProductCreateInputModel.Name)));
         }
-
-        if (normalizedName.Length > MaximumNameLength)
+        else if (normalizedName.Length > MaximumNameLength)
         {
-            return CreateError(
+            errors.Add(CreateError(
                 ServiceErrorCategory.Validation,
                 ProductServiceErrorCodes.NameTooLong,
-                $"Ürün adı en fazla {MaximumNameLength} karakter olabilir.");
+                $"Ürün adı en fazla {MaximumNameLength} karakter olabilir.",
+                nameof(ProductCreateInputModel.Name)));
         }
 
         if (normalizedSku.Length == 0)
         {
-            return CreateError(
+            errors.Add(CreateError(
                 ServiceErrorCategory.Validation,
                 ProductServiceErrorCodes.SkuRequired,
-                "SKU zorunludur.");
+                "SKU zorunludur.",
+                nameof(ProductCreateInputModel.Sku)));
         }
-
-        if (normalizedSku.Length > MaximumSkuLength)
+        else if (normalizedSku.Length > MaximumSkuLength)
         {
-            return CreateError(
+            errors.Add(CreateError(
                 ServiceErrorCategory.Validation,
                 ProductServiceErrorCodes.SkuTooLong,
-                $"SKU en fazla {MaximumSkuLength} karakter olabilir.");
+                $"SKU en fazla {MaximumSkuLength} karakter olabilir.",
+                nameof(ProductCreateInputModel.Sku)));
         }
 
         if (price <= 0
             || price > MaximumDatabaseAmount
             || decimal.Round(price, 2) != price)
         {
-            return CreateError(
+            errors.Add(CreateError(
                 ServiceErrorCategory.Validation,
                 ProductServiceErrorCodes.PriceInvalid,
-                "Fiyat pozitif, en fazla iki ondalık basamaklı ve desteklenen tutar aralığında olmalıdır.");
+                "Fiyat pozitif, en fazla iki ondalık basamaklı ve desteklenen tutar aralığında olmalıdır.",
+                nameof(ProductCreateInputModel.Price)));
         }
 
         if (minimumStockQuantity < 0)
         {
-            return CreateError(
+            errors.Add(CreateError(
                 ServiceErrorCategory.Validation,
                 ProductServiceErrorCodes.MinimumStockQuantityInvalid,
-                "Minimum stok miktarı sıfır veya pozitif olmalıdır.");
+                "Minimum stok miktarı sıfır veya pozitif olmalıdır.",
+                nameof(ProductCreateInputModel.MinimumStockQuantity)));
         }
 
         if (categoryId <= 0)
         {
-            return CreateError(
+            errors.Add(CreateError(
                 ServiceErrorCategory.Validation,
                 ProductServiceErrorCodes.CategoryInvalid,
-                "Geçerli bir kategori seçilmelidir.");
+                "Geçerli bir kategori seçilmelidir.",
+                nameof(ProductCreateInputModel.CategoryId)));
         }
 
-        return null;
+        return errors;
+    }
+
+    // Biçimi geçerli SKU'nun benzersizliği diğer alan hatalarıyla aynı yanıtta bildirilir (NFR-ERR-06).
+    private async Task AddDuplicateSkuErrorAsync(
+        List<ServiceError> errors,
+        string sku,
+        int? excludedProductId,
+        CancellationToken cancellationToken)
+    {
+        if (sku.Length is > 0 and <= MaximumSkuLength
+            && await SkuExistsAsync(sku, excludedProductId, cancellationToken))
+        {
+            errors.Add(DuplicateSkuError());
+        }
     }
 
     private ServiceResult<T> Rejected<T>(
@@ -556,12 +571,24 @@ internal sealed class ProductService(
         ServiceError error,
         int productId = 0)
     {
-        logger.LogWarning(
-            "Product operation {Operation} rejected with error code {ErrorCode} for product {ProductId}.",
-            operation,
-            error.Code,
-            productId);
-        return ServiceResult<T>.Failure(error);
+        return Rejected<T>(operation, [error], productId);
+    }
+
+    private ServiceResult<T> Rejected<T>(
+        string operation,
+        IReadOnlyList<ServiceError> errors,
+        int productId = 0)
+    {
+        foreach (var error in errors)
+        {
+            logger.LogWarning(
+                "Product operation {Operation} rejected with error code {ErrorCode} for product {ProductId}.",
+                operation,
+                error.Code,
+                productId);
+        }
+
+        return ServiceResult<T>.Failure(errors);
     }
 
     private static ProductViewModel ToViewModel(
@@ -587,7 +614,8 @@ internal sealed class ProductService(
         return CreateError(
             ServiceErrorCategory.Validation,
             ProductServiceErrorCodes.SkuDuplicate,
-            "Bu SKU başka bir ürün tarafından kullanılıyor.");
+            "Bu SKU başka bir ürün tarafından kullanılıyor.",
+            nameof(ProductCreateInputModel.Sku));
     }
 
     private static ServiceResult<T> ProductNotFound<T>()
@@ -606,9 +634,10 @@ internal sealed class ProductService(
     private static ServiceError CreateError(
         ServiceErrorCategory category,
         string code,
-        string message)
+        string message,
+        string? field = null)
     {
-        return new ServiceError(category, code, message);
+        return new ServiceError(category, code, message, field);
     }
 
     private sealed record NormalizedProductListQuery(

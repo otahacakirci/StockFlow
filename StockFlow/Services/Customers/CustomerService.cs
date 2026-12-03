@@ -105,10 +105,10 @@ internal sealed class CustomerService(
         CustomerInputModel? input,
         CancellationToken cancellationToken = default)
     {
-        var validationError = ValidateAndNormalizeInput(input, out var validatedInput);
-        if (validationError is not null)
+        var validationErrors = ValidateAndNormalizeInput(input, out var validatedInput);
+        if (validationErrors.Count > 0)
         {
-            return Rejected<CustomerViewModel>("create", validationError);
+            return Rejected<CustomerViewModel>("create", validationErrors);
         }
 
         var customer = new Customer
@@ -138,10 +138,10 @@ internal sealed class CustomerService(
             return CustomerNotFound<CustomerViewModel>();
         }
 
-        var validationError = ValidateAndNormalizeInput(input, out var validatedInput);
-        if (validationError is not null)
+        var validationErrors = ValidateAndNormalizeInput(input, out var validatedInput);
+        if (validationErrors.Count > 0)
         {
-            return Rejected<CustomerViewModel>("update", validationError, customer.Id);
+            return Rejected<CustomerViewModel>("update", validationErrors, customer.Id);
         }
 
         var orderCount = await dbContext.Orders.CountAsync(
@@ -238,7 +238,7 @@ internal sealed class CustomerService(
             pageRequest);
     }
 
-    private static ServiceError? ValidateAndNormalizeInput(
+    private static IReadOnlyList<ServiceError> ValidateAndNormalizeInput(
         CustomerInputModel? input,
         out ValidatedCustomerInput validatedInput)
     {
@@ -246,28 +246,33 @@ internal sealed class CustomerService(
 
         if (input is null)
         {
-            return CreateError(
-                ServiceErrorCategory.Validation,
-                CustomerServiceErrorCodes.InputRequired,
-                "Müşteri bilgileri zorunludur.");
+            return
+            [
+                CreateError(
+                    ServiceErrorCategory.Validation,
+                    CustomerServiceErrorCodes.InputRequired,
+                    "Müşteri bilgileri zorunludur.")
+            ];
         }
 
+        var errors = new List<ServiceError>();
         var name = input.Name?.Trim() ?? string.Empty;
 
         if (name.Length == 0)
         {
-            return CreateError(
+            errors.Add(CreateError(
                 ServiceErrorCategory.Validation,
                 CustomerServiceErrorCodes.NameRequired,
-                "Müşteri adı zorunludur.");
+                "Müşteri adı zorunludur.",
+                nameof(CustomerInputModel.Name)));
         }
-
-        if (name.Length > MaximumNameLength)
+        else if (name.Length > MaximumNameLength)
         {
-            return CreateError(
+            errors.Add(CreateError(
                 ServiceErrorCategory.Validation,
                 CustomerServiceErrorCodes.NameTooLong,
-                $"Müşteri adı en fazla {MaximumNameLength} karakter olabilir.");
+                $"Müşteri adı en fazla {MaximumNameLength} karakter olabilir.",
+                nameof(CustomerInputModel.Name)));
         }
 
         var contactResult = ContactInformationPolicy.ValidateAndNormalize(
@@ -275,9 +280,10 @@ internal sealed class CustomerService(
             input.Phone,
             input.Address,
             ContactErrorCodes);
-        if (!contactResult.IsSuccess)
+        errors.AddRange(contactResult.Errors);
+        if (errors.Count > 0)
         {
-            return contactResult.Error;
+            return errors;
         }
 
         var contact = contactResult.Value!;
@@ -287,20 +293,24 @@ internal sealed class CustomerService(
             contact.Phone,
             contact.Address);
 
-        return null;
+        return [];
     }
 
     private ServiceResult<T> Rejected<T>(
         string operation,
-        ServiceError error,
+        IReadOnlyList<ServiceError> errors,
         int customerId = 0)
     {
-        logger.LogWarning(
-            "Customer operation {Operation} rejected with error code {ErrorCode} for customer {CustomerId}.",
-            operation,
-            error.Code,
-            customerId);
-        return ServiceResult<T>.Failure(error);
+        foreach (var error in errors)
+        {
+            logger.LogWarning(
+                "Customer operation {Operation} rejected with error code {ErrorCode} for customer {CustomerId}.",
+                operation,
+                error.Code,
+                customerId);
+        }
+
+        return ServiceResult<T>.Failure(errors);
     }
 
     private static CustomerViewModel ToViewModel(Customer customer, int orderCount)
@@ -338,9 +348,10 @@ internal sealed class CustomerService(
     private static ServiceError CreateError(
         ServiceErrorCategory category,
         string code,
-        string message)
+        string message,
+        string? field = null)
     {
-        return new ServiceError(category, code, message);
+        return new ServiceError(category, code, message, field);
     }
 
     private sealed record NormalizedCustomerListQuery(

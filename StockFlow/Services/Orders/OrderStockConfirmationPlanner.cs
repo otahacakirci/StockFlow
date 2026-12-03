@@ -15,7 +15,7 @@ internal sealed class OrderStockConfirmationPlanner
     }
 
     /// <summary>
-    /// Sale için tüm satırlarda yeterlilik, Purchase için taşma kontrolü yaparak SaleOut veya PurchaseIn planı üretir. İlk kural ihlalinde mevcut hata kodu ve yapılandırılmış log bağlamını taşıyan ret kararı döndürür.
+    /// Sale için tüm satırlarda yeterlilik, Purchase için taşma kontrolü yaparak SaleOut veya PurchaseIn planı üretir. Bütün satırları değerlendirir; ihlal varsa her ihlalli satırın hata kodunu, ürün ve miktar bağlamını satır sırasıyla taşıyan ret kararı döndürür.
     /// </summary>
     public OrderStockConfirmationDecision CreatePlan(
         OrderType orderType,
@@ -34,28 +34,29 @@ internal sealed class OrderStockConfirmationPlanner
     {
         var newStockQuantities = new Dictionary<int, int>(items.Count);
 
+        var failures = new List<OrderStockConfirmationFailure>();
+
         foreach (var item in items)
         {
             if (item.AvailableQuantity < item.RequestedQuantity)
             {
-                return OrderStockConfirmationDecision.Rejected(
-                    OrderServiceErrorCodes.InsufficientStock,
-                    item);
+                failures.Add(ToFailure(OrderServiceErrorCodes.InsufficientStock, item));
+                continue;
             }
 
             newStockQuantities[item.ProductId] =
                 item.AvailableQuantity - item.RequestedQuantity;
         }
 
-        return OrderStockConfirmationDecision.Approved(new OrderStockConfirmationPlan(
-            StockMovementType.SaleOut,
-            newStockQuantities));
+        return Decide(StockMovementType.SaleOut, newStockQuantities, failures);
     }
 
     private static OrderStockConfirmationDecision CreatePurchasePlan(
         IReadOnlyCollection<OrderStockConfirmationItem> items)
     {
         var newStockQuantities = new Dictionary<int, int>(items.Count);
+
+        var failures = new List<OrderStockConfirmationFailure>();
 
         foreach (var item in items)
         {
@@ -66,23 +67,45 @@ internal sealed class OrderStockConfirmationPlanner
             }
             catch (OverflowException)
             {
-                return OrderStockConfirmationDecision.Rejected(
-                    OrderServiceErrorCodes.StockQuantityOutOfRange,
-                    item);
+                failures.Add(ToFailure(OrderServiceErrorCodes.StockQuantityOutOfRange, item));
             }
         }
 
-        return OrderStockConfirmationDecision.Approved(new OrderStockConfirmationPlan(
-            StockMovementType.PurchaseIn,
-            newStockQuantities));
+        return Decide(StockMovementType.PurchaseIn, newStockQuantities, failures);
+    }
+
+    private static OrderStockConfirmationDecision Decide(
+        StockMovementType movementType,
+        IReadOnlyDictionary<int, int> newStockQuantities,
+        IReadOnlyList<OrderStockConfirmationFailure> failures)
+    {
+        return failures.Count > 0
+            ? OrderStockConfirmationDecision.Rejected(failures)
+            : OrderStockConfirmationDecision.Approved(
+                new OrderStockConfirmationPlan(movementType, newStockQuantities));
+    }
+
+    private static OrderStockConfirmationFailure ToFailure(
+        string errorCode,
+        OrderStockConfirmationItem item)
+    {
+        return new OrderStockConfirmationFailure(
+            errorCode,
+            item.ProductId,
+            item.ProductName,
+            item.Sku,
+            item.RequestedQuantity,
+            item.AvailableQuantity);
     }
 }
 
 /// <summary>
-/// Planner'a verilen ürün kimliği ile istenen ve mevcut stok miktarlarının değişmez sayısal görünümüdür.
+/// Planner'a verilen ürün kimliği, adı, SKU'su ile istenen ve mevcut stok miktarlarının değişmez görünümüdür.
 /// </summary>
 internal readonly record struct OrderStockConfirmationItem(
     int ProductId,
+    string ProductName,
+    string Sku,
     int RequestedQuantity,
     int AvailableQuantity);
 
@@ -94,54 +117,49 @@ internal sealed record OrderStockConfirmationPlan(
     IReadOnlyDictionary<int, int> NewStockQuantities);
 
 /// <summary>
-/// Reddedilen stok planının kararlı hata kodunu ve sorgulanabilir ürün/miktar bağlamını taşır.
+/// Planlanamayan tek bir satırın kararlı hata kodunu ve ürün/miktar bağlamını taşır.
 /// </summary>
 internal sealed record OrderStockConfirmationFailure(
     string ErrorCode,
     int ProductId,
+    string ProductName,
+    string Sku,
     int RequestedQuantity,
     int AvailableQuantity);
 
 /// <summary>
-/// Stok planlama sonucunu yalnızca onaylanmış plan veya ret ayrıntısından biri bulunacak şekilde kapsüller.
+/// Stok planlama sonucunu yalnızca onaylanmış plan veya ret ayrıntılarından biri bulunacak şekilde kapsüller.
 /// </summary>
 internal sealed class OrderStockConfirmationDecision
 {
     private OrderStockConfirmationDecision(
         OrderStockConfirmationPlan? plan,
-        OrderStockConfirmationFailure? failure)
+        IReadOnlyList<OrderStockConfirmationFailure> failures)
     {
         Plan = plan;
-        Failure = failure;
+        Failures = failures;
     }
 
     public bool IsApproved => Plan is not null;
 
     public OrderStockConfirmationPlan? Plan { get; }
 
-    public OrderStockConfirmationFailure? Failure { get; }
+    public IReadOnlyList<OrderStockConfirmationFailure> Failures { get; }
 
     /// <summary>
     /// Tüm satır kontrollerini geçen uygulanabilir stok planı için onay kararı oluşturur.
     /// </summary>
     public static OrderStockConfirmationDecision Approved(OrderStockConfirmationPlan plan)
     {
-        return new OrderStockConfirmationDecision(plan, null);
+        return new OrderStockConfirmationDecision(plan, []);
     }
 
     /// <summary>
-    /// Kuralı ihlal eden satırın ürün ve miktar bağlamıyla ret kararı oluşturur; uygulanabilir plan döndürmez.
+    /// Kuralı ihlal eden bütün satırlarla ret kararı oluşturur; uygulanabilir plan döndürmez.
     /// </summary>
     public static OrderStockConfirmationDecision Rejected(
-        string errorCode,
-        OrderStockConfirmationItem item)
+        IReadOnlyList<OrderStockConfirmationFailure> failures)
     {
-        return new OrderStockConfirmationDecision(
-            null,
-            new OrderStockConfirmationFailure(
-                errorCode,
-                item.ProductId,
-                item.RequestedQuantity,
-                item.AvailableQuantity));
+        return new OrderStockConfirmationDecision(null, failures);
     }
 }

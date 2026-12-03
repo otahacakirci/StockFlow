@@ -220,6 +220,46 @@ public sealed partial class OrderServiceTests : SqlServerDatabaseTestBase
     }
 
     [Fact]
+    public async Task ConfirmDraftAsync_WhenTwoSaleItemsAreInsufficient_ReportsBothAndChangesNothing()
+    {
+        var seed = await SeedAsync(secondProductStock: 1);
+        var orderId = await CreateDraftAsync(SaleInput(
+            seed,
+            (seed.FirstProductId, 11),
+            (seed.SecondProductId, 2),
+            (seed.ThirdProductId, 1)));
+
+        await using (var confirmContext = CreateDbContext())
+        {
+            var result = await CreateService(confirmContext).ConfirmDraftAsync(orderId);
+
+            AssertFailure(
+                result,
+                ServiceErrorCategory.BusinessRule,
+                OrderServiceErrorCodes.InsufficientStock);
+            Assert.Equal(2, result.Errors.Count);
+            Assert.All(
+                result.Errors,
+                error => Assert.Equal(OrderServiceErrorCodes.InsufficientStock, error.Code));
+            Assert.Contains("First Product (SKU: FIRST-", result.Errors[0].Message, StringComparison.Ordinal);
+            Assert.EndsWith("istenen 11, mevcut 10.", result.Errors[0].Message, StringComparison.Ordinal);
+            Assert.Contains("Second Product (SKU: SECOND-", result.Errors[1].Message, StringComparison.Ordinal);
+            Assert.EndsWith("istenen 2, mevcut 1.", result.Errors[1].Message, StringComparison.Ordinal);
+        }
+
+        await using var verificationContext = CreateDbContext();
+        var order = await verificationContext.Orders.SingleAsync(candidate => candidate.Id == orderId);
+        var stocks = await verificationContext.Products
+            .OrderBy(product => product.Id)
+            .Select(product => product.StockQuantity)
+            .ToListAsync();
+
+        Assert.Equal(OrderStatus.Draft, order.Status);
+        Assert.Equal([10, 1, 8], stocks);
+        Assert.False(await verificationContext.StockMovements.AnyAsync());
+    }
+
+    [Fact]
     public async Task ConfirmDraftAsync_WhenPersistenceFailsAfterSave_RollsBackAllChanges()
     {
         var seed = await SeedAsync();

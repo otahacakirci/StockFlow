@@ -105,10 +105,10 @@ internal sealed class SupplierService(
         SupplierInputModel? input,
         CancellationToken cancellationToken = default)
     {
-        var validationError = ValidateAndNormalizeInput(input, out var validatedInput);
-        if (validationError is not null)
+        var validationErrors = ValidateAndNormalizeInput(input, out var validatedInput);
+        if (validationErrors.Count > 0)
         {
-            return Rejected<SupplierViewModel>("create", validationError);
+            return Rejected<SupplierViewModel>("create", validationErrors);
         }
 
         var supplier = new Supplier
@@ -138,10 +138,10 @@ internal sealed class SupplierService(
             return SupplierNotFound<SupplierViewModel>();
         }
 
-        var validationError = ValidateAndNormalizeInput(input, out var validatedInput);
-        if (validationError is not null)
+        var validationErrors = ValidateAndNormalizeInput(input, out var validatedInput);
+        if (validationErrors.Count > 0)
         {
-            return Rejected<SupplierViewModel>("update", validationError, supplier.Id);
+            return Rejected<SupplierViewModel>("update", validationErrors, supplier.Id);
         }
 
         var orderCount = await dbContext.Orders.CountAsync(
@@ -238,7 +238,7 @@ internal sealed class SupplierService(
             pageRequest);
     }
 
-    private static ServiceError? ValidateAndNormalizeInput(
+    private static IReadOnlyList<ServiceError> ValidateAndNormalizeInput(
         SupplierInputModel? input,
         out ValidatedSupplierInput validatedInput)
     {
@@ -246,28 +246,33 @@ internal sealed class SupplierService(
 
         if (input is null)
         {
-            return CreateError(
-                ServiceErrorCategory.Validation,
-                SupplierServiceErrorCodes.InputRequired,
-                "Tedarikçi bilgileri zorunludur.");
+            return
+            [
+                CreateError(
+                    ServiceErrorCategory.Validation,
+                    SupplierServiceErrorCodes.InputRequired,
+                    "Tedarikçi bilgileri zorunludur.")
+            ];
         }
 
+        var errors = new List<ServiceError>();
         var companyName = input.CompanyName?.Trim() ?? string.Empty;
 
         if (companyName.Length == 0)
         {
-            return CreateError(
+            errors.Add(CreateError(
                 ServiceErrorCategory.Validation,
                 SupplierServiceErrorCodes.CompanyNameRequired,
-                "Şirket adı zorunludur.");
+                "Şirket adı zorunludur.",
+                nameof(SupplierInputModel.CompanyName)));
         }
-
-        if (companyName.Length > MaximumCompanyNameLength)
+        else if (companyName.Length > MaximumCompanyNameLength)
         {
-            return CreateError(
+            errors.Add(CreateError(
                 ServiceErrorCategory.Validation,
                 SupplierServiceErrorCodes.CompanyNameTooLong,
-                $"Şirket adı en fazla {MaximumCompanyNameLength} karakter olabilir.");
+                $"Şirket adı en fazla {MaximumCompanyNameLength} karakter olabilir.",
+                nameof(SupplierInputModel.CompanyName)));
         }
 
         var contactResult = ContactInformationPolicy.ValidateAndNormalize(
@@ -275,9 +280,10 @@ internal sealed class SupplierService(
             input.Phone,
             input.Address,
             ContactErrorCodes);
-        if (!contactResult.IsSuccess)
+        errors.AddRange(contactResult.Errors);
+        if (errors.Count > 0)
         {
-            return contactResult.Error;
+            return errors;
         }
 
         var contact = contactResult.Value!;
@@ -287,20 +293,24 @@ internal sealed class SupplierService(
             contact.Phone,
             contact.Address);
 
-        return null;
+        return [];
     }
 
     private ServiceResult<T> Rejected<T>(
         string operation,
-        ServiceError error,
+        IReadOnlyList<ServiceError> errors,
         int supplierId = 0)
     {
-        logger.LogWarning(
-            "Supplier operation {Operation} rejected with error code {ErrorCode} for supplier {SupplierId}.",
-            operation,
-            error.Code,
-            supplierId);
-        return ServiceResult<T>.Failure(error);
+        foreach (var error in errors)
+        {
+            logger.LogWarning(
+                "Supplier operation {Operation} rejected with error code {ErrorCode} for supplier {SupplierId}.",
+                operation,
+                error.Code,
+                supplierId);
+        }
+
+        return ServiceResult<T>.Failure(errors);
     }
 
     private static SupplierViewModel ToViewModel(Supplier supplier, int orderCount)
@@ -338,9 +348,10 @@ internal sealed class SupplierService(
     private static ServiceError CreateError(
         ServiceErrorCategory category,
         string code,
-        string message)
+        string message,
+        string? field = null)
     {
-        return new ServiceError(category, code, message);
+        return new ServiceError(category, code, message, field);
     }
 
     private sealed record NormalizedSupplierListQuery(
