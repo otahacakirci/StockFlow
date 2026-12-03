@@ -202,8 +202,7 @@ public sealed class MultiFieldValidationServiceTests : SqlServerDatabaseTestBase
         return TestServices.CreateOrderService(
             dbContext,
             NullLogger<OrderService>.Instance,
-            TimeProvider.System,
-            new OrderStockConfirmationPlanner());
+            TimeProvider.System);
     }
 
     private async Task<(int CategoryId, int ProductId, string Sku)> SeedAsync()

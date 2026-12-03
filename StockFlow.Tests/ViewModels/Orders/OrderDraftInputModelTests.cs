@@ -1,4 +1,5 @@
 using System.ComponentModel.DataAnnotations;
+using StockFlow.Application.Orders;
 using StockFlow.Domain.Entities;
 using StockFlow.Web.ViewModels.Orders;
 
@@ -14,6 +15,12 @@ public sealed class OrderDraftInputModelTests
         Assert.Equal(
             [nameof(OrderItemInputModel.ProductId), nameof(OrderItemInputModel.Quantity)],
             typeof(OrderItemInputModel).GetProperties().Select(property => property.Name));
+
+        // Service sözleşmesi de istemci fiyatı veya toplamı taşımaz; snapshot ve toplam Domain'de hesaplanır (AC-05).
+        Assert.Null(typeof(OrderDraftRequest).GetProperty("TotalAmount"));
+        Assert.Equal(
+            [nameof(OrderItemRequest.ProductId), nameof(OrderItemRequest.Quantity)],
+            typeof(OrderItemRequest).GetProperties().Select(property => property.Name));
     }
 
     [Fact]

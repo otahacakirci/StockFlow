@@ -56,8 +56,7 @@ public sealed class DemoDataSeederTests : SqlServerDatabaseTestBase
             var orderService = TestServices.CreateOrderService(
                 confirmContext,
                 NullLogger<OrderService>.Instance,
-                TimeProvider.System,
-                new OrderStockConfirmationPlanner());
+                TimeProvider.System);
             var confirmed = AssertSuccess(await orderService.ConfirmDraftAsync(draftOrder.Id));
             Assert.Equal(OrderStatus.Confirmed, confirmed.Status);
         }
@@ -283,8 +282,7 @@ public sealed class DemoDataSeederTests : SqlServerDatabaseTestBase
             var orderService = TestServices.CreateOrderService(
                 orderContext,
                 NullLogger<OrderService>.Instance,
-                new TestTimeProvider(new DateTimeOffset(2026, 9, 1, 9, 0, 0, TimeSpan.Zero)),
-                new OrderStockConfirmationPlanner());
+                new TestTimeProvider(new DateTimeOffset(2026, 9, 1, 9, 0, 0, TimeSpan.Zero)));
             var created = AssertSuccess(await orderService.CreateDraftAsync(
                 new OrderDraftRequest
                 {

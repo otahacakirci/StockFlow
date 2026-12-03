@@ -1,4 +1,5 @@
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 using StockFlow.Application.Categories;
 using StockFlow.Application.Customers;
 using StockFlow.Application.Dashboard;
@@ -56,19 +57,21 @@ internal static class TestServices
     public static OrderService CreateOrderService(
         ApplicationDbContext dbContext,
         ILogger<OrderService> logger,
-        TimeProvider timeProvider,
-        OrderStockConfirmationPlanner stockConfirmationPlanner)
+        TimeProvider timeProvider)
     {
-        return new OrderService(
-            new OrderRepository(dbContext),
-            new ProductRepository(dbContext),
+        var orders = new OrderRepository(dbContext);
+        var products = new ProductRepository(dbContext);
+        var draftValidator = new OrderDraftValidator(
+            products,
             new CustomerRepository(dbContext),
             new SupplierRepository(dbContext),
-            new UserDirectory(dbContext),
+            new UserDirectory(dbContext));
+        var transactionBoundary = new OrderTransactionBoundary(
+            orders,
             new EfTransactionManager(dbContext),
-            logger,
-            timeProvider,
-            stockConfirmationPlanner);
+            NullLogger<OrderTransactionBoundary>.Instance);
+
+        return new OrderService(orders, products, draftValidator, transactionBoundary, timeProvider, logger);
     }
 
     public static OrderQueryService CreateOrderQueryService(ApplicationDbContext dbContext)

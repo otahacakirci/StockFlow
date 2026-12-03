@@ -110,8 +110,7 @@ public sealed class OrderNumberMigrationTests : SqlServerDatabaseTestBase
         var service = TestServices.CreateOrderService(
             dbContext,
             NullLogger<OrderService>.Instance,
-            new TestTimeProvider(new DateTimeOffset(2026, 6, 1, 9, 0, 0, TimeSpan.Zero)),
-            new OrderStockConfirmationPlanner());
+            new TestTimeProvider(new DateTimeOffset(2026, 6, 1, 9, 0, 0, TimeSpan.Zero)));
 
         var result = await service.CreateDraftAsync(
             new OrderDraftRequest
