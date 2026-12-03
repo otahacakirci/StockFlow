@@ -127,7 +127,8 @@ Bu bölümdeki sorumluluk sınırları bileşen düzeyinde bağlayıcıdır; §3
 ```mermaid
 flowchart LR
     Browser["Tarayıcı<br/>Razor + Bootstrap"] --> Controller["Controller<br/>HTTP ve UI akışı"]
-    Controller --> Service["Service<br/>İş kuralları"]
+    Controller --> Service["Service<br/>Uygulama akışı"]
+    Service --> Entity["Domain entity<br/>Invariant ve durum geçişleri"]
     Service --> Port["Port<br/>Repository, sorgu, transaction"]
     Port --> DbContext["ApplicationDbContext<br/>EF Core + LINQ"]
     DbContext --> SqlServer[("SQL Server")]
@@ -136,14 +137,14 @@ flowchart LR
 | Bileşen | Yapar | Yapmaz |
 | --- | --- | --- |
 | Controller | Model binding, ViewModel doğrulama, ViewModel ↔ DTO eşlemesi, Service çağrısı, View/redirect/HTTP durum seçimi | İş kuralı; port veya `ApplicationDbContext` erişimi |
-| Service | Durum geçişi, stok kararı, fiyat güvenliği, transaction sınırı, uygulama akışı; girdi ve çıktıda DTO | UI üretimi; ViewModel, EF Core veya `ApplicationDbContext` kullanımı |
+| Service | Girdi doğrulaması, kayıt yükleme, kilit ve transaction sınırı, Domain davranışını çağırma, kalıcılaştırma; beklenen hataları tipli `ServiceResult` olarak ön kontrolle üretme; girdi ve çıktıda DTO | UI üretimi; ViewModel, EF Core veya `ApplicationDbContext` kullanımı; entity alanlarını doğrudan yazma |
 | Port implementasyonu | Aggregate'e özel yazma işlemleri, salt-okunur projection sorguları, transaction ve kilit sorguları | İş kararı, kullanıcı mesajı |
 | ApplicationDbContext | Mapping, sorgu, change tracking, kalıcılaştırma | İş kararı, kullanıcı mesajı |
 | ViewModel | Güvenli form/ekran sözleşmesi ve giriş doğrulaması | Kalıcı entity görevi |
-| Entity | Kalıcı alanlar ve ilişkiler | Doğrudan kullanıcı girdisi veya response modeli olmak |
+| Entity | Kalıcı alanlar ve ilişkiler; factory ve davranış metotlarıyla invariant'lar, durum geçişleri, fiyat snapshot'ı, toplam ve stok/defter kuralı ([DEC-018](DECISIONS.md#dec-018--domain-kural-ihlali-exceptionı-ve-service-ön-kontrolleri)) | Public setter; doğrudan kullanıcı girdisi veya response modeli olmak; veri erişimi |
 | Razor View | Arayüz ve izinli eylemlerin görünürlüğü | İş kuralı; tek yetkilendirme katmanı olmak |
 
-- **ARCH-01 [ZORUNLU]** Controller sınıfları `ApplicationDbContext`'e doğrudan bağımlı olmaz; iş ve veri kuralları Service katmanındadır.
+- **ARCH-01 [ZORUNLU]** Controller sınıfları `ApplicationDbContext`'e doğrudan bağımlı olmaz ve iş kuralı içermez. Invariant'lar ve durum geçişleri Domain entity metotlarındadır; Service girdi doğrulaması, yükleme, kilit/transaction ve kalıcılaştırmayı yönetir.
 - **ARCH-02 [ZORUNLU]** Form girdileri ve ekran çıktıları ViewModel ile taşınır; Entity nesneleri kullanıcı girdisi olarak kabul edilmez.
 - **ARCH-03 [ZORUNLU]** SQL Server kalıcı veritabanıdır; SSMS yalnızca geliştirme/yönetim aracıdır.
 
@@ -168,7 +169,7 @@ flowchart TD
 - **ARCH-08 [FAZ-2]** Service sözleşmeleri `StockFlow.Application`'ın Request/Response DTO'larını kullanır; DTO'lar MVC tipi veya veri anotasyonu taşımaz. ViewModel ↔ DTO eşlemesi `StockFlow.Web`'de elle yapılır.
 - **ARCH-09 [FAZ-2]** `StockFlow.Application` veriye yalnız aggregate'e özel repository ve sorgu port'larıyla ve dar bir transaction port'uyla erişir; implementasyonlar `StockFlow.Infrastructure`'dadır. Web sunum katmanı port'ları kullanmaz.
 
-ARCH-04…09 ve proje referans yönü `StockFlow.Tests/Architecture` altındaki NetArchTest testleriyle zorlanır (AC-20, AC-21).
+ARCH-04…09 ve proje referans yönü `StockFlow.Tests/Architecture` altındaki NetArchTest ve yansıma testleriyle zorlanır (AC-20, AC-21, AC-22).
 
 ## 4. Roller ve Erişim
 
@@ -305,6 +306,8 @@ erDiagram
 - `Product` ve `Order` veritabanının ürettiği `RowVersion` satır sürümünü taşır; her güncelleme ve silme bu sürümü doğrular (§7.2).
 - `Order.OrderDate` ve `StockMovement.MovementDate` UTC anlarıdır; offset taşımayan `datetime2` olarak saklanır (FR-UX-04).
 
+Bu invariant'lar veritabanı kısıtlarından önce Domain entity'lerinde korunur: entity'ler yalnız factory ve davranış metotlarıyla değişir, ihlal kararlı `DomainRule` kodlu `DomainRuleViolationException` üretir ve stok yalnız eşleşen `StockMovement`'ı da yazan `Product.AdjustStock` ile değişir ([DEC-018](DECISIONS.md#dec-018--domain-kural-ihlali-exceptionı-ve-service-ön-kontrolleri)).
+
 ### 6.3 Silme politikası
 
 | Kayıt | Fiziksel silme koşulu | Gerekçe |
@@ -381,7 +384,8 @@ flowchart TD
 | Katman | Sorumluluk |
 | --- | --- |
 | ViewModel | Zorunlu alan, uzunluk, aralık, biçim ve form tutarlılığı |
-| Service | Entity varlığı, OrderType–taraf eşleşmesi, durum geçişi, stok yeterliliği, fiyat güvenliği |
+| Service | Bütün alan hatalarını toplayan girdi doğrulaması, entity varlığı, kilit altında durum ve stok ön kontrolü; beklenen hatalar tipli `ServiceResult` |
+| Domain | Invariant'lar (ad/SKU, fiyat, miktar, taraf–tür eşleşmesi, toplam üst sınırı), durum geçişleri, fiyat snapshot'ı, stok ve defter kuralı; ihlal `DomainRuleViolationException` |
 | Veritabanı | Benzersiz SKU/OrderNumber, zorunlu alan, foreign key, CHECK ve decimal hassasiyeti |
 | UI geri bildirimi | Güvenli ve eyleme dönük mesaj; teknik ayrıntının loga yazılması |
 
@@ -410,7 +414,7 @@ flowchart TD
 | AC-01 Purchase onayı | Geçerli Supplier ve pozitif kalemli Draft Purchase | Admin onaylar | Confirmed; her ürünün stoğu artar; her ürün için `PurchaseIn`; toplam ve snapshot'lar sunucu değerleriyle uyumlu |
 | AC-02 Yeterli stoklu Sale | Geçerli Customer, yeterli stok, Draft Sale | Admin onaylar | Confirmed; stoklar doğru azalır; her ürün için `SaleOut` |
 | AC-03 Yetersiz stokta atomiklik | Draft Sale'de en az bir ürün yetersiz | Admin onaylamayı dener | Güvenli ret; sipariş Draft; hiçbir stok değişmez; StockMovement oluşmaz |
-| AC-04 Terminal durum | Sipariş Confirmed veya Cancelled | Onay, iptal, düzenleme, kalem değişikliği veya silme | Service katmanında ret; kalıcı veri değişmez |
+| AC-04 Terminal durum | Sipariş Confirmed veya Cancelled | Onay, iptal, düzenleme, kalem değişikliği veya silme | Service tipli `BusinessRule` ile, Domain entity'si `OrderNotDraft` ile reddeder; kalıcı veri değişmez |
 | AC-05 Fiyat manipülasyonu | İstemci farklı UnitPrice gönderir | Draft kaydedilir | İstemci fiyatı yok sayılır; `Product.Price` snapshot alınır; toplam sunucuda hesaplanır |
 | AC-06 Rol ayrımı | Admin ve Employee hesapları | Employee Admin'e açık endpoint'e gider | UI eylemi sunmaz; doğrudan istek de reddedilir; Employee'nin izinli işlemleri çalışmaya devam eder |
 | AC-07 Arama ve sayfalama | Birden çok kayıt | Arama + filtre + sıralama + sayfa birlikte | Veritabanında filtrelenir; geçersiz page/size normalize; seçimler bağlantılarda korunur |
@@ -428,6 +432,7 @@ flowchart TD
 | AC-19 Gün sınırı ve UTC | Bir günün önceki günü `23:59:59.9999999`, kendisi `00:00` ve `23:59:59.9999999`, ertesi günü `00:00` anlarında hareketler; UTC saatli siparişler | O gün için tarih aralığı filtrelenir; sipariş ve dashboard ekranları açılır | Yalnız günün kendi iki anı listelenir; çıktı modellerinde offset sıfırdır ve saklanan an değişmez; ekranlar saati UTC olarak gösterir |
 | AC-20 Mimari bağımlılık yönü | Dört uygulama projesi derlenmiş | Mimari testler çalışır | Domain başka projeye, ASP.NET Core'a, EF Core'a, `Microsoft.Extensions`'a ve veri anotasyonlarına bağlı değildir, yalnız BCL assembly'lerine başvurur; Application Infrastructure'a, Web'e, ASP.NET Core'a ve EF Core'a bağlı değildir; Infrastructure Web'e ve MVC'ye bağlı değildir; proje referansları Web → Application + Infrastructure → Application → Domain yönündedir; Web sunum katmanı kalıcılık tiplerine, entity sınıflarına ve Application port'larına bağlı değildir. İhlal eden tip adıyla raporlanır |
 | AC-21 DTO sınırı ve ondalık girdi | Service'ler Application'da, ekran modelleri Web'de | Mimari testler çalışır; ürün formuna nokta ayraçlı, ardından virgüllü fiyat gönderilir; fiyat dışı bir ondalık alana boş ve geçersiz değer bağlanır | Request/Response DTO'ları MVC tipi ve veri anotasyonu taşımaz; her girdi ve çıktı alanı eşlemede korunur; geçersiz değer alanın görünen adını içeren mesajla reddedilir; virgüllü değer bütün alanlarıyla kaydedilir |
+| AC-22 Zengin domain modeli | Domain entity'leri | Mimari testler ve DB'siz Domain testleri çalışır; geçersiz değer, terminal siparişte mutasyon, yetersiz veya taşan stok denenir | Entity'lerde public/`init` setter ve public parametresiz kurucu yoktur; her ihlal kararlı `DomainRule` ile reddedilir ve entity değişmeden kalır; onay her kalem için tek hareket yazar, stok defterle eşleşir; Draft kaleminde önceki fiyat snapshot'ı korunur |
 
 ## 10. Tasarım Ödünleşimleri ve Bilinen Sınırlar
 
@@ -443,7 +448,7 @@ Bu bölüm, bilinçli tasarım tercihlerini ve mevcut tasarımın açıkça bili
 | Tipli `ServiceResult` (Validation / NotFound / BusinessRule / Conflict) | Beklenen hataları exception'dan ayırır; HTTP eşlemesi deterministik | Bir sonuçtaki hatalar tek kategoriyi paylaşır; farklı kategorideki hatalar ayrı yanıtlarda görünür | Faz 2 (merkezi HTTP eşleyicisi), Faz 4 (`ProblemDetails`) |
 | `RowVersion` + sıralı pesimistik kilit (`UPDLOCK, ROWLOCK`; Order → Product artan `Id`) | Eşzamanlı onaylar 409 yağmuru olmadan sıraya girer; deadlock sıralamayla önlenir; Faz 3'ün oku-hesapla-yaz kuralları change tracker içinde kalır ([DEC-008](DECISIONS.md#dec-008--stok-eşzamanlılığı-rowversion-ve-sıralı-pesimistik-kilit)) | Aynı ürünleri içeren onaylar birbirini bekler; kilit ipuçlu SQL `StockFlow.Infrastructure/Data/SqlServerConcurrency.cs` içindedir; ürünler kalem sayısı kadar tekil sorguyla kilitlenir | Korunur; kilit sorguları Infrastructure'da (Faz 2), Faz 3'te depo stoklarına genişler |
 | Tür + yıl sayaç tablosuyla sipariş numarası (`UPDLOCK, HOLDLOCK`, siparişle aynı transaction) | Yıllık sıfırlama doğal; rollback numarayı da geri aldığı için sıra boşluksuz ([DEC-016](DECISIONS.md#dec-016--sipariş-numarası-tür--yıl-sayacı-ve-yeniden-numaralandırma)) | Aynı tür ve yıldaki Draft oluşturmaları commit'e kadar birbirini bekler; fiziksel silinen Draft boşluk bırakır | Korunur; kilit sorgusu Infrastructure'da (Faz 2) |
-| Bağımlılıksız `OrderStockConfirmationPlanner` | Stok hesabı DB'siz test edilebilir; kalıcılaştırma ayrı tutulur | Planlama ve uygulama iki adımda | Korunur; Faz 2'de domain davranışına taşınabilir |
+| Bağımlılıksız `OrderStockConfirmationPlanner` + Domain `Order.Confirm` | Planner bütün yetersiz kalemleri tipli hatayla raporlar (AC-15); `Order.Confirm` aynı yeterliliği koruma olarak yeniden denetleyip stok ve hareketleri uygular ([DEC-018](DECISIONS.md#dec-018--domain-kural-ihlali-exceptionı-ve-service-ön-kontrolleri)) | Stok yeterliliği iki yerde ifade edilir | Faz 2 (#113) Service inceltilirken yeniden değerlendirilir |
 | Gerçek SQL Server (Testcontainers) testleri, InMemory yok | Constraint, transaction ve migration davranışı gerçek motorda, Windows ve Linux'ta aynı imajla kanıtlanır | Testler çalışan Docker gerektirir; LocalDB geri dönüşü yok ([DEC-011](DECISIONS.md#dec-011--testcontainers-mssql-ile-test-başına-izole-veritabanı)) | Korunur |
 | Otomatik migration yok, secret'larda fail-fast | Şema değişikliği bilinçli adımdır; eksik yapılandırma sessizce geçmez | Kurulumda manuel `dotnet ef database update` | Faz 6'da yalnız geliştirme profili için yeniden değerlendirilir ([DEC-003](DECISIONS.md#dec-003--otomatik-migration-yok-ve-yapılandırmada-fail-fast)) |
 

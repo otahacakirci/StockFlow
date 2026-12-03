@@ -15,6 +15,7 @@ description: "xUnit test kuralları: Testcontainers SQL Server üzerinde izole t
 ## Hangi test türü
 | Değişiklik | Test |
 |---|---|
+| Domain invariant'ı, durum geçişi, stok/defter kuralı | `Entities/<Entity>Tests` (DB'siz; ihlalde `DomainRule` ve entity'nin değişmediği doğrulanır) |
 | Service iş kuralı / sorgu | `Services/<Domain>ServiceTests` — ilişkisel, gerçek constraint ve transaction ile; Service'i `Infrastructure/TestServices` ile gerçek port implementasyonlarıyla kur |
 | ViewModel ↔ DTO eşlemesi | `Mapping/ViewModelMappingTests` (DB'siz; yeni eşleyici ve alan otomatik taranır, alt küme eşlemesine ayrı test) |
 | Saf hesap/politika | DB'siz birim testi (`OrderStockConfirmationPlannerTests`, `Services/Common/*`) |
@@ -25,6 +26,11 @@ description: "xUnit test kuralları: Testcontainers SQL Server üzerinde izole t
 | Proje bağımlılık yönü, yeni proje, port veya namespace | `Architecture/ArchitectureTests` (NetArchTest, DB'siz); yeni proje/namespace kuralları ve seçim korumalarını aynı değişiklikte güncelle |
 
 Ağırlığı Service ve gerçek HTTP entegrasyon testlerine ver; yalnızca stub etkileşimini doğrulayan kırılgan controller testlerini çoğaltma.
+
+## Fixture'lar ([DEC-018](../../docs/DECISIONS.md))
+- Entity'ler yalnız Domain factory ve davranışlarıyla kurulur: `Infrastructure/TestEntities` (`NewProduct`, `NewSaleDraft`, `WithStatus`, `NewDraftWithSnapshots`, `SetPrice`…). Stoklu ürün açılış hareketi taşır, Confirmed sipariş stok ve hareket üretir; beklentileri buna göre kur (ör. sipariş hareketlerini `OrderId != null` ile ayır).
+- Sipariş oluştururken ürün ve tarafı aynı `DbContext`'e yükle veya aynı grafikte ekle; ayrı bağlamdan gelen entity yeniden eklenir.
+- Domain'in bilinçli olarak üretmediği durum yalnız o kuralı yalıtan testte ve gerekçe yorumuyla Domain atlanarak kurulur: hareket satırı `Infrastructure/RawStockMovements`, tek alan `ExecuteUpdateAsync` veya EF `Property(...).CurrentValue`. Entity'ye test için setter açma.
 
 ## Zorunlu kapsam (DESIGN §9, NFR-TEST-02, NFR-TEST-04)
 - Sipariş/stok davranışını değiştiren her iş AC-01…AC-05, AC-11/AC-12 ve AC-14 senaryolarından etkilenenleri test eder; stok değiştiren akışın testleri `Infrastructure/StockLedgerAssertions` ile her ürün için net hareket = stok değişmezini de doğrular.

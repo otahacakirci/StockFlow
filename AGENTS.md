@@ -12,7 +12,7 @@
 
 1. **DESIGN'a sadakat:** DESIGN'da çelişki, eksiklik veya belirsizlik görürsen sessizce varsayım yapma; kullanıcıya sor. Onaylanan kararları `docs/DECISIONS.md`'ye kaydet; karar ürün davranışını veya kapsamı etkiliyorsa ilgili `docs/DESIGN.md` bölümünü de aynı değişiklikte güncelle.
 2. **Dil ayrımı:** Kod, dosya/dizin adları, tip/metot/değişken isimleri, tablo/sütun, enum ve hata kodları **İngilizce**dir (`docs/GLOSSARY.md`). Kullanıcıya görünen arayüz metinleri, doğrulama mesajları ve belgeler **Türkçe**dir; enum/sınıf adları UI'a sızdırılmaz.
-3. **Katman sınırları (DESIGN §3.2):** Controller → Service → port → `ApplicationDbContext`. Controller port veya `ApplicationDbContext` kullanmaz ve iş kuralı içermez; iş kuralları, durum geçişleri ve transaction sınırı `StockFlow.Application`'daki Service'tedir; Service veriye yalnız port'larla erişir ve DTO ile konuşur. Form girdisi ve ekran çıktısı ViewModel'dir; Entity kullanıcı girdisi veya response modeli olamaz.
+3. **Katman sınırları (DESIGN §3.2):** Controller → Service → port → `ApplicationDbContext`. Controller port veya `ApplicationDbContext` kullanmaz ve iş kuralı içermez; invariant'lar ve durum geçişleri `StockFlow.Domain` entity metotlarındadır (public setter yok); `StockFlow.Application`'daki Service girdiyi doğrular, kayıtları yükler, kilit/transaction sınırını yönetir, Domain davranışını çağırıp kalıcılaştırır; Service veriye yalnız port'larla erişir ve DTO ile konuşur. Form girdisi ve ekran çıktısı ViewModel'dir; Entity kullanıcı girdisi veya response modeli olamaz.
 4. **Sunucu yetkili kaynaktır:** Birim fiyat (`Product.Price` snapshot'ı), sipariş toplamı, stok yeterliliği ve durum geçişi yalnızca sunucuda hesaplanır; istemciden gelen değerlere güvenilmez. Yetki hem UI'da hem endpoint seviyesinde (`AppRoles`) uygulanır.
 5. **Sipariş ve stok bütünlüğü (DESIGN §7):** Draft stok değiştirmez. Confirm; doğrulamalar tamamlandıktan sonra stokları, `StockMovement` kayıtlarını ve `Order.Status`'u tek atomik transaction'da yazar; herhangi bir hata kısmi değişiklik bırakmaz. `Confirmed` ve `Cancelled` terminaldir. Geçmişi olan kayıt fiziksel olarak silinmez.
 6. **Güvenlik ve gizlilik:** Secret, parola, connection string, token veya gereksiz kişisel veri kaynak koda, `appsettings*.json`'a, belgeye, örnek çıktıya ya da loga yazılmaz; mevcut hassas değerler cevaplarda tekrarlanmaz, yalnızca konum ve risk türü belirtilir. Kullanıcıya güvenli mesaj, loga sorgulanabilir structured bağlam; production'da stack trace yok.
@@ -49,7 +49,7 @@ CI (`.github/workflows/ci.yml`) her `main` push'unda ve PR'da Ubuntu üzerinde a
 | Entity, enum, invariant, silme politikası | `docs/DESIGN.md` §6 |
 | Sipariş durumları, atomik onay ve eşzamanlılık (BR-*) | `docs/DESIGN.md` §7 |
 | Doğrulama katmanları, hata, logging, test (NFR-*) | `docs/DESIGN.md` §8 |
-| Kabul senaryoları (AC-01…AC-14) | `docs/DESIGN.md` §9 |
+| Kabul senaryoları (AC-01…AC-22) | `docs/DESIGN.md` §9 |
 | Tasarım ödünleşimleri ve bilinen sınırlar | `docs/DESIGN.md` §10 |
 | Mevcut kod yapısı, fiziksel şema, build/test taban çizgisi | `docs/ARCHITECTURE.md` |
 | Onaylı kararlar (DEC-*) | `docs/DECISIONS.md` |

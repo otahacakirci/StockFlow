@@ -7,7 +7,9 @@ description: "Service katmanı ve domain: sipariş yaşam döngüsü, atomik ona
 # Service ve Domain Kuralları
 
 ## Sorumluluk (DESIGN §3.2)
-- İş kuralı, durum geçişi, stok kararı, fiyat güvenliği ve transaction sınırı Service katmanındadır. Controller veya View'a iş kuralı taşıma.
+- Invariant'lar, durum geçişleri, fiyat snapshot'ı, toplam ve stok/defter kuralı Domain entity metotlarındadır; Service girdi doğrulaması, yükleme, kilit/transaction ve kalıcılaştırmayı yönetir ([DEC-018](../../docs/DECISIONS.md)). Controller veya View'a iş kuralı taşıma.
+- Entity'ler `private set`, gizli parametresiz kurucu ve salt-okunur koleksiyon taşır; durum yalnız factory/davranış metoduyla değişir (`Architecture/ArchitectureTests`). Yeni alan veya kural önce entity metoduna eklenir; Service entity alanı yazmaz.
+- Domain ihlalde kararlı `DomainRule` kodlu `DomainRuleViolationException` fırlatır. Service aynı kuralın tipli ön kontrolünü korur, böylece normal akışta exception oluşmaz; Service bu exception'ı yakalayıp `ServiceResult`'a çevirmez. Sınırlar (`MonetaryAmount`, `Maximum*Length`, `ContactInformationLimits`) Domain'de tek kaynaktır; Service bunlara başvurur.
 - Rol sınırı HTTP katmanının işidir; Service'e rol kontrolü ekleme (audit için kullanıcı kimliği parametre olarak alınabilir).
 - Zaman için `DateTime.UtcNow` yerine enjekte edilen `TimeProvider` kullan; testler deterministik kalmalı.
 - Proje sınırları (DEC-007, ARCH-04/05): `StockFlow.Domain` hiçbir pakete veya projeye bağlanmaz (veri anotasyonu dahil); `StockFlow.Application` MVC'ye, EF Core'a, Infrastructure'a ve Web'e bağlanmaz. Service'ler `StockFlow.Application/<Domain>/` altındadır; entity kuralını Domain'e ekle.
@@ -15,22 +17,22 @@ description: "Service katmanı ve domain: sipariş yaşam döngüsü, atomik ona
 - Veri erişimi yalnız `Ports/` altındaki aggregate'e özel arayüzlerledir (ARCH-09). Port'a yalnız use-case'in kullandığı işlemi ekle; generic repository, `IQueryable` sızdıran port veya genel unit of work ekleme.
 
 ## Sipariş yaşam döngüsü (DESIGN §5.4, §7)
-- Yalnız `Draft → Confirmed` ve `Draft → Cancelled` geçişleri vardır. `Confirmed` ve `Cancelled` terminaldir: düzenleme, kalem değişikliği, yeniden onay, iptal ve silme Service'te `BusinessRule` ile reddedilir (BR-STATE-01/02, AC-04).
+- Yalnız `Draft → Confirmed` ve `Draft → Cancelled` geçişleri vardır. `Confirmed` ve `Cancelled` terminaldir: düzenleme, kalem değişikliği, yeniden onay, iptal ve silme Service'te kilit altında `BusinessRule` ile, entity'de `DomainRule.OrderNotDraft` ile reddedilir (BR-STATE-01/02, AC-04).
 - Draft oluşturma/düzenleme stok veya `StockMovement` değiştirmez (FR-STOCK-01).
 - Sale yalnız Customer, Purchase yalnız Supplier taşır (FR-ORD-04); en az bir kalem, her kalemde var olan Product ve pozitif miktar (FR-ORD-02/03).
-- `UnitPrice` yalnızca sunucuda `Product.Price`'tan kopyalanır; mevcut Draft kalemlerinde önceki snapshot korunur. `TotalAmount` her yazımda sunucuda yeniden hesaplanır (FR-ORD-05/06).
+- `UnitPrice` yalnızca sunucuda `Product.Price`'tan kopyalanır; mevcut Draft kalemlerinde önceki snapshot korunur. `TotalAmount` her yazımda yeniden hesaplanır (FR-ORD-05/06). Bunu `Order.CreateDraft` / `ReplaceItems` yapar; taraf `OrderParty.Sale/Purchase` ile verilir. `ReplaceItems`'ın döndürdüğü kaldırılan kalemler `IOrderRepository.RemoveItem` ile silinir (FK'lar Restrict).
 
 ## Atomik onay ve eşzamanlılık (DESIGN §7.1–§7.2, BR-ATOM-*, BR-CONC-*, DEC-008)
 1. `ITransactionManager` ile transaction aç; siparişi `IOrderRepository.LockForUpdateAsync` ile kilitleyerek oku; var mı ve Draft mı? (Durum kontrolü kilit altında yapılır.)
 2. Kalemleri yükle; kalem ürünlerini `IProductRepository.LockForUpdateAsync` ile **artan `Id` sırasıyla** kilitle. Ürünleri kilitten önce izlemeye alan sorgu (`Include(Product)` vb.) yazma.
 3. Taraf, kalem, miktar, Product ve fiyat kurallarını doğrula.
 4. `OrderStockConfirmationPlanner` ile yeni stokları **herhangi bir entity'yi değiştirmeden önce** planla; Sale'de tek bir yetersiz kalem bütün işlemi reddeder.
-5. Stokları uygula, her kalem için tek `PurchaseIn`/`SaleOut` ekle, `Status = Confirmed` yap; tek `SaveChangesAsync` + commit.
+5. `order.Confirm(now)` çağır: Domain yeterliliği koruma olarak yeniden denetler, her kalem için `Product.AdjustStock` ile tek `PurchaseIn`/`SaleOut` yazar ve `Confirmed` yapar; ardından tek `SaveChangesAsync` + commit.
 6. Herhangi bir hatada rollback; sipariş Draft, stoklar ve hareket geçmişi değişmemiş kalır. `ITrackedChanges.IsConcurrencyConflict` (RowVersion uyuşmazlığı, SQL 1205) → `Conflict`.
 - Draft düzenleme, iptal ve silme de transaction içinde önce sipariş satırını kilitler (`OrderService.ExecuteLockedOrderOperationAsync`). Kilit sırası her akışta Order → Product (artan `Id`); Faz 3'te depo stokları ürünlerden sonra gelir.
 - Sipariş numarası yalnız `CreateDraftAsync` transaction'ında `IOrderRepository.ReserveNextOrderNumberSequenceAsync` ile ayrılır ve `OrderNumberFormat` ile biçimlenir ([DEC-016](../../docs/DECISIONS.md)); numara elle üretilmez, sonradan değiştirilmez. Bu akış sayaç dışında kilit almaz; sayaç kilidini başka bir kilit akışının içine taşıma.
-- Mevcut stok mutasyonu yalnızca bu akıştadır; yeni ürünün başlangıç stoğu ise `ProductService.CreateAsync`'te ürünle aynı `SaveChangesAsync` içinde siparişsiz `OpeningBalance` olarak yazılır (stok 0 → hareket yok). Yeni bir stok değiştiren akış (düzeltme, iade, transfer) ancak Faz 3 kapısı açıldığında eklenir ve aynı atomiklik ve kilit sözleşmesine uyar.
-- **Defter değişmezi (FR-STOCK-08, DEC-014):** `StockQuantity`'yi değiştiren her yazım, aynı transaction'da eşleşen `StockMovement`'ı yazar; her ürün için işaretli net hareket = stok. Yön/sipariş bağı `StockMovementTypeExtensions`'tan okunur; türün sipariş bağı `CK_StockMovements_OrderReference_MatchesType` ile uyumlu olmalıdır.
+- Mevcut stok mutasyonu yalnızca bu akıştadır; yeni ürünün başlangıç stoğu ise `Product.Create` ile siparişsiz `OpeningBalance` olarak üretilir ve `ProductService.CreateAsync`'te ürünle aynı `SaveChangesAsync` içinde yazılır (stok 0 → hareket yok). Yeni bir stok değiştiren akış (düzeltme, iade, transfer) ancak Faz 3 kapısı açıldığında eklenir ve aynı atomiklik ve kilit sözleşmesine uyar.
+- **Defter değişmezi (FR-STOCK-08, DEC-014):** `StockQuantity` yalnız `Product.AdjustStock` ile değişir; aynı çağrı eşleşen `StockMovement`'ı ürünün (ve varsa siparişin) defterine ekler, negatif stoğu ve `int` taşmasını reddeder; her ürün için işaretli net hareket = stok. Yön/sipariş bağı `StockMovementTypeExtensions`'tan okunur; türün sipariş bağı `CK_StockMovements_OrderReference_MatchesType` ile uyumlu olmalıdır.
 
 ## Silme politikası (DESIGN §6.3)
 - Category: bağlı Product yoksa. Product: OrderItem ve StockMovement (`OpeningBalance` dahil) geçmişi yoksa. Customer/Supplier: bağlı Order yoksa. Order: yalnız Draft.
