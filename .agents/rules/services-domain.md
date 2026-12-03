@@ -1,6 +1,6 @@
 ---
 trigger: glob
-globs: "StockFlow.Domain/**, StockFlow.Application/**, StockFlow.Web/Services/**"
+globs: "StockFlow.Domain/**, StockFlow.Application/**"
 description: "Service katmanı ve domain: sipariş yaşam döngüsü, atomik onay, fiyat snapshot'ı, silme politikası, tipli hata sonuçları, sorgu ve logging kuralları."
 ---
 
@@ -10,7 +10,9 @@ description: "Service katmanı ve domain: sipariş yaşam döngüsü, atomik ona
 - İş kuralı, durum geçişi, stok kararı, fiyat güvenliği ve transaction sınırı Service katmanındadır. Controller veya View'a iş kuralı taşıma.
 - Rol sınırı HTTP katmanının işidir; Service'e rol kontrolü ekleme (audit için kullanıcı kimliği parametre olarak alınabilir).
 - Zaman için `DateTime.UtcNow` yerine enjekte edilen `TimeProvider` kullan; testler deterministik kalmalı.
-- Proje sınırları (DEC-007, ARCH-04/05): `StockFlow.Domain` hiçbir pakete veya projeye bağlanmaz (veri anotasyonu dahil); `StockFlow.Application` MVC'ye, EF Core'a, Infrastructure'a ve Web'e bağlanmaz. Service'ler ViewModel ve `ApplicationDbContext` kullandıkları için #111'e kadar geçici olarak `StockFlow.Web/Services`'tedir; EF/MVC'siz ortak sözleşmeyi Application'a, entity kuralını Domain'e ekle.
+- Proje sınırları (DEC-007, ARCH-04/05): `StockFlow.Domain` hiçbir pakete veya projeye bağlanmaz (veri anotasyonu dahil); `StockFlow.Application` MVC'ye, EF Core'a, Infrastructure'a ve Web'e bağlanmaz. Service'ler `StockFlow.Application/<Domain>/` altındadır; entity kuralını Domain'e ekle.
+- Service sözleşmesi `*Request` / `*Response` DTO'larıdır (ARCH-08): MVC tipi, veri anotasyonu veya ViewModel girmez; girdi doğrulaması Service'te yapılır. Alan hatasının `Field` değeri istek özelliğinin adıdır ve Web InputModel'inde aynı adla bulunur.
+- Veri erişimi yalnız `Ports/` altındaki aggregate'e özel arayüzlerledir (ARCH-09). Port'a yalnız use-case'in kullandığı işlemi ekle; generic repository, `IQueryable` sızdıran port veya genel unit of work ekleme.
 
 ## Sipariş yaşam döngüsü (DESIGN §5.4, §7)
 - Yalnız `Draft → Confirmed` ve `Draft → Cancelled` geçişleri vardır. `Confirmed` ve `Cancelled` terminaldir: düzenleme, kalem değişikliği, yeniden onay, iptal ve silme Service'te `BusinessRule` ile reddedilir (BR-STATE-01/02, AC-04).
@@ -19,14 +21,14 @@ description: "Service katmanı ve domain: sipariş yaşam döngüsü, atomik ona
 - `UnitPrice` yalnızca sunucuda `Product.Price`'tan kopyalanır; mevcut Draft kalemlerinde önceki snapshot korunur. `TotalAmount` her yazımda sunucuda yeniden hesaplanır (FR-ORD-05/06).
 
 ## Atomik onay ve eşzamanlılık (DESIGN §7.1–§7.2, BR-ATOM-*, BR-CONC-*, DEC-008)
-1. Transaction aç; siparişi `LockOrderForUpdateAsync` ile kilitleyerek oku; var mı ve Draft mı? (Durum kontrolü kilit altında yapılır.)
-2. Kalemleri yükle; kalem ürünlerini `LockProductsForUpdateAsync` ile **artan `Id` sırasıyla** kilitle. Ürünleri kilitten önce izlemeye alan sorgu (`Include(Product)` vb.) yazma.
+1. `ITransactionManager` ile transaction aç; siparişi `IOrderRepository.LockForUpdateAsync` ile kilitleyerek oku; var mı ve Draft mı? (Durum kontrolü kilit altında yapılır.)
+2. Kalemleri yükle; kalem ürünlerini `IProductRepository.LockForUpdateAsync` ile **artan `Id` sırasıyla** kilitle. Ürünleri kilitten önce izlemeye alan sorgu (`Include(Product)` vb.) yazma.
 3. Taraf, kalem, miktar, Product ve fiyat kurallarını doğrula.
 4. `OrderStockConfirmationPlanner` ile yeni stokları **herhangi bir entity'yi değiştirmeden önce** planla; Sale'de tek bir yetersiz kalem bütün işlemi reddeder.
 5. Stokları uygula, her kalem için tek `PurchaseIn`/`SaleOut` ekle, `Status = Confirmed` yap; tek `SaveChangesAsync` + commit.
-6. Herhangi bir hatada rollback; sipariş Draft, stoklar ve hareket geçmişi değişmemiş kalır. `SqlServerConcurrency.IsConcurrencyConflict` (RowVersion uyuşmazlığı, SQL 1205) → `Conflict`.
+6. Herhangi bir hatada rollback; sipariş Draft, stoklar ve hareket geçmişi değişmemiş kalır. `ITrackedChanges.IsConcurrencyConflict` (RowVersion uyuşmazlığı, SQL 1205) → `Conflict`.
 - Draft düzenleme, iptal ve silme de transaction içinde önce sipariş satırını kilitler (`OrderService.ExecuteLockedOrderOperationAsync`). Kilit sırası her akışta Order → Product (artan `Id`); Faz 3'te depo stokları ürünlerden sonra gelir.
-- Sipariş numarası yalnız `CreateDraftAsync` transaction'ında `ReserveNextOrderNumberSequenceAsync` ile ayrılır ve `OrderNumberFormat` ile biçimlenir ([DEC-016](../../docs/DECISIONS.md)); numara elle üretilmez, sonradan değiştirilmez. Bu akış sayaç dışında kilit almaz; sayaç kilidini başka bir kilit akışının içine taşıma.
+- Sipariş numarası yalnız `CreateDraftAsync` transaction'ında `IOrderRepository.ReserveNextOrderNumberSequenceAsync` ile ayrılır ve `OrderNumberFormat` ile biçimlenir ([DEC-016](../../docs/DECISIONS.md)); numara elle üretilmez, sonradan değiştirilmez. Bu akış sayaç dışında kilit almaz; sayaç kilidini başka bir kilit akışının içine taşıma.
 - Mevcut stok mutasyonu yalnızca bu akıştadır; yeni ürünün başlangıç stoğu ise `ProductService.CreateAsync`'te ürünle aynı `SaveChangesAsync` içinde siparişsiz `OpeningBalance` olarak yazılır (stok 0 → hareket yok). Yeni bir stok değiştiren akış (düzeltme, iade, transfer) ancak Faz 3 kapısı açıldığında eklenir ve aynı atomiklik ve kilit sözleşmesine uyar.
 - **Defter değişmezi (FR-STOCK-08, DEC-014):** `StockQuantity`'yi değiştiren her yazım, aynı transaction'da eşleşen `StockMovement`'ı yazar; her ürün için işaretli net hareket = stok. Yön/sipariş bağı `StockMovementTypeExtensions`'tan okunur; türün sipariş bağı `CK_StockMovements_OrderReference_MatchesType` ile uyumlu olmalıdır.
 
@@ -39,13 +41,13 @@ description: "Service katmanı ve domain: sipariş yaşam döngüsü, atomik ona
 - `code` kararlı `domain.reason` biçimindedir ve yalnızca sahibi olan domain'in `*ServiceErrorCodes` kataloğunda tanımlanır (bkz. `ServiceErrorCodeOwnershipTests`). `message` güvenli Türkçe kullanıcı mesajıdır.
 - Girdi doğrulaması ilk hatada durmaz: bütün alan hataları `Field` (`nameof` ile girdi modeli yolu) taşıyarak `ServiceResult.Failure(errors)` ile birlikte döner; bir sonuçtaki hatalar aynı kategoridedir ([DEC-015](../../docs/DECISIONS.md), NFR-ERR-06). Stok planlaması da bütün ihlalli kalemleri raporlar.
 - Transaction dışı beklenmeyen kalıcılaştırma hataları `TrackedPersistence` ile loglanır, tracker temizlenir ve yeniden fırlatılır. `RowVersion` taşıyan entity'lerin (`Product`, `Order`) transaction dışı güncelleme/silmesi `TrackedPersistence.TrySaveChangesAsync` kullanır ve `ExpectedSaveFailures.ConcurrencyConflict` olarak domain'in `Conflict` hatasını verir.
-- Ön kontrolü benzersiz indeks veya FK ile yarışabilen yazım/silme, kısıt adını (`DatabaseConstraintNames`) ön kontrolle aynı `ServiceError`'a `ExpectedSaveFailures` ile eşler ([DEC-013](../../docs/DECISIONS.md)). `SqlException` yakalama veya mesaj metni karşılaştırma Service'e yazılmaz; eşlenmeyen hata yeniden fırlar.
+- Ön kontrolü benzersiz indeks veya FK ile yarışabilen yazım/silme, ihlal edilen `PersistenceConstraint` değerini ön kontrolle aynı `ServiceError`'a `ExpectedSaveFailures` ile eşler ([DEC-013](../../docs/DECISIONS.md)). Kısıt adı ve `SqlException` Application'a girmez; eşlenmeyen hata yeniden fırlar.
 
 ## Sorgular (FR-QUERY-01…05, FR-DASH-*)
-- Salt-okunur sorgular `AsNoTracking` + yalnızca gereken alanlara projection kullanır; entity grafiği açma.
-- Filtre, arama ve sıralama veritabanında uygulanır; sıralama whitelist `*SortOrder` enum'uyla yapılır, kararlı `Id` tie-breaker eklenir.
+- Sorgu Service'i isteği normalize edip `*ListCriteria` olarak sorgu port'una verir; iş kararı (tarih aralığı doğrulaması, düzenlenebilirlik) Service'te kalır.
+- Filtre, arama ve sıralama veritabanında uygulanır (implementasyon kuralları: `data-persistence.md`); sıralama whitelist `*SortOrder` enum'uyla seçilir.
 - Sayfalama için `ListPagingPolicy` kullan (varsayılan 20, üst sınır 100); kendi sayfalama hesabını yazma.
-- Zaman damgaları çıktı modeline `DateTimeOffset` (`*Utc` alanı) olarak `UtcDateTimePolicy.FromStorage` ile geçer; ham `DateTime` taşınmaz. Tarih aralığı filtresi `StartInclusive` / `EndExclusive` ile yarı-açıktır (`>=` / `<`); `23:59:59…` üst sınırı yazma ([DEC-017](../../docs/DECISIONS.md)).
+- Zaman damgaları çıktı DTO'suna `DateTimeOffset` (`*Utc` alanı) olarak `UtcDateTimePolicy.FromStorage` ile geçer; ham `DateTime` taşınmaz. Tarih aralığı filtresi `StartInclusive` / `EndExclusive` ile yarı-açıktır (`>=` / `<`); `23:59:59…` üst sınırı yazma ([DEC-017](../../docs/DECISIONS.md)).
 - Ortak iletişim alanı kuralları `ContactInformationPolicy`'dedir; Customer/Supplier'a özgü kurallar kendi Service'lerinde kalır.
 - Düşük stok her yerde `StockQuantity <= MinimumStockQuantity`; satış toplamı yalnız Confirmed Sale.
 

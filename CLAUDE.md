@@ -10,8 +10,8 @@ Bu depodaki ortak ajan kuralları `AGENTS.md` ve `.agents/rules/` içindedir ve 
 
 | Kapsam | Kural dosyası |
 |---|---|
-| `StockFlow.Web/{Controllers,Views,ViewModels,ModelBinding,wwwroot}/**` | `web-mvc.md` |
-| `StockFlow.Domain/**`, `StockFlow.Application/**`, `StockFlow.Web/Services/**` | `services-domain.md` |
+| `StockFlow.Web/{Controllers,Views,ViewModels,Mapping,ModelBinding,wwwroot}/**` | `web-mvc.md` |
+| `StockFlow.Domain/**`, `StockFlow.Application/**` | `services-domain.md` |
 | `StockFlow.Infrastructure/**`, `StockFlow.Web/{Program.cs,appsettings*.json,Properties}` | `data-persistence.md` |
 | `StockFlow.Tests/**` | `testing.md` |
 | Oturum başı/sonu, planlama, karar verme, bağlam dosyası ekleme/silme | `workflow-and-docs.md` |

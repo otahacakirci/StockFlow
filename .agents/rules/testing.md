@@ -15,13 +15,14 @@ description: "xUnit test kuralları: Testcontainers SQL Server üzerinde izole t
 ## Hangi test türü
 | Değişiklik | Test |
 |---|---|
-| Service iş kuralı / sorgu | `Services/<Domain>ServiceTests` — ilişkisel, gerçek constraint ve transaction ile |
+| Service iş kuralı / sorgu | `Services/<Domain>ServiceTests` — ilişkisel, gerçek constraint ve transaction ile; Service'i `Infrastructure/TestServices` ile gerçek port implementasyonlarıyla kur |
+| ViewModel ↔ DTO eşlemesi | `Mapping/ViewModelMappingTests` (DB'siz; yeni eşleyici ve alan otomatik taranır, alt küme eşlemesine ayrı test) |
 | Saf hesap/politika | DB'siz birim testi (`OrderStockConfirmationPlannerTests`, `Services/Common/*`) |
 | ViewModel doğrulaması | `ViewModels/<Domain>/*InputModelTests` |
 | Controller sonuç/hata eşlemesi, yetki öznitelikleri | `Controllers/*ControllerTests` (stub Service) |
 | Gerçek pipeline davranışı (auth, antiforgery, routing, 404/500) | `Integration/MvcAcceptanceTests` + `StockFlowWebApplicationFactory` |
 | Seed davranışı | `Data/*SeederTests` |
-| Proje bağımlılık yönü, yeni proje veya namespace | `Architecture/ArchitectureTests` (NetArchTest, DB'siz); yeni proje/namespace kuralları ve seçim korumalarını aynı değişiklikte güncelle |
+| Proje bağımlılık yönü, yeni proje, port veya namespace | `Architecture/ArchitectureTests` (NetArchTest, DB'siz); yeni proje/namespace kuralları ve seçim korumalarını aynı değişiklikte güncelle |
 
 Ağırlığı Service ve gerçek HTTP entegrasyon testlerine ver; yalnızca stub etkileşimini doğrulayan kırılgan controller testlerini çoğaltma.
 

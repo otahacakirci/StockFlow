@@ -122,20 +122,22 @@ Faz kapılı teknolojiler (`[FAZ-n]`; yalnızca ilgili faz açıldığında ekle
 
 ### 3.2 Sorumluluk sınırları
 
-Bu bölümdeki sorumluluk sınırları bileşen düzeyinde bağlayıcıdır; §3.3 bunları proje sınırlarıyla ve mimari testlerle zorlar. Faz 2'de Service'ler Application'a taşınana kadar (#111) Controller, Service ve ViewModel tek çalıştırılabilir host olan `StockFlow.Web` içindedir.
+Bu bölümdeki sorumluluk sınırları bileşen düzeyinde bağlayıcıdır; §3.3 bunları proje sınırlarıyla ve mimari testlerle zorlar. Controller ve ViewModel tek çalıştırılabilir host olan `StockFlow.Web`'de, Service'ler `StockFlow.Application`'da, EF Core erişimi `StockFlow.Infrastructure`'dadır.
 
 ```mermaid
 flowchart LR
     Browser["Tarayıcı<br/>Razor + Bootstrap"] --> Controller["Controller<br/>HTTP ve UI akışı"]
     Controller --> Service["Service<br/>İş kuralları"]
-    Service --> DbContext["ApplicationDbContext<br/>EF Core + LINQ"]
+    Service --> Port["Port<br/>Repository, sorgu, transaction"]
+    Port --> DbContext["ApplicationDbContext<br/>EF Core + LINQ"]
     DbContext --> SqlServer[("SQL Server")]
 ```
 
 | Bileşen | Yapar | Yapmaz |
 | --- | --- | --- |
-| Controller | Model binding, ViewModel doğrulama, Service çağrısı, View/redirect/HTTP durum seçimi | İş kuralı, doğrudan `ApplicationDbContext` erişimi |
-| Service | Durum geçişi, stok kararı, fiyat güvenliği, transaction sınırı, uygulama akışı | UI üretimi |
+| Controller | Model binding, ViewModel doğrulama, ViewModel ↔ DTO eşlemesi, Service çağrısı, View/redirect/HTTP durum seçimi | İş kuralı; port veya `ApplicationDbContext` erişimi |
+| Service | Durum geçişi, stok kararı, fiyat güvenliği, transaction sınırı, uygulama akışı; girdi ve çıktıda DTO | UI üretimi; ViewModel, EF Core veya `ApplicationDbContext` kullanımı |
+| Port implementasyonu | Aggregate'e özel yazma işlemleri, salt-okunur projection sorguları, transaction ve kilit sorguları | İş kararı, kullanıcı mesajı |
 | ApplicationDbContext | Mapping, sorgu, change tracking, kalıcılaştırma | İş kararı, kullanıcı mesajı |
 | ViewModel | Güvenli form/ekran sözleşmesi ve giriş doğrulaması | Kalıcı entity görevi |
 | Entity | Kalıcı alanlar ve ilişkiler | Doğrudan kullanıcı girdisi veya response modeli olmak |
@@ -163,7 +165,10 @@ flowchart TD
 - **ARCH-06 [FAZ-2]** `StockFlow.Infrastructure` `ApplicationDbContext`, concurrency/kilitleme, Identity ve migration'ları taşır; generic repository eklenmez (§2.4.1).
 - **ARCH-07 [FAZ-2]** `StockFlow.Web`'in sunum katmanı (controller, ViewModel, model binder, Razor View) Infrastructure'ın kalıcılık tiplerine, EF Core'a ve Domain entity sınıflarına bağımlı olmaz; Domain enum'larını gösterebilir. Domain'e yazım yalnız uygulama servisleri üzerinden yapılır.
 
-ARCH-04…07 ve proje referans yönü `StockFlow.Tests/Architecture` altındaki NetArchTest testleriyle zorlanır (AC-20). Application DTO'ları gelene kadar (Faz 2, #111) Service'ler ViewModel ve `ApplicationDbContext` kullandıkları için geçici olarak `StockFlow.Web` içindedir; ARCH-07 bu süre boyunca Service namespace'ini kapsamaz.
+- **ARCH-08 [FAZ-2]** Service sözleşmeleri `StockFlow.Application`'ın Request/Response DTO'larını kullanır; DTO'lar MVC tipi veya veri anotasyonu taşımaz. ViewModel ↔ DTO eşlemesi `StockFlow.Web`'de elle yapılır.
+- **ARCH-09 [FAZ-2]** `StockFlow.Application` veriye yalnız aggregate'e özel repository ve sorgu port'larıyla ve dar bir transaction port'uyla erişir; implementasyonlar `StockFlow.Infrastructure`'dadır. Web sunum katmanı port'ları kullanmaz.
+
+ARCH-04…09 ve proje referans yönü `StockFlow.Tests/Architecture` altındaki NetArchTest testleriyle zorlanır (AC-20, AC-21).
 
 ## 4. Roller ve Erişim
 
@@ -252,6 +257,7 @@ ARCH-04…07 ve proje referans yönü `StockFlow.Tests/Architecture` altındaki 
 - **FR-UX-02 [ZORUNLU]** Bulunamayan kayıt, iş kuralı ihlali ve beklenmeyen hata birbirinden ayrılır.
 - **FR-UX-03 [ZORUNLU]** Production'da kullanıcıya stack trace gösterilmez; teknik ayrıntı yapılandırılmış logdadır.
 - **FR-UX-04 [ZORUNLU]** Zaman damgaları UTC'dir. Ekran çıktı modelleri anı offset'i sıfır `DateTimeOffset` olarak taşır; arayüz gösterilen tarih/saatin ve tarih filtrelerinin UTC olduğunu açıkça belirtir ([DEC-017](DECISIONS.md#dec-017--utc-zaman-damgaları-datetime2-saklama-ve-datetimeoffset-çıktı)).
+- **FR-UX-05 [FAZ-2]** Ondalık form alanları virgüllü Türkçe biçimi (virgülden sonra en fazla iki basamak) kabul eder. Boş veya belirsiz (nokta ya da binlik ayırıcılı) girdi, alanın görünen adını kullanan Türkçe bir mesajla reddedilir; aynı davranış her ondalık alan için geçerlidir.
 
 ## 6. Veri Modeli ve Bütünlük Kuralları
 
@@ -420,7 +426,8 @@ flowchart TD
 | AC-17 Eşzamanlı sipariş numarası | Aynı tür ve yılda birden çok Draft | Draft'lar gerçek SQL Server'da paralel oluşturulur | Bütün numaralar benzersiz ve 1'den ardışıktır; sayaç son değeri tutar; başarısız oluşturma numara tüketmez |
 | AC-18 Yıl değişimi | Bir türün UTC yılında sıra ilerlemiş | Sonraki UTC yılda Draft oluşturulur | Numara `<önek>-<yeni yıl>-00001` olur; önceki yılın sayacı değişmez; yerel saatle yıl değişmiş ama UTC'de değişmemişse eski yıl sürer |
 | AC-19 Gün sınırı ve UTC | Bir günün önceki günü `23:59:59.9999999`, kendisi `00:00` ve `23:59:59.9999999`, ertesi günü `00:00` anlarında hareketler; UTC saatli siparişler | O gün için tarih aralığı filtrelenir; sipariş ve dashboard ekranları açılır | Yalnız günün kendi iki anı listelenir; çıktı modellerinde offset sıfırdır ve saklanan an değişmez; ekranlar saati UTC olarak gösterir |
-| AC-20 Mimari bağımlılık yönü | Dört uygulama projesi derlenmiş | Mimari testler çalışır | Domain başka projeye, ASP.NET Core'a, EF Core'a, `Microsoft.Extensions`'a ve veri anotasyonlarına bağlı değildir, yalnız BCL assembly'lerine başvurur; Application Infrastructure'a, Web'e, ASP.NET Core'a ve EF Core'a bağlı değildir; Infrastructure Web'e ve MVC'ye bağlı değildir; proje referansları Web → Application + Infrastructure → Application → Domain yönündedir; Web sunum katmanı kalıcılık tiplerine ve entity sınıflarına bağlı değildir. İhlal eden tip adıyla raporlanır |
+| AC-20 Mimari bağımlılık yönü | Dört uygulama projesi derlenmiş | Mimari testler çalışır | Domain başka projeye, ASP.NET Core'a, EF Core'a, `Microsoft.Extensions`'a ve veri anotasyonlarına bağlı değildir, yalnız BCL assembly'lerine başvurur; Application Infrastructure'a, Web'e, ASP.NET Core'a ve EF Core'a bağlı değildir; Infrastructure Web'e ve MVC'ye bağlı değildir; proje referansları Web → Application + Infrastructure → Application → Domain yönündedir; Web sunum katmanı kalıcılık tiplerine, entity sınıflarına ve Application port'larına bağlı değildir. İhlal eden tip adıyla raporlanır |
+| AC-21 DTO sınırı ve ondalık girdi | Service'ler Application'da, ekran modelleri Web'de | Mimari testler çalışır; ürün formuna nokta ayraçlı, ardından virgüllü fiyat gönderilir; fiyat dışı bir ondalık alana boş ve geçersiz değer bağlanır | Request/Response DTO'ları MVC tipi ve veri anotasyonu taşımaz; her girdi ve çıktı alanı eşlemede korunur; geçersiz değer alanın görünen adını içeren mesajla reddedilir; virgüllü değer bütün alanlarıyla kaydedilir |
 
 ## 10. Tasarım Ödünleşimleri ve Bilinen Sınırlar
 
@@ -430,9 +437,9 @@ Bu bölüm, bilinçli tasarım tercihlerini ve mevcut tasarımın açıkça bili
 
 | Tercih | Gerekçe | Bedeli | Değişeceği faz |
 | --- | --- | --- | --- |
-| Tek çalıştırılabilir host, 4 projeli modüler monolit (§3.3) | Dağıtım ve hata ayıklama tek süreçte basit kalır; bağımlılık yönü proje referansları ve NetArchTest ile zorlanır | Service'ler Application DTO'ları gelene kadar `StockFlow.Web`'de; Infrastructure iç tipleri bu süre için Web'e açıktır | Faz 2'de projeler açıldı (#110); Service'lerin Application'a taşınması #111 |
-| Service + doğrudan `ApplicationDbContext` (Repository/UoW yok) | `DbContext` zaten unit of work; ek soyutlama değer üretmez | Service'ler EF Core'a bağımlı | Kalıcı (§2.4.1); Faz 2'de EF Core erişimi aggregate'e özel port'larla Infrastructure'a taşınır ([DEC-007](DECISIONS.md#dec-007--yalın-4-projeli-modüler-monolit-ve-aggregatee-özel-portlar)) |
-| MediatR/CQRS/AutoMapper yok | Akış izlenebilirliği ve açık mapping; ek seremoni yok | Elle yazılmış projection kodu | Kalıcı (§2.4.1) |
+| Tek çalıştırılabilir host, 4 projeli modüler monolit (§3.3) | Dağıtım ve hata ayıklama tek süreçte basit kalır; bağımlılık yönü proje referansları ve NetArchTest ile zorlanır | Her ekran için ViewModel, DTO ve aralarında elle yazılmış eşleme | Korunur; Faz 4'te `/api/v1` aynı Application Service'lerini çağırır |
+| Aggregate'e özel dar port'lar (generic Repository/UoW yok) | Application EF Core'a bağlanmaz; her port yalnız use-case'in ihtiyaç duyduğu işlemleri açar ([DEC-007](DECISIONS.md#dec-007--yalın-4-projeli-modüler-monolit-ve-aggregatee-özel-portlar)) | Port arayüzleri ve EF Core implementasyonları; aynı istekteki repository'ler tek değişiklik izleyicisini paylaşır | Kalıcı (§2.4.1) |
+| MediatR/CQRS/AutoMapper yok | Akış izlenebilirliği ve açık mapping; ek seremoni yok | Elle yazılmış projection ve ViewModel ↔ DTO eşleme kodu | Kalıcı (§2.4.1) |
 | Tipli `ServiceResult` (Validation / NotFound / BusinessRule / Conflict) | Beklenen hataları exception'dan ayırır; HTTP eşlemesi deterministik | Bir sonuçtaki hatalar tek kategoriyi paylaşır; farklı kategorideki hatalar ayrı yanıtlarda görünür | Faz 2 (merkezi HTTP eşleyicisi), Faz 4 (`ProblemDetails`) |
 | `RowVersion` + sıralı pesimistik kilit (`UPDLOCK, ROWLOCK`; Order → Product artan `Id`) | Eşzamanlı onaylar 409 yağmuru olmadan sıraya girer; deadlock sıralamayla önlenir; Faz 3'ün oku-hesapla-yaz kuralları change tracker içinde kalır ([DEC-008](DECISIONS.md#dec-008--stok-eşzamanlılığı-rowversion-ve-sıralı-pesimistik-kilit)) | Aynı ürünleri içeren onaylar birbirini bekler; kilit ipuçlu SQL `StockFlow.Infrastructure/Data/SqlServerConcurrency.cs` içindedir; ürünler kalem sayısı kadar tekil sorguyla kilitlenir | Korunur; kilit sorguları Infrastructure'da (Faz 2), Faz 3'te depo stoklarına genişler |
 | Tür + yıl sayaç tablosuyla sipariş numarası (`UPDLOCK, HOLDLOCK`, siparişle aynı transaction) | Yıllık sıfırlama doğal; rollback numarayı da geri aldığı için sıra boşluksuz ([DEC-016](DECISIONS.md#dec-016--sipariş-numarası-tür--yıl-sayacı-ve-yeniden-numaralandırma)) | Aynı tür ve yıldaki Draft oluşturmaları commit'e kadar birbirini bekler; fiziksel silinen Draft boşluk bırakır | Korunur; kilit sorgusu Infrastructure'da (Faz 2) |
@@ -445,5 +452,4 @@ Bu bölüm, bilinçli tasarım tercihlerini ve mevcut tasarımın açıkça bili
 | Sınır | Bugünkü durum | Çözüm fazı |
 | --- | --- | --- |
 | **Form düzeyinde iyimser eşzamanlılık yok** | Ürün ve Draft düzenleme formları ile onay/iptal/silme sayfaları `RowVersion` taşımaz. İki kullanıcı aynı kaydı farklı zamanlarda açıp kaydederse son kaydeden kazanır (yalnız aynı istek içindeki yarış 409 üretir). Onay, sayfanın açıldığı andaki değil kilit anındaki kalemleri uygular. | Ayrı iş (form token'ı); API için Faz 4 `ETag`/`If-Match` |
-| **İş katmanı sunuma bağımlı** | Service sözleşmeleri `StockFlow.Web.ViewModels.*` tiplerini kullanır; bu yüzden Service'ler henüz `StockFlow.Application`'da değil, `StockFlow.Web`'dedir. | Faz 2 (#111) |
 | **Tek fiyat modeli** | Product yalnızca `Price` taşır; Purchase siparişleri de bu değeri snapshot alır. Alış maliyeti, stok değerlemesi ve brüt kâr hesaplanamaz. | Faz 3, Paket 1 |
