@@ -23,7 +23,8 @@ public sealed class DemoDataCatalogTests
             dataSet.Orders.Sum(order => order.StockMovements.Count));
         Assert.Equal(
             DemoDataCatalog.ExpectedOpeningBalanceMovementCount,
-            dataSet.Products.Sum(product => product.StockMovements.Count));
+            dataSet.Products.Sum(product => product.StockMovements.Count(
+                movement => movement.Type == StockMovementType.OpeningBalance)));
 
         Assert.Equal(14, dataSet.Orders.Count(order => order.Type == OrderType.Sale));
         Assert.Equal(10, dataSet.Orders.Count(order => order.Type == OrderType.Purchase));
@@ -86,22 +87,21 @@ public sealed class DemoDataCatalogTests
 
         var openingStocks = DemoDataCatalog.GetOpeningStockQuantities();
         var firstOrderDate = dataSet.Orders.Min(order => order.OrderDate);
-        var movements = dataSet.Orders
-            .SelectMany(order => order.StockMovements)
-            .Concat(dataSet.Products.SelectMany(product => product.StockMovements))
-            .ToList();
+        // Product.AdjustStock her hareketi ürünün defterine ekler: sipariş hareketleri de kendi ürününde bulunur.
+        Assert.All(
+            dataSet.Orders.SelectMany(order => order.StockMovements),
+            movement => Assert.Contains(movement, movement.Product.StockMovements));
         foreach (var product in dataSet.Products)
         {
-            var opening = Assert.Single(product.StockMovements);
-            Assert.Equal(StockMovementType.OpeningBalance, opening.Type);
+            var opening = Assert.Single(
+                product.StockMovements,
+                movement => movement.Type == StockMovementType.OpeningBalance);
             Assert.Null(opening.Order);
             Assert.Equal(openingStocks[product.Sku], opening.Quantity);
             Assert.True(opening.MovementDate < firstOrderDate);
 
             // Defter değişmezi: açılış dahil hareketlerin işaretli toplamı nihai stoğa eşittir.
-            var net = movements
-                .Where(movement => ReferenceEquals(movement.Product, product))
-                .Sum(movement => movement.Type.SignedQuantity(movement.Quantity));
+            var net = product.StockMovements.Sum(movement => movement.Type.SignedQuantity(movement.Quantity));
             Assert.Equal(product.StockQuantity, net);
         }
     }

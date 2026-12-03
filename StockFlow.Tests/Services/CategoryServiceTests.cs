@@ -254,21 +254,18 @@ public sealed class CategoryServiceTests : SqlServerDatabaseTestBase
     private async Task<int> SeedCategoryAsync(string name, int productCount = 0)
     {
         await using var dbContext = CreateDbContext();
-        var category = new Category { Name = name };
+        var category = Category.Create(name);
+        dbContext.Categories.Add(category);
 
         for (var index = 0; index < productCount; index++)
         {
-            category.Products.Add(new Product
-            {
-                Name = $"{name} Product {index + 1}",
-                Sku = $"CATEGORY-{Guid.NewGuid():N}",
-                Price = 1.00m,
-                StockQuantity = 0,
-                MinimumStockQuantity = 0
-            });
+            dbContext.Products.Add(TestEntities.NewProduct(
+                category,
+                name: $"{name} Product {index + 1}",
+                sku: $"CATEGORY-{Guid.NewGuid():N}",
+                price: 1.00m));
         }
 
-        dbContext.Categories.Add(category);
         await dbContext.SaveChangesAsync();
         return category.Id;
     }

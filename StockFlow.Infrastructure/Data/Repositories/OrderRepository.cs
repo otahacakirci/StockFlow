@@ -48,9 +48,4 @@ internal sealed class OrderRepository(ApplicationDbContext dbContext)
     {
         DbContext.OrderItems.Remove(item);
     }
-
-    public void AddStockMovement(StockMovement movement)
-    {
-        DbContext.StockMovements.Add(movement);
-    }
 }

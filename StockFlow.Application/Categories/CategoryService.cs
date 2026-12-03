@@ -13,7 +13,7 @@ internal sealed class CategoryService(
     ICategoryQueries categoryQueries,
     ILogger<CategoryService> logger) : ICategoryService
 {
-    private const int MaximumNameLength = 100;
+    private const int MaximumNameLength = Category.MaximumNameLength;
 
     public async Task<ServiceResult<CategoryListResponse>> GetListAsync(
         CategoryListRequest? query = null,
@@ -64,7 +64,7 @@ internal sealed class CategoryService(
             return ServiceResult<CategoryResponse>.Failure(validationError);
         }
 
-        var category = new Category { Name = normalizedName };
+        var category = Category.Create(normalizedName);
         categories.Add(category);
         await PersistChangesAsync("create", category, cancellationToken);
 
@@ -96,7 +96,7 @@ internal sealed class CategoryService(
 
         var productCount = await categories.CountProductsAsync(category.Id, cancellationToken);
 
-        category.Name = normalizedName;
+        category.Rename(normalizedName);
         await PersistChangesAsync("update", category, cancellationToken);
 
         logger.LogInformation("Category {CategoryId} updated.", category.Id);

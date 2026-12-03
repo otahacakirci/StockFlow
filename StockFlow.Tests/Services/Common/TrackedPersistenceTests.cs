@@ -4,6 +4,7 @@ using StockFlow.Application.Ports;
 using StockFlow.Domain.Entities;
 using StockFlow.Infrastructure.Data;
 using StockFlow.Infrastructure.Data.Repositories;
+using static StockFlow.Tests.Infrastructure.TestEntities;
 
 namespace StockFlow.Tests.Services.Common;
 
@@ -14,7 +15,7 @@ public sealed class TrackedPersistenceTests
     {
         var failure = new TestPersistenceException();
         await using var dbContext = CreateThrowingContext(failure);
-        dbContext.Customers.Add(new Customer { Name = "Tracked customer" });
+        dbContext.Customers.Add(NewCustomer("Tracked customer"));
         Exception? loggedException = null;
 
         var thrown = await Assert.ThrowsAsync<TestPersistenceException>(() =>
@@ -33,7 +34,7 @@ public sealed class TrackedPersistenceTests
     {
         var cancellation = new OperationCanceledException();
         await using var dbContext = CreateThrowingContext(cancellation);
-        dbContext.Customers.Add(new Customer { Name = "Tracked customer" });
+        dbContext.Customers.Add(NewCustomer("Tracked customer"));
         var logCalled = false;
 
         var thrown = await Assert.ThrowsAsync<OperationCanceledException>(() =>
@@ -52,7 +53,7 @@ public sealed class TrackedPersistenceTests
     {
         var conflict = new DbUpdateConcurrencyException("Test satır sürümü çakışması.");
         await using var dbContext = CreateThrowingContext(conflict);
-        dbContext.Customers.Add(new Customer { Name = "Tracked customer" });
+        dbContext.Customers.Add(NewCustomer("Tracked customer"));
         Exception? loggedConflict = null;
         var unexpectedLogged = false;
 
@@ -74,7 +75,7 @@ public sealed class TrackedPersistenceTests
     {
         var conflict = new DbUpdateConcurrencyException("Test satır sürümü çakışması.");
         await using var dbContext = CreateThrowingContext(conflict);
-        dbContext.Customers.Add(new Customer { Name = "Tracked customer" });
+        dbContext.Customers.Add(NewCustomer("Tracked customer"));
         var expectedLogged = false;
         Exception? loggedException = null;
 
@@ -97,7 +98,7 @@ public sealed class TrackedPersistenceTests
     {
         var failure = new TestPersistenceException();
         await using var dbContext = CreateThrowingContext(failure);
-        dbContext.Customers.Add(new Customer { Name = "Tracked customer" });
+        dbContext.Customers.Add(NewCustomer("Tracked customer"));
         var expectedLogged = false;
         Exception? loggedException = null;
 
@@ -120,7 +121,7 @@ public sealed class TrackedPersistenceTests
     {
         var cancellation = new OperationCanceledException();
         await using var dbContext = CreateThrowingContext(cancellation);
-        dbContext.Customers.Add(new Customer { Name = "Tracked customer" });
+        dbContext.Customers.Add(NewCustomer("Tracked customer"));
         var logCalled = false;
 
         var thrown = await Assert.ThrowsAsync<OperationCanceledException>(() =>

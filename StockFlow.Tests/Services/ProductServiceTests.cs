@@ -8,6 +8,7 @@ using StockFlow.Application.Products;
 using StockFlow.Domain.Entities;
 using StockFlow.Infrastructure.Data;
 using StockFlow.Tests.Infrastructure;
+using static StockFlow.Tests.Infrastructure.TestEntities;
 
 namespace StockFlow.Tests.Services;
 
@@ -103,7 +104,7 @@ public sealed class ProductServiceTests : SqlServerDatabaseTestBase
             "Detail Product",
             "DETAIL",
             3.50m,
-            2,
+            0,
             2);
 
         await using var dbContext = CreateDbContext();
@@ -303,15 +304,11 @@ public sealed class ProductServiceTests : SqlServerDatabaseTestBase
         }
 
         await using var constraintContext = CreateDbContext();
-        constraintContext.Products.Add(new Product
-        {
-            Name = "Constraint Duplicate",
-            Sku = "SKU-ONE",
-            Price = 1.00m,
-            StockQuantity = 0,
-            MinimumStockQuantity = 0,
-            CategoryId = categories.FirstId
-        });
+        constraintContext.Products.Add(NewProduct(
+            categories.FirstId,
+            name: "Constraint Duplicate",
+            sku: "SKU-ONE",
+            price: 1.00m));
         await Assert.ThrowsAsync<DbUpdateException>(() => constraintContext.SaveChangesAsync());
     }
 
@@ -326,7 +323,7 @@ public sealed class ProductServiceTests : SqlServerDatabaseTestBase
             5.00m,
             7,
             1);
-        var orderId = await SeedDraftOrderAsync(productId, unitPrice: 5.00m);
+        var orderId = await SeedDraftOrderAsync(productId, expectedUnitPrice: 5.00m);
 
         await using (var updateContext = CreateDbContext())
         {
@@ -360,7 +357,9 @@ public sealed class ProductServiceTests : SqlServerDatabaseTestBase
             .Where(item => item.OrderId == orderId && item.ProductId == productId)
             .Select(item => item.UnitPrice)
             .SingleAsync());
-        Assert.False(await verificationContext.StockMovements.AnyAsync());
+        var movement = Assert.Single(await verificationContext.StockMovements.AsNoTracking().ToListAsync());
+        Assert.Equal(StockMovementType.OpeningBalance, movement.Type);
+        await StockLedgerAssertions.AssertLedgerMatchesStockAsync(verificationContext);
     }
 
     [Fact]
@@ -395,7 +394,15 @@ public sealed class ProductServiceTests : SqlServerDatabaseTestBase
     public async Task DeleteAsync_DeletesHistorylessProductEvenWhenStockIsNonzeroAndReturnsNotFoundAfterward()
     {
         var categories = await SeedCategoriesAsync();
-        var productId = await SeedProductAsync(categories.FirstId, "Disposable", "DISPOSABLE", 1.00m, 9, 0);
+        var productId = await SeedProductAsync(categories.FirstId, "Disposable", "DISPOSABLE", 1.00m, 0, 0);
+        await using (var stockContext = CreateDbContext())
+        {
+            // Defter dışı stok yalnız bu kuralı yalıtmak için Domain'i atlayarak yazılır: silme kararı stoğa değil
+            // geçmişe bakar.
+            await stockContext.Products
+                .Where(product => product.Id == productId)
+                .ExecuteUpdateAsync(setters => setters.SetProperty(product => product.StockQuantity, 9));
+        }
 
         await using (var deleteContext = CreateDbContext())
         {
@@ -418,8 +425,8 @@ public sealed class ProductServiceTests : SqlServerDatabaseTestBase
     public async Task DeleteAsync_WhenOrderItemExists_ReturnsBusinessRuleAndPreservesProduct()
     {
         var categories = await SeedCategoriesAsync();
-        var productId = await SeedProductAsync(categories.FirstId, "Ordered", "ORDERED", 2.00m, 4, 1);
-        await SeedDraftOrderAsync(productId, unitPrice: 2.00m);
+        var productId = await SeedProductAsync(categories.FirstId, "Ordered", "ORDERED", 2.00m, 0, 1);
+        await SeedDraftOrderAsync(productId, expectedUnitPrice: 2.00m);
 
         await using (var deleteContext = CreateDbContext())
         {
@@ -437,8 +444,8 @@ public sealed class ProductServiceTests : SqlServerDatabaseTestBase
     public async Task DeleteAsync_WhenOnlyStockMovementExists_ReturnsBusinessRuleAndPreservesProduct()
     {
         var categories = await SeedCategoriesAsync();
+        // Başlangıç stoğu siparişsiz OpeningBalance hareketi yazar; ürünün tek geçmişi bu harekettir.
         var productId = await SeedProductAsync(categories.FirstId, "Moved", "MOVED", 2.00m, 4, 1);
-        await SeedStockMovementAsync(productId);
 
         await using (var deleteContext = CreateDbContext())
         {
@@ -503,7 +510,8 @@ public sealed class ProductServiceTests : SqlServerDatabaseTestBase
     public async Task DeleteAsync_WhenProductChangesConcurrentlyBeforeSave_ReturnsConflictAndPreservesProduct()
     {
         var categories = await SeedCategoriesAsync();
-        var productId = await SeedProductAsync(categories.FirstId, "Racing", "RACING", 1.00m, 10, 0);
+        // Stoksuz ürün geçmişsizdir; silme ön kontrolü geçer ve yarış RowVersion çakışmasıyla yakalanır.
+        var productId = await SeedProductAsync(categories.FirstId, "Racing", "RACING", 1.00m, 0, 0);
 
         await using (var deleteContext = CreateDbContext(new ConcurrentWriteBeforeSaveInterceptor(
             () => SetStockQuantityConcurrentlyAsync(productId, 4))))
@@ -537,8 +545,8 @@ public sealed class ProductServiceTests : SqlServerDatabaseTestBase
     private async Task<CategorySeed> SeedCategoriesAsync()
     {
         await using var dbContext = CreateDbContext();
-        var first = new Category { Name = "Primary" };
-        var second = new Category { Name = "Secondary" };
+        var first = NewCategory("Primary");
+        var second = NewCategory("Secondary");
         dbContext.Categories.AddRange(first, second);
         await dbContext.SaveChangesAsync();
         return new CategorySeed(first.Id, second.Id);
@@ -553,71 +561,27 @@ public sealed class ProductServiceTests : SqlServerDatabaseTestBase
         int minimumStockQuantity)
     {
         await using var dbContext = CreateDbContext();
-        var product = new Product
-        {
-            Name = name,
-            Sku = sku,
-            Price = price,
-            StockQuantity = stockQuantity,
-            MinimumStockQuantity = minimumStockQuantity,
-            CategoryId = categoryId
-        };
+        var product = NewProduct(
+            categoryId,
+            name: name,
+            sku: sku,
+            price: price,
+            stockQuantity: stockQuantity,
+            minimumStockQuantity: minimumStockQuantity);
         dbContext.Products.Add(product);
         await dbContext.SaveChangesAsync();
         return product.Id;
     }
 
-    private async Task<int> SeedDraftOrderAsync(int productId, decimal unitPrice)
+    private async Task<int> SeedDraftOrderAsync(int productId, decimal expectedUnitPrice)
     {
         await using var dbContext = CreateDbContext();
-        var order = new Order
-        {
-            OrderNumber = Guid.NewGuid().ToString("N"),
-            Type = OrderType.Sale,
-            Status = OrderStatus.Draft,
-            OrderDate = DateTime.UtcNow,
-            TotalAmount = unitPrice,
-            Customer = new Customer { Name = "Product Test Customer" },
-            Items =
-            [
-                new OrderItem
-                {
-                    ProductId = productId,
-                    Quantity = 1,
-                    UnitPrice = unitPrice
-                }
-            ]
-        };
+        var product = await dbContext.Products.SingleAsync(candidate => candidate.Id == productId);
+        var order = NewSaleDraft(NewCustomer("Product Test Customer"), (product, 1));
+        Assert.Equal(expectedUnitPrice, order.Items.Single().UnitPrice);
         dbContext.Orders.Add(order);
         await dbContext.SaveChangesAsync();
         return order.Id;
-    }
-
-    private async Task SeedStockMovementAsync(int productId)
-    {
-        await using var dbContext = CreateDbContext();
-        var order = new Order
-        {
-            OrderNumber = Guid.NewGuid().ToString("N"),
-            Type = OrderType.Sale,
-            Status = OrderStatus.Confirmed,
-            OrderDate = DateTime.UtcNow,
-            TotalAmount = 1.00m,
-            Customer = new Customer { Name = "Movement Test Customer" },
-            StockMovements =
-            [
-                new StockMovement
-                {
-                    ProductId = productId,
-                    Type = StockMovementType.SaleOut,
-                    Quantity = 1,
-                    Description = "Product deletion history test",
-                    MovementDate = DateTime.UtcNow
-                }
-            ]
-        };
-        dbContext.Orders.Add(order);
-        await dbContext.SaveChangesAsync();
     }
 
     private static CreateProductRequest ValidCreate(

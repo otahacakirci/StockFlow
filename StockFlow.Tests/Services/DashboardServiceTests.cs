@@ -3,6 +3,7 @@ using StockFlow.Application.Common;
 using StockFlow.Application.Dashboard;
 using StockFlow.Domain.Entities;
 using StockFlow.Tests.Infrastructure;
+using static StockFlow.Tests.Infrastructure.TestEntities;
 
 namespace StockFlow.Tests.Services;
 
@@ -38,7 +39,7 @@ public sealed class DashboardServiceTests : SqlServerDatabaseTestBase
         Assert.Equal(2, dashboard.TotalCustomerCount);
         Assert.Equal(2, dashboard.TotalSupplierCount);
         Assert.Equal(6, dashboard.TotalOrderCount);
-        Assert.Equal(175m, dashboard.ConfirmedSaleTotalAmount);
+        Assert.Equal(180m, dashboard.ConfirmedSaleTotalAmount);
         Assert.Empty(dbContext.ChangeTracker.Entries());
     }
 
@@ -102,7 +103,8 @@ public sealed class DashboardServiceTests : SqlServerDatabaseTestBase
             .OrderBy(product => product.Id)
             .Select(product => product.StockQuantity)
             .ToListAsync();
-        Assert.Equal([10, 2, 0], stocks);
+        // Onaylı sipariş stok etkileri: 10 - 3 (satış) + 40 (alış) - 10 - 5 (satış) = 32.
+        Assert.Equal([32, 2, 0], stocks);
 
         var orders = await verificationContext.Orders
             .AsNoTracking()
@@ -116,97 +118,56 @@ public sealed class DashboardServiceTests : SqlServerDatabaseTestBase
     private async Task<SeedData> SeedAsync()
     {
         await using var dbContext = CreateDbContext();
-        var category = new Category { Name = "Dashboard Category" };
+        var category = NewCategory("Dashboard Category");
         var products = new[]
         {
-            new Product
-            {
-                Name = "Normal Stock Product",
-                Sku = $"DASH-NORMAL-{Guid.NewGuid():N}"[..32],
-                Price = 10m,
-                StockQuantity = 10,
-                MinimumStockQuantity = 2,
-                Category = category
-            },
-            new Product
-            {
-                Name = "Threshold Stock Product",
-                Sku = $"DASH-EQUAL-{Guid.NewGuid():N}"[..32],
-                Price = 2m,
-                StockQuantity = 2,
-                MinimumStockQuantity = 2,
-                Category = category
-            },
-            new Product
-            {
-                Name = "Zero Stock Product",
-                Sku = $"DASH-ZERO-{Guid.NewGuid():N}"[..32],
-                Price = 1m,
-                StockQuantity = 0,
-                MinimumStockQuantity = 1,
-                Category = category
-            }
+            NewProduct(
+                category,
+                name: "Normal Stock Product",
+                sku: $"DASH-NORMAL-{Guid.NewGuid():N}"[..32],
+                price: 10m,
+                stockQuantity: 10,
+                minimumStockQuantity: 2),
+            NewProduct(
+                category,
+                name: "Threshold Stock Product",
+                sku: $"DASH-EQUAL-{Guid.NewGuid():N}"[..32],
+                price: 2m,
+                stockQuantity: 2,
+                minimumStockQuantity: 2),
+            NewProduct(
+                category,
+                name: "Zero Stock Product",
+                sku: $"DASH-ZERO-{Guid.NewGuid():N}"[..32],
+                price: 1m,
+                stockQuantity: 0,
+                minimumStockQuantity: 1)
         };
-        var customer = new Customer { Name = "Dashboard Customer" };
-        var supplier = new Supplier { CompanyName = "Dashboard Supplier" };
+        var customer = NewCustomer("Dashboard Customer");
+        var supplier = NewSupplier("Dashboard Supplier");
         dbContext.AddRange(
             products[0],
             products[1],
             products[2],
             customer,
-            new Customer { Name = "Dashboard Count-Only Customer" },
+            NewCustomer("Dashboard Count-Only Customer"),
             supplier,
-            new Supplier { CompanyName = "Dashboard Count-Only Supplier" });
+            NewSupplier("Dashboard Count-Only Supplier"));
         await dbContext.SaveChangesAsync();
 
-        var oldestConfirmedSale = CreateOrder(
-            OrderType.Sale,
-            OrderStatus.Confirmed,
-            UtcDate(1),
-            25m,
-            products[0].Id,
-            customer.Id,
-            null);
-        var draftSale = CreateOrder(
-            OrderType.Sale,
-            OrderStatus.Draft,
-            UtcDate(2),
-            200m,
-            products[0].Id,
-            customer.Id,
-            null);
-        var cancelledSale = CreateOrder(
-            OrderType.Sale,
-            OrderStatus.Cancelled,
-            UtcDate(3),
-            300m,
-            products[0].Id,
-            customer.Id,
-            null);
+        // Toplamlar Domain'de Product.Price (10) x miktar olarak hesaplanır; onaylar stok etkisini sırayla uygular.
+        var sale = OrderParty.Sale(customer);
+        var oldestConfirmedSale = CreateOrder(sale, OrderStatus.Confirmed, UtcDate(1), products[0], 3);
+        var draftSale = CreateOrder(sale, OrderStatus.Draft, UtcDate(2), products[0], 20);
+        var cancelledSale = CreateOrder(sale, OrderStatus.Cancelled, UtcDate(3), products[0], 30);
         var purchase = CreateOrder(
-            OrderType.Purchase,
+            OrderParty.Purchase(supplier),
             OrderStatus.Confirmed,
             UtcDate(4),
-            400m,
-            products[0].Id,
-            null,
-            supplier.Id);
-        var firstTiedSale = CreateOrder(
-            OrderType.Sale,
-            OrderStatus.Confirmed,
-            UtcDate(5),
-            100m,
-            products[0].Id,
-            customer.Id,
-            null);
-        var secondTiedSale = CreateOrder(
-            OrderType.Sale,
-            OrderStatus.Confirmed,
-            UtcDate(5),
-            50m,
-            products[0].Id,
-            customer.Id,
-            null);
+            products[0],
+            40);
+        var firstTiedSale = CreateOrder(sale, OrderStatus.Confirmed, UtcDate(5), products[0], 10);
+        var secondTiedSale = CreateOrder(sale, OrderStatus.Confirmed, UtcDate(5), products[0], 5);
 
         dbContext.AddRange(
             oldestConfirmedSale,
@@ -238,33 +199,13 @@ public sealed class DashboardServiceTests : SqlServerDatabaseTestBase
     }
 
     private static Order CreateOrder(
-        OrderType type,
+        OrderParty party,
         OrderStatus status,
         DateTime orderDate,
-        decimal totalAmount,
-        int productId,
-        int? customerId,
-        int? supplierId)
+        Product product,
+        int quantity)
     {
-        return new Order
-        {
-            OrderNumber = Guid.NewGuid().ToString("N"),
-            Type = type,
-            Status = status,
-            OrderDate = orderDate,
-            TotalAmount = totalAmount,
-            CustomerId = customerId,
-            SupplierId = supplierId,
-            Items =
-            [
-                new OrderItem
-                {
-                    ProductId = productId,
-                    Quantity = 1,
-                    UnitPrice = totalAmount
-                }
-            ]
-        };
+        return NewDraft(party, orderDate, (product, quantity)).WithStatus(status);
     }
 
     private static DateTime UtcDate(int day)

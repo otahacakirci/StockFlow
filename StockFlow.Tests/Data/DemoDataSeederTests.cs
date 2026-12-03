@@ -306,12 +306,7 @@ public sealed class DemoDataSeederTests : SqlServerDatabaseTestBase
         await SeedIdentityUsersAsync();
         await using (var setupContext = CreateDbContext())
         {
-            setupContext.OrderNumberCounters.Add(new OrderNumberCounter
-            {
-                Type = OrderType.Sale,
-                Year = 2026,
-                LastValue = 3
-            });
+            setupContext.OrderNumberCounters.Add(OrderNumberCounter.Create(OrderType.Sale, 2026, 3));
             await setupContext.SaveChangesAsync();
         }
 
@@ -332,7 +327,7 @@ public sealed class DemoDataSeederTests : SqlServerDatabaseTestBase
         await SeedIdentityUsersAsync();
         await using (var setupContext = CreateDbContext())
         {
-            setupContext.Categories.Add(new Category { Name = "Kullanıcı Kategorisi" });
+            setupContext.Categories.Add(Category.Create("Kullanıcı Kategorisi"));
             await setupContext.SaveChangesAsync();
         }
 

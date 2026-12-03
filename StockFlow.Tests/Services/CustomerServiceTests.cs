@@ -6,6 +6,7 @@ using StockFlow.Application.Customers;
 using StockFlow.Domain.Entities;
 using StockFlow.Infrastructure.Data;
 using StockFlow.Tests.Infrastructure;
+using static StockFlow.Tests.Infrastructure.TestEntities;
 
 namespace StockFlow.Tests.Services;
 
@@ -14,18 +15,8 @@ public sealed class CustomerServiceTests : SqlServerDatabaseTestBase
     [Fact]
     public async Task GetListAsync_AppliesContactSearchSortPaginationAndProjectionWithoutTracking()
     {
-        await SeedCustomerAsync(new Customer
-        {
-            Name = "Alpha",
-            Email = "alpha@example.com",
-            Phone = "+90 555 111 1111"
-        });
-        await SeedCustomerAsync(new Customer
-        {
-            Name = "Bravo",
-            Email = "office@example.com",
-            Phone = "+90 555 222 2222"
-        });
+        await SeedCustomerAsync(NewCustomer("Alpha", email: "alpha@example.com", phone: "+90 555 111 1111"));
+        await SeedCustomerAsync(NewCustomer("Bravo", email: "office@example.com", phone: "+90 555 222 2222"));
         await SeedCustomerAsync(CreateCustomerWithOrders(
             "Office Customer",
             [OrderStatus.Draft, OrderStatus.Cancelled],
@@ -73,8 +64,8 @@ public sealed class CustomerServiceTests : SqlServerDatabaseTestBase
     [Fact]
     public async Task GetListAsync_NormalizesInvalidValuesAndHandlesEmptyResults()
     {
-        await SeedCustomerAsync(new Customer { Name = "Beta" });
-        await SeedCustomerAsync(new Customer { Name = "Alpha" });
+        await SeedCustomerAsync(NewCustomer("Beta"));
+        await SeedCustomerAsync(NewCustomer("Alpha"));
 
         await using var dbContext = CreateDbContext();
         var service = CreateService(dbContext);
@@ -109,14 +100,8 @@ public sealed class CustomerServiceTests : SqlServerDatabaseTestBase
     [Fact]
     public async Task GetSelectionOptionsAsync_ReturnsOnlySortedIdentityAndNameProjectionWithoutTracking()
     {
-        var betaId = await SeedCustomerAsync(new Customer
-        {
-            Name = "Beta",
-            Email = "private@example.com",
-            Phone = "+90 555 100 0000",
-            Address = "Private address"
-        });
-        var alphaId = await SeedCustomerAsync(new Customer { Name = "Alpha" });
+        var betaId = await SeedCustomerAsync(NewCustomer("Beta", email: "private@example.com", phone: "+90 555 100 0000", address: "Private address"));
+        var alphaId = await SeedCustomerAsync(NewCustomer("Alpha"));
 
         await using var dbContext = CreateDbContext();
         var result = await CreateService(dbContext).GetSelectionOptionsAsync();
@@ -247,7 +232,7 @@ public sealed class CustomerServiceTests : SqlServerDatabaseTestBase
     [Fact]
     public async Task UpdateAsync_SeparatesNotFoundAndValidationErrors()
     {
-        var customerId = await SeedCustomerAsync(new Customer { Name = "Original" });
+        var customerId = await SeedCustomerAsync(NewCustomer("Original"));
 
         await using var dbContext = CreateDbContext();
         var service = CreateService(dbContext);
@@ -275,7 +260,7 @@ public sealed class CustomerServiceTests : SqlServerDatabaseTestBase
     [Fact]
     public async Task DeleteAsync_WhenCustomerHasNoOrders_DeletesCustomerAndReturnsNotFoundAfterward()
     {
-        var customerId = await SeedCustomerAsync(new Customer { Name = "Disposable" });
+        var customerId = await SeedCustomerAsync(NewCustomer("Disposable"));
 
         await using (var deleteContext = CreateDbContext())
         {
@@ -345,34 +330,28 @@ public sealed class CustomerServiceTests : SqlServerDatabaseTestBase
         return customer.Id;
     }
 
-    private static Customer CreateCustomerWithOrders(
+    private async Task<int> SeedCustomerAsync((Customer Customer, IReadOnlyCollection<OrderStatus> OrderStatuses) seed)
+    {
+        await using var dbContext = CreateDbContext();
+        dbContext.Customers.Add(seed.Customer);
+        var product = NewProduct(NewCategory(), stockQuantity: seed.OrderStatuses.Count);
+        foreach (var status in seed.OrderStatuses)
+        {
+            dbContext.Orders.Add(NewSaleDraft(seed.Customer, (product, 1)).WithStatus(status));
+        }
+
+        await dbContext.SaveChangesAsync();
+        return seed.Customer.Id;
+    }
+
+    private static (Customer Customer, IReadOnlyCollection<OrderStatus> OrderStatuses) CreateCustomerWithOrders(
         string name,
         IReadOnlyCollection<OrderStatus> orderStatuses,
         string? email = null,
         string? phone = null,
         string? address = null)
     {
-        var customer = new Customer
-        {
-            Name = name,
-            Email = email,
-            Phone = phone,
-            Address = address
-        };
-
-        foreach (var status in orderStatuses)
-        {
-            customer.Orders.Add(new Order
-            {
-                OrderNumber = Guid.NewGuid().ToString("N"),
-                Type = OrderType.Sale,
-                Status = status,
-                OrderDate = DateTime.UtcNow,
-                TotalAmount = 1.00m
-            });
-        }
-
-        return customer;
+        return (NewCustomer(name, email: email, phone: phone, address: address), orderStatuses);
     }
 
     private static CustomerRequest ValidInput(

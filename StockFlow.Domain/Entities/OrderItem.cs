@@ -1,18 +1,63 @@
 namespace StockFlow.Domain.Entities;
 
+/// <summary>
+/// Sipariş kalemi. Yalnız <see cref="Order"/> tarafından oluşturulur ve değiştirilir; miktar pozitif, birim fiyat
+/// ürün fiyatının kalem eklendiği andaki pozitif snapshot'ıdır.
+/// </summary>
 public class OrderItem
 {
-    public int Id { get; set; }
+    private OrderItem()
+    {
+    }
 
-    public int OrderId { get; set; }
+    public int Id { get; private set; }
 
-    public Order Order { get; set; } = null!;
+    public int OrderId { get; private set; }
 
-    public int ProductId { get; set; }
+    public Order Order { get; private set; } = null!;
 
-    public Product Product { get; set; } = null!;
+    public int ProductId { get; private set; }
 
-    public int Quantity { get; set; }
+    public Product Product { get; private set; } = null!;
 
-    public decimal UnitPrice { get; set; }
+    public int Quantity { get; private set; }
+
+    public decimal UnitPrice { get; private set; }
+
+    internal static OrderItem Create(Order order, Product product, int quantity, decimal unitPrice)
+    {
+        EnsureQuantity(quantity);
+        if (!MonetaryAmount.IsValidPositive(unitPrice))
+        {
+            throw new DomainRuleViolationException(
+                DomainRule.OrderItemPriceInvalid,
+                "Sipariş kaleminin birim fiyatı pozitif ve saklanabilir aralıkta olmalıdır.");
+        }
+
+        return new OrderItem
+        {
+            Order = order,
+            OrderId = order.Id,
+            Product = product,
+            ProductId = product.Id,
+            Quantity = quantity,
+            UnitPrice = unitPrice
+        };
+    }
+
+    internal void ChangeQuantity(int quantity)
+    {
+        EnsureQuantity(quantity);
+        Quantity = quantity;
+    }
+
+    internal static void EnsureQuantity(int quantity)
+    {
+        if (quantity <= 0)
+        {
+            throw new DomainRuleViolationException(
+                DomainRule.OrderItemQuantityInvalid,
+                "Sipariş kaleminin miktarı sıfırdan büyük olmalıdır.");
+        }
+    }
 }

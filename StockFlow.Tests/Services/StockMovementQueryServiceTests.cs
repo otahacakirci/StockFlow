@@ -3,6 +3,7 @@ using StockFlow.Application.Common;
 using StockFlow.Application.StockMovements;
 using StockFlow.Domain.Entities;
 using StockFlow.Tests.Infrastructure;
+using static StockFlow.Tests.Infrastructure.TestEntities;
 
 namespace StockFlow.Tests.Services;
 
@@ -371,13 +372,13 @@ public sealed class StockMovementQueryServiceTests : SqlServerDatabaseTestBase
 
         await using var verificationContext = CreateDbContext();
         Assert.Equal(
-            10,
+            0,
             await verificationContext.Products
                 .Where(product => product.Id == seed.FirstProductId)
                 .Select(product => product.StockQuantity)
                 .SingleAsync());
         Assert.Equal(
-            OrderStatus.Confirmed,
+            OrderStatus.Draft,
             await verificationContext.Orders
                 .Where(order => order.Id == seed.PurchaseOrderId)
                 .Select(order => order.Status)
@@ -392,63 +393,25 @@ public sealed class StockMovementQueryServiceTests : SqlServerDatabaseTestBase
     private async Task<SeedData> SeedAsync()
     {
         await using var dbContext = CreateDbContext();
-        var category = new Category { Name = "Stock Movement Query Category" };
-        var customer = new Customer { Name = "Stock Movement Query Customer" };
-        var supplier = new Supplier { CompanyName = "Stock Movement Query Supplier" };
-        var firstProduct = new Product
-        {
-            Name = "First Movement Product",
-            Sku = $"MOVEMENT-FIRST-{Guid.NewGuid():N}"[..32],
-            Price = 12.50m,
-            StockQuantity = 10,
-            MinimumStockQuantity = 2,
-            Category = category
-        };
-        var secondProduct = new Product
-        {
-            Name = "Second Movement Product",
-            Sku = $"MOVEMENT-SECOND-{Guid.NewGuid():N}"[..32],
-            Price = 7.25m,
-            StockQuantity = 5,
-            MinimumStockQuantity = 1,
-            Category = category
-        };
-        var purchaseOrder = new Order
-        {
-            OrderNumber = Guid.NewGuid().ToString("N"),
-            Type = OrderType.Purchase,
-            Status = OrderStatus.Confirmed,
-            OrderDate = UtcDate(1, 8),
-            TotalAmount = 12.50m,
-            Supplier = supplier,
-            Items =
-            [
-                new OrderItem
-                {
-                    Product = firstProduct,
-                    Quantity = 1,
-                    UnitPrice = 12.50m
-                }
-            ]
-        };
-        var saleOrder = new Order
-        {
-            OrderNumber = Guid.NewGuid().ToString("N"),
-            Type = OrderType.Sale,
-            Status = OrderStatus.Confirmed,
-            OrderDate = UtcDate(1, 9),
-            TotalAmount = 7.25m,
-            Customer = customer,
-            Items =
-            [
-                new OrderItem
-                {
-                    Product = secondProduct,
-                    Quantity = 1,
-                    UnitPrice = 7.25m
-                }
-            ]
-        };
+        var category = NewCategory("Stock Movement Query Category");
+        var customer = NewCustomer("Stock Movement Query Customer");
+        var supplier = NewSupplier("Stock Movement Query Supplier");
+        // Sorgu testleri hareket satırlarını kendisi yazar; ürünler stoksuz (açılış hareketi yok) ve siparişler
+        // Draft (onay hareketi yok) kurulur ki her test yalnız kendi yazdığı satırları görsün.
+        var firstProduct = NewProduct(
+            category,
+            name: "First Movement Product",
+            sku: $"MOVEMENT-FIRST-{Guid.NewGuid():N}"[..32],
+            price: 12.50m,
+            minimumStockQuantity: 2);
+        var secondProduct = NewProduct(
+            category,
+            name: "Second Movement Product",
+            sku: $"MOVEMENT-SECOND-{Guid.NewGuid():N}"[..32],
+            price: 7.25m,
+            minimumStockQuantity: 1);
+        var purchaseOrder = NewDraft(OrderParty.Purchase(supplier), UtcDate(1, 8), (firstProduct, 1));
+        var saleOrder = NewDraft(OrderParty.Sale(customer), UtcDate(1, 9), (secondProduct, 1));
 
         dbContext.AddRange(purchaseOrder, saleOrder);
         await dbContext.SaveChangesAsync();
@@ -475,19 +438,14 @@ public sealed class StockMovementQueryServiceTests : SqlServerDatabaseTestBase
         DateTime movementDate)
     {
         await using var dbContext = CreateDbContext();
-        var movement = new StockMovement
-        {
-            ProductId = productId,
-            OrderId = orderId,
-            Type = type,
-            Quantity = quantity,
-            Description = description,
-            MovementDate = movementDate
-        };
-
-        dbContext.StockMovements.Add(movement);
-        await dbContext.SaveChangesAsync();
-        return movement.Id;
+        return await RawStockMovements.InsertAsync(
+            dbContext,
+            productId,
+            orderId,
+            type,
+            quantity,
+            description,
+            movementDate);
     }
 
     private async Task<DayBoundaryMovements> SeedDayBoundaryMovementsAsync()

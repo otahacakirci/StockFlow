@@ -14,8 +14,11 @@ public interface IProductRepository : ITrackedChanges
 
     Task<bool> HasStockMovementsAsync(int productId, CancellationToken cancellationToken);
 
-    /// <summary>Var olan ürünlerin güncel fiyatlarını ürün kimliğine göre döner; izlemeye almaz.</summary>
-    Task<IReadOnlyDictionary<int, decimal>> GetPricesAsync(
+    /// <summary>
+    /// Var olan ürünleri kilitsiz okuyup izlemeye alır; bulunamayanlar sonuçta yer almaz. Draft kalemlerinin fiyat
+    /// snapshot'ı için kullanılır; onayda ürünler <see cref="LockForUpdateAsync"/> ile okunur.
+    /// </summary>
+    Task<IReadOnlyList<Product>> FindManyAsync(
         IReadOnlyCollection<int> productIds,
         CancellationToken cancellationToken);
 

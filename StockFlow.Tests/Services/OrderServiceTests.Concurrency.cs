@@ -40,7 +40,7 @@ public sealed partial class OrderServiceTests
         var loserOrderId = winner.OrderId == firstOrderId ? secondOrderId : firstOrderId;
         await using var verificationContext = CreateDbContext();
         Assert.Equal(3, await GetStockAsync(verificationContext, seed.FirstProductId));
-        var movement = Assert.Single(await verificationContext.StockMovements.ToListAsync());
+        var movement = Assert.Single(await OrderMovements(verificationContext).ToListAsync());
         Assert.Equal(winner.OrderId, movement.OrderId);
         Assert.Equal(7, movement.Quantity);
         Assert.Equal(StockMovementType.SaleOut, movement.Type);
@@ -78,7 +78,7 @@ public sealed partial class OrderServiceTests
         Assert.Equal(OrderStatus.Confirmed, await GetStatusAsync(verificationContext, orderId));
         Assert.Equal(6, await GetStockAsync(verificationContext, seed.FirstProductId));
         Assert.Equal(3, await GetStockAsync(verificationContext, seed.SecondProductId));
-        var movements = await verificationContext.StockMovements.ToListAsync();
+        var movements = await OrderMovements(verificationContext).ToListAsync();
         Assert.Equal(2, movements.Count);
         Assert.All(movements, movement => Assert.Equal(orderId, movement.OrderId));
     }
@@ -112,7 +112,7 @@ public sealed partial class OrderServiceTests
         await using var verificationContext = CreateDbContext();
         Assert.Equal(6, await GetStockAsync(verificationContext, seed.FirstProductId));
         Assert.Equal(3, await GetStockAsync(verificationContext, seed.SecondProductId));
-        Assert.Equal(4, await verificationContext.StockMovements.CountAsync());
+        Assert.Equal(4, await OrderMovements(verificationContext).CountAsync());
     }
 
     [Fact]
@@ -142,7 +142,7 @@ public sealed partial class OrderServiceTests
 
         await using var verificationContext = CreateDbContext();
         var status = await GetStatusAsync(verificationContext, orderId);
-        var movementCount = await verificationContext.StockMovements.CountAsync();
+        var movementCount = await OrderMovements(verificationContext).CountAsync();
         var stock = await GetStockAsync(verificationContext, seed.FirstProductId);
         if (confirmResult.IsSuccess)
         {
@@ -269,7 +269,7 @@ public sealed partial class OrderServiceTests
                 .ToList());
         Assert.Equal(10, await GetStockAsync(verificationContext, seed.FirstProductId));
         Assert.Equal(5, await GetStockAsync(verificationContext, seed.SecondProductId));
-        Assert.False(await verificationContext.StockMovements.AnyAsync());
+        Assert.False(await OrderMovements(verificationContext).AnyAsync());
     }
 
     private static Task<int> GetStockAsync(ApplicationDbContext dbContext, int productId)

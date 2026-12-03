@@ -13,7 +13,7 @@ internal sealed class CustomerService(
     ICustomerQueries customerQueries,
     ILogger<CustomerService> logger) : ICustomerService
 {
-    private const int MaximumNameLength = 150;
+    private const int MaximumNameLength = Customer.MaximumNameLength;
     private static readonly ContactInformationErrorCodes ContactErrorCodes = new(
         CustomerServiceErrorCodes.EmailTooLong,
         CustomerServiceErrorCodes.EmailInvalid,
@@ -67,13 +67,11 @@ internal sealed class CustomerService(
             return Rejected<CustomerResponse>("create", validationErrors);
         }
 
-        var customer = new Customer
-        {
-            Name = validatedInput.Name,
-            Email = validatedInput.Email,
-            Phone = validatedInput.Phone,
-            Address = validatedInput.Address
-        };
+        var customer = Customer.Create(
+            validatedInput.Name,
+            validatedInput.Email,
+            validatedInput.Phone,
+            validatedInput.Address);
 
         customers.Add(customer);
         await PersistChangesAsync("create", customer, cancellationToken);
@@ -101,10 +99,11 @@ internal sealed class CustomerService(
 
         var orderCount = await customers.CountOrdersAsync(customer.Id, cancellationToken);
 
-        customer.Name = validatedInput.Name;
-        customer.Email = validatedInput.Email;
-        customer.Phone = validatedInput.Phone;
-        customer.Address = validatedInput.Address;
+        customer.Update(
+            validatedInput.Name,
+            validatedInput.Email,
+            validatedInput.Phone,
+            validatedInput.Address);
 
         await PersistChangesAsync("update", customer, cancellationToken);
 

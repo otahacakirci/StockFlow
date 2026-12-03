@@ -31,15 +31,13 @@ internal sealed class ProductRepository(ApplicationDbContext dbContext)
         return DbContext.StockMovements.AnyAsync(movement => movement.ProductId == productId, cancellationToken);
     }
 
-    public async Task<IReadOnlyDictionary<int, decimal>> GetPricesAsync(
+    public async Task<IReadOnlyList<Product>> FindManyAsync(
         IReadOnlyCollection<int> productIds,
         CancellationToken cancellationToken)
     {
         return await DbContext.Products
-            .AsNoTracking()
             .Where(product => productIds.Contains(product.Id))
-            .Select(product => new { product.Id, product.Price })
-            .ToDictionaryAsync(product => product.Id, product => product.Price, cancellationToken);
+            .ToListAsync(cancellationToken);
     }
 
     public Task<IReadOnlyList<Product>> LockForUpdateAsync(

@@ -6,6 +6,7 @@ using Microsoft.Extensions.DependencyInjection;
 using StockFlow.Domain.Entities;
 using StockFlow.Infrastructure.Data;
 using StockFlow.Tests.Infrastructure;
+using static StockFlow.Tests.Infrastructure.TestEntities;
 
 namespace StockFlow.Tests.Integration;
 
@@ -89,7 +90,7 @@ public sealed class MvcConstraintRaceTests : MvcIntegrationTestBase
     public async Task CustomerDelete_WhenOrderRaceOccurs_Returns409()
     {
         var productId = await SeedProductAsync(await SeedCategoryAsync(), RacingSku);
-        var customerId = await SeedAsync(new Customer { Name = "Yarışan müşteri" }, customer => customer.Id);
+        var customerId = await SeedAsync(NewCustomer("Yarışan müşteri"), customer => customer.Id);
 
         var (status, html) = await PostDuringRaceAsync<Customer>(
             EntityState.Deleted,
@@ -104,7 +105,7 @@ public sealed class MvcConstraintRaceTests : MvcIntegrationTestBase
     public async Task SupplierDelete_WhenOrderRaceOccurs_Returns409()
     {
         var productId = await SeedProductAsync(await SeedCategoryAsync(), RacingSku);
-        var supplierId = await SeedAsync(new Supplier { CompanyName = "Yarışan tedarikçi" }, supplier => supplier.Id);
+        var supplierId = await SeedAsync(NewSupplier("Yarışan tedarikçi"), supplier => supplier.Id);
 
         var (status, html) = await PostDuringRaceAsync<Supplier>(
             EntityState.Deleted,
@@ -159,37 +160,29 @@ public sealed class MvcConstraintRaceTests : MvcIntegrationTestBase
 
     private Task<int> SeedCategoryAsync()
     {
-        return SeedAsync(new Category { Name = "Yarış kategorisi" }, category => category.Id);
+        return SeedAsync(NewCategory("Yarış kategorisi"), category => category.Id);
     }
 
     private Task<int> SeedProductAsync(int categoryId, string sku)
     {
         return SeedAsync(
-            new Product { Name = "Mevcut ürün", Sku = sku, Price = 5m, CategoryId = categoryId },
+            NewProduct(categoryId, name: "Mevcut ürün", sku: sku, price: 5m),
             product => product.Id);
     }
 
-    private Task<int> SeedOrderAsync(int productId, int? customerId, int? supplierId)
+    private async Task<int> SeedOrderAsync(int productId, int? customerId, int? supplierId)
     {
-        var order = new Order
-        {
-            OrderNumber = Guid.NewGuid().ToString("N"),
-            Type = supplierId.HasValue ? OrderType.Purchase : OrderType.Sale,
-            Status = OrderStatus.Draft,
-            TotalAmount = 5m,
-            SupplierId = supplierId,
-            Items = [new OrderItem { ProductId = productId, Quantity = 1, UnitPrice = 5m }]
-        };
-
-        if (customerId.HasValue)
-        {
-            order.CustomerId = customerId;
-        }
-        else if (!supplierId.HasValue)
-        {
-            order.Customer = new Customer { Name = "Yarış siparişi müşterisi" };
-        }
-
-        return SeedAsync(order, saved => saved.Id);
+        await using var scope = Factory.Services.CreateAsyncScope();
+        var dbContext = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+        var party = supplierId.HasValue
+            ? OrderParty.Purchase(await dbContext.Suppliers.SingleAsync(supplier => supplier.Id == supplierId.Value))
+            : OrderParty.Sale(customerId.HasValue
+                ? await dbContext.Customers.SingleAsync(customer => customer.Id == customerId.Value)
+                : NewCustomer("Yarış siparişi müşterisi"));
+        var product = await dbContext.Products.SingleAsync(candidate => candidate.Id == productId);
+        var order = NewDraft(party, DefaultDateUtc, (product, 1));
+        dbContext.Orders.Add(order);
+        await dbContext.SaveChangesAsync();
+        return order.Id;
     }
 }

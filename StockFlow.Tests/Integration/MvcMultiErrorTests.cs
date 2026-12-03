@@ -5,6 +5,7 @@ using Microsoft.Extensions.DependencyInjection;
 using StockFlow.Domain.Entities;
 using StockFlow.Infrastructure.Data;
 using StockFlow.Tests.Infrastructure;
+using static StockFlow.Tests.Infrastructure.TestEntities;
 
 namespace StockFlow.Tests.Integration;
 
@@ -87,7 +88,7 @@ public sealed class MvcMultiErrorTests : MvcIntegrationTestBase
     {
         await using var scope = Factory.Services.CreateAsyncScope();
         var dbContext = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
-        var category = new Category { Name = "Eksik stok kategorisi" };
+        var category = NewCategory("Eksik stok kategorisi");
         Product[] products =
         [
             CreateProduct(category, "Birinci eksik ürün", "SHORT-1", stock: 2),
@@ -102,20 +103,11 @@ public sealed class MvcMultiErrorTests : MvcIntegrationTestBase
             await dbContext.SaveChangesAsync();
         }
 
-        var order = new Order
-        {
-            OrderNumber = Guid.NewGuid().ToString("N"),
-            Type = OrderType.Sale,
-            Status = OrderStatus.Draft,
-            TotalAmount = 50m,
-            Customer = new Customer { Name = "Eksik stok müşterisi" },
-            Items =
-            [
-                new OrderItem { Product = products[0], Quantity = 5, UnitPrice = 5m },
-                new OrderItem { Product = products[1], Quantity = 4, UnitPrice = 5m },
-                new OrderItem { Product = products[2], Quantity = 1, UnitPrice = 5m }
-            ]
-        };
+        var order = NewSaleDraft(
+            NewCustomer("Eksik stok müşterisi"),
+            (products[0], 5),
+            (products[1], 4),
+            (products[2], 1));
         dbContext.Orders.Add(order);
         await dbContext.SaveChangesAsync();
         return order.Id;
@@ -123,22 +115,7 @@ public sealed class MvcMultiErrorTests : MvcIntegrationTestBase
 
     private static Product CreateProduct(Category category, string name, string sku, int stock)
     {
-        return new Product
-        {
-            Name = name,
-            Sku = sku,
-            Price = 5m,
-            StockQuantity = stock,
-            Category = category,
-            StockMovements =
-            [
-                new StockMovement
-                {
-                    Type = StockMovementType.OpeningBalance,
-                    Quantity = stock,
-                    Description = "Açılış."
-                }
-            ]
-        };
+        // Başlangıç stoğu Domain'de siparişsiz OpeningBalance hareketiyle birlikte yazılır.
+        return NewProduct(category, name: name, sku: sku, price: 5m, stockQuantity: stock);
     }
 }

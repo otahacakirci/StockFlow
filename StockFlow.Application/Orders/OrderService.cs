@@ -13,7 +13,7 @@ namespace StockFlow.Application.Orders;
 /// </summary>
 internal sealed class OrderService : IOrderService
 {
-    private const decimal MaximumDatabaseAmount = 9_999_999_999_999_999.99m;
+    private const decimal MaximumDatabaseAmount = MonetaryAmount.Maximum;
     private readonly IOrderRepository orders;
     private readonly IProductRepository products;
     private readonly ICustomerRepository customers;
@@ -155,7 +155,7 @@ internal sealed class OrderService : IOrderService
                 }
 
                 var validatedDraft = validation.Value!;
-                ApplyDraftUpdate(order, input, validatedDraft);
+                ApplyDraftUpdate(order, validatedDraft);
                 await orders.SaveChangesAsync(cancellationToken);
                 await transaction.CommitAsync(cancellationToken);
 
@@ -223,7 +223,9 @@ internal sealed class OrderService : IOrderService
                 }
 
                 var stockPlan = stockDecision.Plan!;
-                ApplyConfirmationPlan(order, persistedValidation.Value, stockPlan);
+                // Planner bütün yetersiz kalemleri tipli hata olarak raporladı; Domain aynı kuralı koruyarak stokları,
+                // hareketleri ve Confirmed durumunu birlikte uygular.
+                order.Confirm(timeProvider.GetUtcNow().UtcDateTime);
 
                 await orders.SaveChangesAsync(cancellationToken);
                 await transaction.CommitAsync(cancellationToken);
@@ -268,7 +270,7 @@ internal sealed class OrderService : IOrderService
                         cancellationToken);
                 }
 
-                order.Status = OrderStatus.Cancelled;
+                order.Cancel();
                 await orders.SaveChangesAsync(cancellationToken);
                 await transaction.CommitAsync(cancellationToken);
 
@@ -329,6 +331,7 @@ internal sealed class OrderService : IOrderService
                         cancellationToken);
                 }
 
+                order.EnsureDeletable();
                 await orders.LoadItemsAsync(order, cancellationToken);
                 orders.Remove(order);
                 await orders.SaveChangesAsync(cancellationToken);
@@ -404,7 +407,12 @@ internal sealed class OrderService : IOrderService
                 orderDate.Year,
                 cancellationToken);
             var orderNumber = OrderNumberFormat.Format(input.Type, orderDate.Year, sequence);
-            var order = CreateDraftOrder(input, validatedDraft, createdByUserId, orderNumber, orderDate);
+            var order = Order.CreateDraft(
+                validatedDraft.Party,
+                orderNumber,
+                orderDate,
+                createdByUserId,
+                validatedDraft.Items.Select(ToOrderLine));
 
             orders.Add(order);
             await PersistChangesAsync("create", order, cancellationToken);
@@ -419,84 +427,21 @@ internal sealed class OrderService : IOrderService
         }
     }
 
-    private static Order CreateDraftOrder(
-        OrderDraftRequest input,
-        ValidatedDraft validatedDraft,
-        string createdByUserId,
-        string orderNumber,
-        DateTime orderDate)
+    // Taraf ve kalemler Domain'de değişir: korunan kalemlerin fiyat snapshot'ı Order.ReplaceItems içinde kalır; FK'lar
+    // Restrict olduğundan çıkarılan kalemler açıkça silinmek üzere işaretlenir.
+    private void ApplyDraftUpdate(Order order, ValidatedDraft validatedDraft)
     {
-        var order = new Order
-        {
-            OrderNumber = orderNumber,
-            Status = OrderStatus.Draft,
-            OrderDate = orderDate,
-            TotalAmount = validatedDraft.TotalAmount,
-            CreatedByUserId = createdByUserId,
-            Items = validatedDraft.Items.Select(CreateOrderItem).ToList()
-        };
-
-        ApplyPartySelection(order, input);
-        return order;
-    }
-
-    private void ApplyDraftUpdate(
-        Order order,
-        OrderDraftRequest input,
-        ValidatedDraft validatedDraft)
-    {
-        SynchronizeDraftItems(order, validatedDraft.Items);
-        ApplyPartySelection(order, input);
-        order.TotalAmount = validatedDraft.TotalAmount;
-    }
-
-    // Eşleşen satırların UnitPrice değerine dokunmayarak mevcut sunucu snapshot'ını korur.
-    private void SynchronizeDraftItems(
-        Order order,
-        IReadOnlyList<ValidatedDraftItem> validatedItems)
-    {
-        var requestedProductIds = validatedItems
-            .Select(item => item.ProductId)
-            .ToHashSet();
-        var removedItems = order.Items
-            .Where(item => !requestedProductIds.Contains(item.ProductId))
-            .ToList();
-
+        order.ChangeParty(validatedDraft.Party);
+        var removedItems = order.ReplaceItems(validatedDraft.Items.Select(ToOrderLine));
         foreach (var removedItem in removedItems)
         {
-            order.Items.Remove(removedItem);
             orders.RemoveItem(removedItem);
         }
-
-        var existingItems = order.Items.ToDictionary(item => item.ProductId);
-        foreach (var validatedItem in validatedItems)
-        {
-            if (existingItems.TryGetValue(validatedItem.ProductId, out var existingItem))
-            {
-                existingItem.Quantity = validatedItem.Quantity;
-            }
-            else
-            {
-                order.Items.Add(CreateOrderItem(validatedItem));
-            }
-        }
     }
 
-    private static void ApplyPartySelection(Order order, OrderDraftRequest input)
+    private static OrderLine ToOrderLine(ValidatedDraftItem item)
     {
-        order.Type = input.Type;
-        order.CustomerId = input.Type == OrderType.Sale ? input.CustomerId : null;
-        order.SupplierId = input.Type == OrderType.Purchase ? input.SupplierId : null;
-    }
-
-    private static OrderItem CreateOrderItem(ValidatedDraftItem item)
-    {
-        return new OrderItem
-        {
-            ProductId = item.ProductId,
-            Quantity = item.Quantity,
-            UnitPrice = item.UnitPrice
-        };
+        return new OrderLine(item.Product, item.Quantity);
     }
 
     private static OrderStockConfirmationItem ToStockConfirmationItem(OrderItem item)
@@ -538,45 +483,6 @@ internal sealed class OrderService : IOrderService
             ServiceErrorCategory.BusinessRule,
             failure.ErrorCode,
             $"{failure.ProductName} (SKU: {failure.Sku}) için {reason}: istenen {failure.RequestedQuantity}, mevcut {failure.AvailableQuantity}.");
-    }
-
-    // Yalnız bütün stok satırları planlandıktan sonra tracked entity mutation'ını başlatır.
-    private void ApplyConfirmationPlan(
-        Order order,
-        decimal totalAmount,
-        OrderStockConfirmationPlan stockPlan)
-    {
-        var movementDate = timeProvider.GetUtcNow().UtcDateTime;
-
-        foreach (var item in order.Items)
-        {
-            item.Product.StockQuantity = stockPlan.NewStockQuantities[item.ProductId];
-            orders.AddStockMovement(CreateStockMovement(
-                order,
-                item,
-                stockPlan.MovementType,
-                movementDate));
-        }
-
-        order.TotalAmount = totalAmount;
-        order.Status = OrderStatus.Confirmed;
-    }
-
-    private static StockMovement CreateStockMovement(
-        Order order,
-        OrderItem item,
-        StockMovementType movementType,
-        DateTime movementDate)
-    {
-        return new StockMovement
-        {
-            OrderId = order.Id,
-            ProductId = item.ProductId,
-            Type = movementType,
-            Quantity = item.Quantity,
-            Description = BuildMovementDescription(order.OrderNumber, movementType),
-            MovementDate = movementDate
-        };
     }
 
     private void LogCommittedStockMovements(Order order, StockMovementType movementType)
@@ -621,17 +527,18 @@ internal sealed class OrderService : IOrderService
         }
 
         var referenceErrors = new List<ServiceError>();
-        var partyError = await ValidateInputPartyExistsAsync(input, cancellationToken);
-        if (partyError is not null)
+        var party = await FindInputPartyAsync(input, cancellationToken);
+        if (party is null)
         {
-            referenceErrors.Add(partyError);
+            referenceErrors.Add(InputPartyNotFoundError(input));
         }
 
         var productIds = input.Items.Select(item => item.ProductId).ToList();
-        var prices = await products.GetPricesAsync(productIds, cancellationToken);
+        var foundProducts = (await products.FindManyAsync(productIds, cancellationToken))
+            .ToDictionary(product => product.Id);
         for (var index = 0; index < productIds.Count; index++)
         {
-            if (!prices.ContainsKey(productIds[index]))
+            if (!foundProducts.ContainsKey(productIds[index]))
             {
                 referenceErrors.Add(CreateError(
                     ServiceErrorCategory.NotFound,
@@ -646,7 +553,7 @@ internal sealed class OrderService : IOrderService
             return ServiceResult<ValidatedDraft>.Failure(referenceErrors);
         }
 
-        return ValidatePricesAndBuildDraft(input.Items, prices, existingPrices);
+        return ValidatePricesAndBuildDraft(party!, input.Items, foundProducts, existingPrices);
     }
 
     // Veritabanına gitmeden belirlenebilen bütün alan hatalarını birlikte toplar (NFR-ERR-06).
@@ -757,8 +664,9 @@ internal sealed class OrderService : IOrderService
 
     // Mevcut satırda snapshot'ı, yeni satırda güncel ürün fiyatını seçerken toplam sınırını da doğrular.
     private static ServiceResult<ValidatedDraft> ValidatePricesAndBuildDraft(
+        OrderParty party,
         IReadOnlyList<OrderItemRequest> inputItems,
-        IReadOnlyDictionary<int, decimal> currentPrices,
+        IReadOnlyDictionary<int, Product> currentProducts,
         IReadOnlyDictionary<int, decimal>? existingPrices)
     {
         var validatedItems = new List<ValidatedDraftItem>(inputItems.Count);
@@ -766,7 +674,8 @@ internal sealed class OrderService : IOrderService
 
         foreach (var inputItem in inputItems)
         {
-            var currentPrice = currentPrices[inputItem.ProductId];
+            var product = currentProducts[inputItem.ProductId];
+            var currentPrice = product.Price;
             if (currentPrice <= 0)
             {
                 return DraftFailure(
@@ -797,32 +706,38 @@ internal sealed class OrderService : IOrderService
             }
 
             validatedItems.Add(new ValidatedDraftItem(
-                inputItem.ProductId,
+                product,
                 inputItem.Quantity,
                 unitPrice));
         }
 
-        return ServiceResult<ValidatedDraft>.Success(new ValidatedDraft(validatedItems, totalAmount));
+        return ServiceResult<ValidatedDraft>.Success(new ValidatedDraft(party, validatedItems, totalAmount));
     }
 
-    // Taraf alanlarının biçimi ValidateInputPartyShape ile doğrulandıktan sonra kaydın varlığını denetler.
-    private async Task<ServiceError?> ValidateInputPartyExistsAsync(
+    // Taraf alanlarının biçimi ValidateInputPartyShape ile doğrulandıktan sonra kaydı okur; Domain'in tür ile taraf
+    // eşleşmesini yapısal olarak koruyan OrderParty değerini döner, kayıt yoksa null.
+    private async Task<OrderParty?> FindInputPartyAsync(
         OrderDraftRequest input,
         CancellationToken cancellationToken)
     {
         if (input.Type == OrderType.Sale)
         {
-            return await customers.ExistsAsync(input.CustomerId!.Value, cancellationToken)
-                ? null
-                : CreateError(
-                    ServiceErrorCategory.NotFound,
-                    CustomerServiceErrorCodes.CustomerNotFound,
-                    "Sipariş için seçilen müşteri bulunamadı.",
-                    nameof(OrderDraftRequest.CustomerId));
+            var customer = await customers.FindAsync(input.CustomerId!.Value, cancellationToken);
+            return customer is null ? null : OrderParty.Sale(customer);
         }
 
-        return await suppliers.ExistsAsync(input.SupplierId!.Value, cancellationToken)
-            ? null
+        var supplier = await suppliers.FindAsync(input.SupplierId!.Value, cancellationToken);
+        return supplier is null ? null : OrderParty.Purchase(supplier);
+    }
+
+    private static ServiceError InputPartyNotFoundError(OrderDraftRequest input)
+    {
+        return input.Type == OrderType.Sale
+            ? CreateError(
+                ServiceErrorCategory.NotFound,
+                CustomerServiceErrorCodes.CustomerNotFound,
+                "Sipariş için seçilen müşteri bulunamadı.",
+                nameof(OrderDraftRequest.CustomerId))
             : CreateError(
                 ServiceErrorCategory.NotFound,
                 SupplierServiceErrorCodes.SupplierNotFound,
@@ -895,7 +810,7 @@ internal sealed class OrderService : IOrderService
     }
 
     private static ServiceResult<decimal> CalculatePersistedDraftTotal(
-        ICollection<OrderItem> items)
+        IReadOnlyCollection<OrderItem> items)
     {
         var itemError = ValidatePersistedItems(items);
         if (itemError is not null)
@@ -917,7 +832,7 @@ internal sealed class OrderService : IOrderService
         return ServiceResult<decimal>.Success(totalAmount);
     }
 
-    private static ServiceError? ValidatePersistedItems(ICollection<OrderItem> items)
+    private static ServiceError? ValidatePersistedItems(IReadOnlyCollection<OrderItem> items)
     {
         if (items.Count == 0)
         {
@@ -989,17 +904,6 @@ internal sealed class OrderService : IOrderService
         {
             return false;
         }
-    }
-
-    private static string BuildMovementDescription(
-        string orderNumber,
-        StockMovementType movementType)
-    {
-        var movementName = movementType == StockMovementType.PurchaseIn
-            ? "satın alma stok girişi"
-            : "satış stok çıkışı";
-
-        return $"Sipariş {orderNumber}: {movementName}.";
     }
 
     private static OrderMutationResult ToMutationResult(Order order)
@@ -1111,9 +1015,10 @@ internal sealed class OrderService : IOrderService
         }
     }
 
-    private sealed record ValidatedDraftItem(int ProductId, int Quantity, decimal UnitPrice);
+    private sealed record ValidatedDraftItem(Product Product, int Quantity, decimal UnitPrice);
 
     private sealed record ValidatedDraft(
+        OrderParty Party,
         IReadOnlyList<ValidatedDraftItem> Items,
         decimal TotalAmount);
 }

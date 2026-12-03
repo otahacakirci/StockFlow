@@ -8,9 +8,9 @@ namespace StockFlow.Application.Common;
 /// </summary>
 internal static class ContactInformationPolicy
 {
-    private const int MaximumEmailLength = 256;
-    private const int MaximumPhoneLength = 32;
-    private const int MaximumAddressLength = 500;
+    private const int MaximumEmailLength = ContactInformationLimits.MaximumEmailLength;
+    private const int MaximumPhoneLength = ContactInformationLimits.MaximumPhoneLength;
+    private const int MaximumAddressLength = ContactInformationLimits.MaximumAddressLength;
     private static readonly EmailAddressAttribute EmailValidator = new();
     private static readonly PhoneAttribute PhoneValidator = new();
 

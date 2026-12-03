@@ -188,7 +188,7 @@ public sealed partial class OrderServiceTests
         Assert.Equal(
             [(OrderType.Sale, 2026, saleCount), (OrderType.Purchase, 2026, purchaseCount)],
             await LoadCountersAsync(verificationContext));
-        Assert.False(await verificationContext.StockMovements.AnyAsync());
+        Assert.False(await OrderMovements(verificationContext).AnyAsync());
     }
 
     private static async Task<List<(OrderType Type, int Year, int LastValue)>> LoadCountersAsync(
