@@ -1,5 +1,5 @@
 using System.Reflection;
-using StockFlow.ViewModels.Orders;
+using StockFlow.Web.ViewModels.Orders;
 
 namespace StockFlow.Tests.ViewModels;
 
@@ -9,12 +9,20 @@ namespace StockFlow.Tests.ViewModels;
 /// </summary>
 public sealed class ViewModelTimestampTypeTests
 {
+    private const string ViewModelNamespace = "StockFlow.Web.ViewModels";
+
     [Fact]
     public void ViewModels_DoNotExposeOffsetlessDateTime()
     {
-        var offsetless = typeof(OrderListItemViewModel).Assembly
+        // Namespace taşınırsa filtre boş kalıp testi sessizce geçirmesin.
+        Assert.StartsWith(ViewModelNamespace, typeof(OrderListItemViewModel).Namespace);
+        var viewModelTypes = typeof(OrderListItemViewModel).Assembly
             .GetTypes()
-            .Where(type => type.Namespace?.StartsWith("StockFlow.ViewModels", StringComparison.Ordinal) == true)
+            .Where(type => type.Namespace?.StartsWith(ViewModelNamespace, StringComparison.Ordinal) == true)
+            .ToList();
+        Assert.NotEmpty(viewModelTypes);
+
+        var offsetless = viewModelTypes
             .SelectMany(type => type.GetProperties(BindingFlags.Public | BindingFlags.Instance))
             .Where(property =>
                 (Nullable.GetUnderlyingType(property.PropertyType) ?? property.PropertyType) == typeof(DateTime))

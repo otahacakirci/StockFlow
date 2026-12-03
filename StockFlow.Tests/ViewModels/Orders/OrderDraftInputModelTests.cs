@@ -1,6 +1,6 @@
 using System.ComponentModel.DataAnnotations;
-using StockFlow.Entities;
-using StockFlow.ViewModels.Orders;
+using StockFlow.Domain.Entities;
+using StockFlow.Web.ViewModels.Orders;
 
 namespace StockFlow.Tests.ViewModels.Orders;
 

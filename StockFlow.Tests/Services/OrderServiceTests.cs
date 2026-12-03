@@ -1,13 +1,14 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.Extensions.Logging.Abstractions;
-using StockFlow.Data;
-using StockFlow.Entities;
-using StockFlow.Services.Common;
-using StockFlow.Services.Orders;
-using StockFlow.Services.Products;
+using StockFlow.Application.Common;
+using StockFlow.Domain.Entities;
+using StockFlow.Infrastructure.Data;
+using StockFlow.Infrastructure.Identity;
 using StockFlow.Tests.Infrastructure;
-using StockFlow.ViewModels.Orders;
+using StockFlow.Web.Services.Orders;
+using StockFlow.Web.Services.Products;
+using StockFlow.Web.ViewModels.Orders;
 
 namespace StockFlow.Tests.Services;
 

@@ -1,8 +1,8 @@
-using StockFlow.Services.Categories;
-using StockFlow.Services.Customers;
-using StockFlow.Services.Orders;
-using StockFlow.Services.Products;
-using StockFlow.Services.Suppliers;
+using StockFlow.Web.Services.Categories;
+using StockFlow.Web.Services.Customers;
+using StockFlow.Web.Services.Orders;
+using StockFlow.Web.Services.Products;
+using StockFlow.Web.Services.Suppliers;
 
 namespace StockFlow.Tests.Services.Common;
 

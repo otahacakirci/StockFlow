@@ -2,8 +2,8 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.FileProviders;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging.Abstractions;
-using StockFlow.Data;
-using StockFlow.Options;
+using StockFlow.Infrastructure.Data;
+using StockFlow.Infrastructure.Options;
 
 namespace StockFlow.Tests.Data;
 

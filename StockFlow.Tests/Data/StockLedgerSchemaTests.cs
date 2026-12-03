@@ -2,8 +2,8 @@ using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Migrations;
-using StockFlow.Data;
-using StockFlow.Entities;
+using StockFlow.Domain.Entities;
+using StockFlow.Infrastructure.Data;
 using StockFlow.Tests.Infrastructure;
 
 namespace StockFlow.Tests.Data;

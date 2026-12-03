@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- ARCH-05: Application ASP.NET Core MVC ve EF Core'a bağımlı olmaz. -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\StockFlow.Domain\StockFlow.Domain.csproj" />
+  </ItemGroup>
+
+</Project>

@@ -2,13 +2,13 @@ using System.Data.Common;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.Extensions.Logging.Abstractions;
-using StockFlow.Data;
-using StockFlow.Entities;
-using StockFlow.Services.Categories;
-using StockFlow.Services.Common;
-using StockFlow.Services.Products;
+using StockFlow.Application.Common;
+using StockFlow.Domain.Entities;
+using StockFlow.Infrastructure.Data;
 using StockFlow.Tests.Infrastructure;
-using StockFlow.ViewModels.Products;
+using StockFlow.Web.Services.Categories;
+using StockFlow.Web.Services.Products;
+using StockFlow.Web.ViewModels.Products;
 
 namespace StockFlow.Tests.Services;
 

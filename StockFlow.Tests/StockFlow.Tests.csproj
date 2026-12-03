@@ -19,7 +19,10 @@
   </ItemGroup>
 
   <ItemGroup>
-    <ProjectReference Include="..\StockFlow\StockFlow.csproj" />
+    <ProjectReference Include="..\StockFlow.Domain\StockFlow.Domain.csproj" />
+    <ProjectReference Include="..\StockFlow.Application\StockFlow.Application.csproj" />
+    <ProjectReference Include="..\StockFlow.Infrastructure\StockFlow.Infrastructure.csproj" />
+    <ProjectReference Include="..\StockFlow.Web\StockFlow.Web.csproj" />
   </ItemGroup>
 
   <ItemGroup>

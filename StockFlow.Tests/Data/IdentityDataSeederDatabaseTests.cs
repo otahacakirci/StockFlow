@@ -2,10 +2,10 @@ using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
-using StockFlow.Data;
-using StockFlow.Entities;
-using StockFlow.Options;
-using StockFlow.Security;
+using StockFlow.Application.Security;
+using StockFlow.Infrastructure.Data;
+using StockFlow.Infrastructure.Identity;
+using StockFlow.Infrastructure.Options;
 using StockFlow.Tests.Infrastructure;
 
 namespace StockFlow.Tests.Data;

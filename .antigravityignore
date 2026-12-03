@@ -34,11 +34,11 @@ coverage-*/
 *.log
 
 # Üçüncü taraf istemci kütüphaneleri (vendor)
-StockFlow/wwwroot/lib/
+StockFlow.Web/wwwroot/lib/
 
 # Üretilmiş migration meta verisi (şema özeti için docs/ARCHITECTURE.md §4)
-StockFlow/Data/Migrations/*.Designer.cs
-StockFlow/ApplicationDbContext.dgml
+StockFlow.Infrastructure/Data/Migrations/*.Designer.cs
+**/ApplicationDbContext.dgml
 
 # İşletim sistemi artıkları
 .DS_Store

@@ -1,5 +1,5 @@
 using System.ComponentModel.DataAnnotations;
-using StockFlow.ViewModels.Categories;
+using StockFlow.Web.ViewModels.Categories;
 
 namespace StockFlow.Tests.ViewModels.Categories;
 
