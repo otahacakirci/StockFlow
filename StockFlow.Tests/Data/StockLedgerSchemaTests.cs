@@ -5,6 +5,7 @@ using Microsoft.EntityFrameworkCore.Migrations;
 using StockFlow.Domain.Entities;
 using StockFlow.Infrastructure.Data;
 using StockFlow.Tests.Infrastructure;
+using static StockFlow.Tests.Infrastructure.TestEntities;
 
 namespace StockFlow.Tests.Data;
 
@@ -38,7 +39,7 @@ public sealed class StockLedgerSchemaTests : SqlServerDatabaseTestBase
         await InsertMovementAsync(productId, requiresOrder ? orderId : null, type);
 
         // Ters biçim CHECK ile reddedilir.
-        var exception = await Assert.ThrowsAsync<DbUpdateException>(() =>
+        var exception = await Assert.ThrowsAsync<SqlException>(() =>
             InsertMovementAsync(productId, requiresOrder ? null : orderId, type));
         Assert.Equal(OrderReferenceConstraint, SqlServerConstraintViolation.FindConstraintName(exception));
 
@@ -54,7 +55,7 @@ public sealed class StockLedgerSchemaTests : SqlServerDatabaseTestBase
         // Tanımsız tür iki CHECK'i birden ihlal eder; SQL Server hangisini raporlarsa raporlasın kayıt reddedilir.
         foreach (var candidateOrderId in new int?[] { null, orderId })
         {
-            var exception = await Assert.ThrowsAsync<DbUpdateException>(() =>
+            var exception = await Assert.ThrowsAsync<SqlException>(() =>
                 InsertMovementAsync(productId, candidateOrderId, (StockMovementType)10));
             Assert.Contains(
                 SqlServerConstraintViolation.FindConstraintName(exception),
@@ -198,24 +199,10 @@ public sealed class StockLedgerSchemaTests : SqlServerDatabaseTestBase
     private async Task<(int ProductId, int OrderId)> SeedProductAndOrderAsync()
     {
         await using var dbContext = CreateDbContext();
-        var product = new Product
-        {
-            Name = "Ledger Product",
-            Sku = "LEDGER-SCHEMA",
-            Price = 1.00m,
-            StockQuantity = 0,
-            MinimumStockQuantity = 0,
-            Category = new Category { Name = "Ledger" }
-        };
-        var order = new Order
-        {
-            OrderNumber = Guid.NewGuid().ToString("N"),
-            Type = OrderType.Purchase,
-            Status = OrderStatus.Confirmed,
-            OrderDate = DateTime.UtcNow,
-            TotalAmount = 1.00m,
-            Supplier = new Supplier { CompanyName = "Ledger Supplier" }
-        };
+        // Sipariş Draft kalır: CHECK kısıtı yalnız sipariş bağının biçimine bakar ve test satırlarını Domain değil
+        // ham SQL yazar; onay hareketi tabloya eklenmez.
+        var product = NewProduct(NewCategory("Ledger"), name: "Ledger Product", sku: "LEDGER-SCHEMA", price: 1.00m);
+        var order = NewPurchaseDraft(NewSupplier("Ledger Supplier"), (product, 1));
         dbContext.AddRange(product, order);
         await dbContext.SaveChangesAsync();
         return (product.Id, order.Id);
@@ -223,17 +210,16 @@ public sealed class StockLedgerSchemaTests : SqlServerDatabaseTestBase
 
     private async Task InsertMovementAsync(int productId, int? orderId, StockMovementType type)
     {
+        // Domain ters biçimi ve tanımsız türü zaten reddeder; kısıtın kendisini denemek için satır ham SQL ile yazılır.
         await using var dbContext = CreateDbContext();
-        dbContext.StockMovements.Add(new StockMovement
-        {
-            ProductId = productId,
-            OrderId = orderId,
-            Type = type,
-            Quantity = 1,
-            Description = "Ledger schema test",
-            MovementDate = DateTime.UtcNow
-        });
-        await dbContext.SaveChangesAsync();
+        await RawStockMovements.InsertAsync(
+            dbContext,
+            productId,
+            orderId,
+            type,
+            quantity: 1,
+            "Ledger schema test",
+            DefaultDateUtc);
     }
 
     private static SqlException? FindSqlException(Exception exception)

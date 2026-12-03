@@ -1,10 +1,31 @@
 namespace StockFlow.Domain.Entities;
 
+/// <summary>Ürün kategorisi; ad kırpılmış, zorunlu ve en fazla <see cref="MaximumNameLength"/> karakterdir.</summary>
 public class Category
 {
-    public int Id { get; set; }
+    public const int MaximumNameLength = 100;
 
-    public string Name { get; set; } = string.Empty;
+    private readonly List<Product> products = [];
 
-    public ICollection<Product> Products { get; set; } = new List<Product>();
+    private Category()
+    {
+    }
+
+    public int Id { get; private set; }
+
+    public string Name { get; private set; } = string.Empty;
+
+    public IReadOnlyCollection<Product> Products => products;
+
+    public static Category Create(string name)
+    {
+        var category = new Category();
+        category.Rename(name);
+        return category;
+    }
+
+    public void Rename(string name)
+    {
+        Name = DomainGuard.RequiredText(name, MaximumNameLength, nameof(Name));
+    }
 }

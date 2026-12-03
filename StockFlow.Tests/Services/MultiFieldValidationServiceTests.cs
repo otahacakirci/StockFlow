@@ -209,13 +209,11 @@ public sealed class MultiFieldValidationServiceTests : SqlServerDatabaseTestBase
     private async Task<(int CategoryId, int ProductId, string Sku)> SeedAsync()
     {
         await using var dbContext = CreateDbContext();
-        var product = new Product
-        {
-            Name = "Mevcut ürün",
-            Sku = "MULTI-SKU",
-            Price = 5m,
-            Category = new Category { Name = "Kategori" }
-        };
+        var product = TestEntities.NewProduct(
+            Category.Create("Kategori"),
+            name: "Mevcut ürün",
+            sku: "MULTI-SKU",
+            price: 5m);
         dbContext.Products.Add(product);
         dbContext.Users.Add(new ApplicationUser
         {

@@ -73,6 +73,31 @@ public sealed class ArchitectureTests
     }
 
     [Fact]
+    public void DomainEntities_ExposeNoPublicSettersOrParameterlessConstructors()
+    {
+        // ARCH-04, AC-22: entity durumu yalnız factory ve davranış metotlarıyla değişir; EF Core private kurucu ve
+        // private setter'ları kullanır. init erişimcisi de dışarıdan yazım sayılır.
+        var entityTypes = DomainAssembly.GetExportedTypes()
+            .Where(type => type.Namespace == typeof(Order).Namespace)
+            .Where(type => type.IsClass && !(type.IsAbstract && type.IsSealed))
+            .ToList();
+        Assert.Contains(typeof(Order), entityTypes);
+        Assert.Contains(typeof(Product), entityTypes);
+        Assert.Contains(typeof(StockMovement), entityTypes);
+
+        var violations = entityTypes
+            .SelectMany(type => type.GetProperties(BindingFlags.Public | BindingFlags.Instance)
+                .Where(property => property.SetMethod is { IsPublic: true } or { IsFamilyOrAssembly: true })
+                .Select(property => $"{type.Name}.{property.Name} setter"))
+            .Concat(entityTypes
+                .Where(type => type.GetConstructor(Type.EmptyTypes) is { IsPublic: true })
+                .Select(type => $"{type.Name} public parameterless constructor"))
+            .ToList();
+
+        Assert.True(violations.Count == 0, string.Join(Environment.NewLine, violations));
+    }
+
+    [Fact]
     public void Domain_ReferencesOnlyBaseClassLibraryAssemblies()
     {
         var nonFrameworkReferences = DomainAssembly.GetReferencedAssemblies()

@@ -13,7 +13,7 @@ internal sealed class SupplierService(
     ISupplierQueries supplierQueries,
     ILogger<SupplierService> logger) : ISupplierService
 {
-    private const int MaximumCompanyNameLength = 200;
+    private const int MaximumCompanyNameLength = Supplier.MaximumCompanyNameLength;
     private static readonly ContactInformationErrorCodes ContactErrorCodes = new(
         SupplierServiceErrorCodes.EmailTooLong,
         SupplierServiceErrorCodes.EmailInvalid,
@@ -67,13 +67,11 @@ internal sealed class SupplierService(
             return Rejected<SupplierResponse>("create", validationErrors);
         }
 
-        var supplier = new Supplier
-        {
-            CompanyName = validatedInput.CompanyName,
-            Email = validatedInput.Email,
-            Phone = validatedInput.Phone,
-            Address = validatedInput.Address
-        };
+        var supplier = Supplier.Create(
+            validatedInput.CompanyName,
+            validatedInput.Email,
+            validatedInput.Phone,
+            validatedInput.Address);
 
         suppliers.Add(supplier);
         await PersistChangesAsync("create", supplier, cancellationToken);
@@ -101,10 +99,11 @@ internal sealed class SupplierService(
 
         var orderCount = await suppliers.CountOrdersAsync(supplier.Id, cancellationToken);
 
-        supplier.CompanyName = validatedInput.CompanyName;
-        supplier.Email = validatedInput.Email;
-        supplier.Phone = validatedInput.Phone;
-        supplier.Address = validatedInput.Address;
+        supplier.Update(
+            validatedInput.CompanyName,
+            validatedInput.Email,
+            validatedInput.Phone,
+            validatedInput.Address);
 
         await PersistChangesAsync("update", supplier, cancellationToken);
 

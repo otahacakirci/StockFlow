@@ -8,6 +8,7 @@ using StockFlow.Domain.Entities;
 using StockFlow.Infrastructure.Data;
 using StockFlow.Infrastructure.Identity;
 using StockFlow.Tests.Infrastructure;
+using static StockFlow.Tests.Infrastructure.TestEntities;
 
 namespace StockFlow.Tests.Services;
 
@@ -66,7 +67,7 @@ public sealed partial class OrderServiceTests : SqlServerDatabaseTestBase
         Assert.Equal(7.25m, Assert.Single(purchaseOrder.Items).UnitPrice);
         Assert.Equal(10, products.Single(product => product.Id == seed.FirstProductId).StockQuantity);
         Assert.Equal(5, products.Single(product => product.Id == seed.SecondProductId).StockQuantity);
-        Assert.Empty(await verificationContext.StockMovements.ToListAsync());
+        Assert.Empty(await OrderMovements(verificationContext).ToListAsync());
     }
 
     [Fact]
@@ -82,7 +83,7 @@ public sealed partial class OrderServiceTests : SqlServerDatabaseTestBase
         {
             var firstProduct = await priceContext.Products.FindAsync(seed.FirstProductId);
             Assert.NotNull(firstProduct);
-            firstProduct.Price = 99.00m;
+            SetPrice(firstProduct, 99.00m);
             await priceContext.SaveChangesAsync();
         }
 
@@ -117,7 +118,7 @@ public sealed partial class OrderServiceTests : SqlServerDatabaseTestBase
             3.00m,
             order.Items.Single(item => item.ProductId == seed.ThirdProductId).UnitPrice);
         Assert.DoesNotContain(order.Items, item => item.ProductId == seed.SecondProductId);
-        Assert.Empty(await verificationContext.StockMovements.ToListAsync());
+        Assert.Empty(await OrderMovements(verificationContext).ToListAsync());
         var stocks = await verificationContext.Products
             .OrderBy(product => product.Id)
             .Select(product => product.StockQuantity)
@@ -215,7 +216,7 @@ public sealed partial class OrderServiceTests : SqlServerDatabaseTestBase
         Assert.Equal(OrderStatus.Draft, order.Status);
         Assert.Equal(10, products.Single(product => product.Id == seed.FirstProductId).StockQuantity);
         Assert.Equal(1, products.Single(product => product.Id == seed.SecondProductId).StockQuantity);
-        Assert.False(await verificationContext.StockMovements.AnyAsync());
+        Assert.False(await OrderMovements(verificationContext).AnyAsync());
     }
 
     [Fact]
@@ -255,7 +256,7 @@ public sealed partial class OrderServiceTests : SqlServerDatabaseTestBase
 
         Assert.Equal(OrderStatus.Draft, order.Status);
         Assert.Equal([10, 1, 8], stocks);
-        Assert.False(await verificationContext.StockMovements.AnyAsync());
+        Assert.False(await OrderMovements(verificationContext).AnyAsync());
     }
 
     [Fact]
@@ -282,7 +283,7 @@ public sealed partial class OrderServiceTests : SqlServerDatabaseTestBase
         Assert.Equal(OrderStatus.Draft, order.Status);
         Assert.Equal(10, products.Single(product => product.Id == seed.FirstProductId).StockQuantity);
         Assert.Equal(5, products.Single(product => product.Id == seed.SecondProductId).StockQuantity);
-        Assert.False(await verificationContext.StockMovements.AnyAsync());
+        Assert.False(await OrderMovements(verificationContext).AnyAsync());
     }
 
     [Fact]
@@ -330,7 +331,7 @@ public sealed partial class OrderServiceTests : SqlServerDatabaseTestBase
                 .Where(product => product.Id == seed.FirstProductId)
                 .Select(product => product.StockQuantity)
                 .SingleAsync());
-        Assert.False(await verificationContext.StockMovements.AnyAsync());
+        Assert.False(await OrderMovements(verificationContext).AnyAsync());
     }
 
     [Fact]
@@ -386,7 +387,7 @@ public sealed partial class OrderServiceTests : SqlServerDatabaseTestBase
         await using var verificationContext = CreateDbContext();
         Assert.False(await verificationContext.Orders.AnyAsync(order => order.Id == orderId));
         Assert.False(await verificationContext.OrderItems.AnyAsync(item => item.OrderId == orderId));
-        Assert.False(await verificationContext.StockMovements.AnyAsync());
+        Assert.False(await OrderMovements(verificationContext).AnyAsync());
         var stocks = await verificationContext.Products
             .OrderBy(product => product.Id)
             .Select(product => product.StockQuantity)
@@ -404,16 +405,15 @@ public sealed partial class OrderServiceTests : SqlServerDatabaseTestBase
 
         await using (var historyContext = CreateDbContext())
         {
-            historyContext.StockMovements.Add(new StockMovement
-            {
-                OrderId = orderId,
-                ProductId = seed.FirstProductId,
-                Type = StockMovementType.SaleOut,
-                Quantity = 2,
-                Description = "Test hareket geçmişi.",
-                MovementDate = FixedUtcNow.UtcDateTime
-            });
-            await historyContext.SaveChangesAsync();
+            // Domain bir Draft'a hareket yazmaz; savunma kontrolünü denemek için bozuk geçmiş ham SQL ile kurulur.
+            await RawStockMovements.InsertAsync(
+                historyContext,
+                seed.FirstProductId,
+                orderId,
+                StockMovementType.SaleOut,
+                quantity: 2,
+                "Test hareket geçmişi.",
+                FixedUtcNow.UtcDateTime);
         }
 
         await using (var deleteContext = CreateDbContext())
@@ -486,36 +486,30 @@ public sealed partial class OrderServiceTests : SqlServerDatabaseTestBase
     private async Task<SeedData> SeedAsync(int secondProductStock = 5)
     {
         await using var dbContext = CreateDbContext();
-        var category = new Category { Name = "Service Test Category" };
-        var customer = new Customer { Name = "Service Test Customer" };
-        var supplier = new Supplier { CompanyName = "Service Test Supplier" };
-        var firstProduct = new Product
-        {
-            Name = "First Product",
-            Sku = $"FIRST-{Guid.NewGuid():N}",
-            Price = 12.50m,
-            StockQuantity = 10,
-            MinimumStockQuantity = 2,
-            Category = category
-        };
-        var secondProduct = new Product
-        {
-            Name = "Second Product",
-            Sku = $"SECOND-{Guid.NewGuid():N}",
-            Price = 7.25m,
-            StockQuantity = secondProductStock,
-            MinimumStockQuantity = 1,
-            Category = category
-        };
-        var thirdProduct = new Product
-        {
-            Name = "Third Product",
-            Sku = $"THIRD-{Guid.NewGuid():N}",
-            Price = 3.00m,
-            StockQuantity = 8,
-            MinimumStockQuantity = 1,
-            Category = category
-        };
+        var category = NewCategory("Service Test Category");
+        var customer = NewCustomer("Service Test Customer");
+        var supplier = NewSupplier("Service Test Supplier");
+        var firstProduct = NewProduct(
+            category,
+            name: "First Product",
+            sku: $"FIRST-{Guid.NewGuid():N}",
+            price: 12.50m,
+            stockQuantity: 10,
+            minimumStockQuantity: 2);
+        var secondProduct = NewProduct(
+            category,
+            name: "Second Product",
+            sku: $"SECOND-{Guid.NewGuid():N}",
+            price: 7.25m,
+            stockQuantity: secondProductStock,
+            minimumStockQuantity: 1);
+        var thirdProduct = NewProduct(
+            category,
+            name: "Third Product",
+            sku: $"THIRD-{Guid.NewGuid():N}",
+            price: 3.00m,
+            stockQuantity: 8,
+            minimumStockQuantity: 1);
         var user = new ApplicationUser
         {
             Id = CreatorUserId,
@@ -537,6 +531,15 @@ public sealed partial class OrderServiceTests : SqlServerDatabaseTestBase
             firstProduct.Id,
             secondProduct.Id,
             thirdProduct.Id);
+    }
+
+    /// <summary>
+    /// Siparişe bağlı hareketler. Seed ürünlerinin başlangıç stoğu siparişsiz <c>OpeningBalance</c> olarak yazıldığından
+    /// sipariş akışının yazdığı (veya yazmadığı) hareketler bu filtreyle doğrulanır.
+    /// </summary>
+    private static IQueryable<StockMovement> OrderMovements(ApplicationDbContext dbContext)
+    {
+        return dbContext.StockMovements.Where(movement => movement.OrderId != null);
     }
 
     private async Task<int> CreateDraftAsync(OrderDraftRequest input)

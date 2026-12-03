@@ -4,7 +4,8 @@ namespace StockFlow.Application.Ports;
 
 /// <summary>
 /// Sipariş aggregate'inin yazma portu. Kilit gerektiren işlemler açık transaction ister (DEC-008, DEC-016);
-/// <see cref="ITrackedChanges.SaveChangesAsync"/> onayda aynı transaction'da kilitlenen ürünlerin stoklarını da yazar.
+/// <see cref="ITrackedChanges.SaveChangesAsync"/> onayda aynı transaction'da kilitlenen ürünlerin stoklarını ve
+/// <see cref="Order.Confirm"/>'un eklediği stok hareketlerini de yazar.
 /// </summary>
 public interface IOrderRepository : ITrackedChanges
 {
@@ -23,7 +24,9 @@ public interface IOrderRepository : ITrackedChanges
     /// <summary>Siparişi yüklenmiş kalemleriyle birlikte silinmek üzere işaretler.</summary>
     void Remove(Order order);
 
+    /// <summary>
+    /// <see cref="Order.ReplaceItems"/> ile çıkarılan kalemi silinmek üzere işaretler; FK'lar Restrict olduğundan
+    /// kalem silmesi cascade ile değil açıkça yapılır.
+    /// </summary>
     void RemoveItem(OrderItem item);
-
-    void AddStockMovement(StockMovement movement);
 }

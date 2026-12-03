@@ -9,6 +9,7 @@ using StockFlow.Application.Suppliers;
 using StockFlow.Domain.Entities;
 using StockFlow.Infrastructure.Data;
 using StockFlow.Tests.Infrastructure;
+using static StockFlow.Tests.Infrastructure.TestEntities;
 
 namespace StockFlow.Tests.Services;
 
@@ -118,7 +119,7 @@ public sealed class ConstraintViolationRaceTests : SqlServerDatabaseTestBase
     public async Task ProductDelete_WhenStockMovementIsAddedAfterPreCheck_ReturnsHistoryBusinessRule()
     {
         var productId = await SeedProductAsync(await SeedCategoryAsync(), RacingSku);
-        var race = Race<Product>(EntityState.Deleted, () => SeedOrderAsync(movementProductId: productId));
+        var race = Race<Product>(EntityState.Deleted, () => SeedMovementAsync(productId));
         await using var dbContext = CreateDbContext(race);
 
         var result = await CreateProductService(dbContext).DeleteAsync(productId);
@@ -192,7 +193,8 @@ public sealed class ConstraintViolationRaceTests : SqlServerDatabaseTestBase
             _ => true,
             context =>
             {
-                context.ChangeTracker.Entries<Product>().Single().Entity.Price = -1m;
+                // Domain geçersiz fiyatı reddeder; CHECK kısıtına ulaşmak için değer EF üzerinden doğrudan bozulur.
+                context.ChangeTracker.Entries<Product>().Single().Property(product => product.Price).CurrentValue = -1m;
                 return Task.CompletedTask;
             });
         await using var dbContext = CreateDbContext(corruptPrice);
@@ -222,7 +224,7 @@ public sealed class ConstraintViolationRaceTests : SqlServerDatabaseTestBase
     private async Task<int> SeedCategoryAsync()
     {
         await using var dbContext = CreateDbContext();
-        var category = new Category { Name = "Race Category" };
+        var category = NewCategory("Race Category");
         dbContext.Categories.Add(category);
         await dbContext.SaveChangesAsync();
         return category.Id;
@@ -237,13 +239,7 @@ public sealed class ConstraintViolationRaceTests : SqlServerDatabaseTestBase
     private async Task<int> SeedProductAsync(int categoryId, string sku)
     {
         await using var dbContext = CreateDbContext();
-        var product = new Product
-        {
-            Name = "Race Product",
-            Sku = sku,
-            Price = 1.00m,
-            CategoryId = categoryId
-        };
+        var product = NewProduct(categoryId, name: "Race Product", sku: sku, price: 1.00m);
         dbContext.Products.Add(product);
         await dbContext.SaveChangesAsync();
         return product.Id;
@@ -252,7 +248,7 @@ public sealed class ConstraintViolationRaceTests : SqlServerDatabaseTestBase
     private async Task<int> SeedCustomerAsync()
     {
         await using var dbContext = CreateDbContext();
-        var customer = new Customer { Name = "Race Customer" };
+        var customer = NewCustomer("Race Customer");
         dbContext.Customers.Add(customer);
         await dbContext.SaveChangesAsync();
         return customer.Id;
@@ -261,7 +257,7 @@ public sealed class ConstraintViolationRaceTests : SqlServerDatabaseTestBase
     private async Task<int> SeedSupplierAsync()
     {
         await using var dbContext = CreateDbContext();
-        var supplier = new Supplier { CompanyName = "Race Supplier" };
+        var supplier = NewSupplier("Race Supplier");
         dbContext.Suppliers.Add(supplier);
         await dbContext.SaveChangesAsync();
         return supplier.Id;
@@ -270,51 +266,35 @@ public sealed class ConstraintViolationRaceTests : SqlServerDatabaseTestBase
     private async Task SeedOrderAsync(
         int? customerId = null,
         int? supplierId = null,
-        int? orderItemProductId = null,
-        int? movementProductId = null)
+        int? orderItemProductId = null)
     {
         await using var dbContext = CreateDbContext();
-        var order = new Order
-        {
-            OrderNumber = Guid.NewGuid().ToString("N"),
-            Type = supplierId.HasValue ? OrderType.Purchase : OrderType.Sale,
-            Status = OrderStatus.Draft,
-            TotalAmount = 1.00m,
-            SupplierId = supplierId
-        };
+        var party = supplierId.HasValue
+            ? OrderParty.Purchase(await dbContext.Suppliers.SingleAsync(supplier => supplier.Id == supplierId.Value))
+            : OrderParty.Sale(customerId.HasValue
+                ? await dbContext.Customers.SingleAsync(customer => customer.Id == customerId.Value)
+                : NewCustomer("Race Order Customer"));
+        var product = orderItemProductId.HasValue
+            ? await dbContext.Products.SingleAsync(candidate => candidate.Id == orderItemProductId.Value)
+            : NewProduct(NewCategory("Race Order Category"), name: "Race Order Product", sku: UniqueSku("RACE-ORDER"));
 
-        if (customerId.HasValue)
-        {
-            order.CustomerId = customerId;
-        }
-        else if (!supplierId.HasValue)
-        {
-            order.Customer = new Customer { Name = "Race Order Customer" };
-        }
-
-        if (orderItemProductId.HasValue)
-        {
-            order.Items.Add(new OrderItem
-            {
-                ProductId = orderItemProductId.Value,
-                Quantity = 1,
-                UnitPrice = 1.00m
-            });
-        }
-
-        if (movementProductId.HasValue)
-        {
-            order.StockMovements.Add(new StockMovement
-            {
-                ProductId = movementProductId.Value,
-                Type = StockMovementType.SaleOut,
-                Quantity = 1,
-                Description = "Race movement"
-            });
-        }
-
-        dbContext.Orders.Add(order);
+        dbContext.Orders.Add(NewDraft(party, DefaultDateUtc, (product, 1)));
         await dbContext.SaveChangesAsync();
+    }
+
+    private async Task SeedMovementAsync(int productId)
+    {
+        // Ürün satırına dokunmadan (RowVersion değişmeden) yalnız FK yarışını üretmek için hareket ham SQL ile eklenir;
+        // Domain'in AdjustStock'u ürünü de güncelleyeceğinden silme eşzamanlılık çakışmasına dönerdi.
+        await using var dbContext = CreateDbContext();
+        await RawStockMovements.InsertAsync(
+            dbContext,
+            productId,
+            orderId: null,
+            StockMovementType.AdjustmentIn,
+            quantity: 1,
+            "Race movement",
+            DefaultDateUtc);
     }
 
     private static ProductService CreateProductService(ApplicationDbContext dbContext)

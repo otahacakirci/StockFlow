@@ -95,7 +95,7 @@ public sealed class MvcDecimalInputTests : MvcIntegrationTestBase
     {
         using var scope = Factory.Services.CreateScope();
         var dbContext = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
-        var category = new Category { Name = "Eşleme kategorisi" };
+        var category = Category.Create("Eşleme kategorisi");
         dbContext.Categories.Add(category);
         await dbContext.SaveChangesAsync();
         return category.Id;

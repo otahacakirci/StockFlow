@@ -3,6 +3,7 @@ using StockFlow.Application.Common;
 using StockFlow.Application.Orders;
 using StockFlow.Domain.Entities;
 using StockFlow.Tests.Infrastructure;
+using static StockFlow.Tests.Infrastructure.TestEntities;
 
 namespace StockFlow.Tests.Services;
 
@@ -375,7 +376,6 @@ public sealed class OrderQueryServiceTests : SqlServerDatabaseTestBase
             OrderStatus.Confirmed,
             UtcDate(2),
             (seed.SecondProductId, 2, 7.25m));
-        await SeedMovementAsync(confirmedId, seed.SecondProductId);
 
         await using (var queryContext = CreateDbContext())
         {
@@ -405,39 +405,37 @@ public sealed class OrderQueryServiceTests : SqlServerDatabaseTestBase
                 .Where(product => product.Id == seed.FirstProductId)
                 .Select(product => product.StockQuantity)
                 .SingleAsync());
+        // İkinci ürün: açılış 5 + onaylı alış 2. Hareketler: iki açılış + bir PurchaseIn.
         Assert.Equal(
-            5,
+            7,
             await verificationContext.Products
                 .Where(product => product.Id == seed.SecondProductId)
                 .Select(product => product.StockQuantity)
                 .SingleAsync());
-        Assert.Equal(1, await verificationContext.StockMovements.CountAsync());
+        Assert.Equal(3, await verificationContext.StockMovements.CountAsync());
+        await StockLedgerAssertions.AssertLedgerMatchesStockAsync(verificationContext);
     }
 
     private async Task<SeedData> SeedAsync()
     {
         await using var dbContext = CreateDbContext();
-        var category = new Category { Name = "Order Query Category" };
-        var customer = new Customer { Name = "Order Query Customer" };
-        var supplier = new Supplier { CompanyName = "Order Query Supplier" };
-        var firstProduct = new Product
-        {
-            Name = "First Query Product",
-            Sku = $"QUERY-FIRST-{Guid.NewGuid():N}"[..32],
-            Price = 12.50m,
-            StockQuantity = 10,
-            MinimumStockQuantity = 2,
-            Category = category
-        };
-        var secondProduct = new Product
-        {
-            Name = "Second Query Product",
-            Sku = $"QUERY-SECOND-{Guid.NewGuid():N}"[..32],
-            Price = 7.25m,
-            StockQuantity = 5,
-            MinimumStockQuantity = 1,
-            Category = category
-        };
+        var category = NewCategory("Order Query Category");
+        var customer = NewCustomer("Order Query Customer");
+        var supplier = NewSupplier("Order Query Supplier");
+        var firstProduct = NewProduct(
+            category,
+            name: "First Query Product",
+            sku: $"QUERY-FIRST-{Guid.NewGuid():N}"[..32],
+            price: 12.50m,
+            stockQuantity: 10,
+            minimumStockQuantity: 2);
+        var secondProduct = NewProduct(
+            category,
+            name: "Second Query Product",
+            sku: $"QUERY-SECOND-{Guid.NewGuid():N}"[..32],
+            price: 7.25m,
+            stockQuantity: 5,
+            minimumStockQuantity: 1);
 
         dbContext.AddRange(customer, supplier, firstProduct, secondProduct);
         await dbContext.SaveChangesAsync();
@@ -472,41 +470,23 @@ public sealed class OrderQueryServiceTests : SqlServerDatabaseTestBase
         params (int ProductId, int Quantity, decimal UnitPrice)[] items)
     {
         await using var dbContext = CreateDbContext();
-        var order = new Order
-        {
-            OrderNumber = orderNumber,
-            Type = type,
-            Status = status,
-            OrderDate = orderDate,
-            TotalAmount = items.Sum(item => item.Quantity * item.UnitPrice),
-            CustomerId = type == OrderType.Sale ? seed.CustomerId : null,
-            SupplierId = type == OrderType.Purchase ? seed.SupplierId : null,
-            Items = items.Select(item => new OrderItem
-            {
-                ProductId = item.ProductId,
-                Quantity = item.Quantity,
-                UnitPrice = item.UnitPrice
-            }).ToList()
-        };
+        var productIds = items.Select(item => item.ProductId).ToList();
+        var products = await dbContext.Products
+            .Where(product => productIds.Contains(product.Id))
+            .ToDictionaryAsync(product => product.Id);
+        var party = type == OrderType.Sale
+            ? OrderParty.Sale(await dbContext.Customers.SingleAsync(customer => customer.Id == seed.CustomerId))
+            : OrderParty.Purchase(await dbContext.Suppliers.SingleAsync(supplier => supplier.Id == seed.SupplierId));
+        var order = NewDraftWithSnapshots(
+                party,
+                orderDate,
+                orderNumber,
+                items.Select(item => (products[item.ProductId], item.Quantity, item.UnitPrice)).ToArray())
+            .WithStatus(status);
 
         dbContext.Orders.Add(order);
         await dbContext.SaveChangesAsync();
         return order.Id;
-    }
-
-    private async Task SeedMovementAsync(int orderId, int productId)
-    {
-        await using var dbContext = CreateDbContext();
-        dbContext.StockMovements.Add(new StockMovement
-        {
-            OrderId = orderId,
-            ProductId = productId,
-            Type = StockMovementType.PurchaseIn,
-            Quantity = 2,
-            Description = "Existing query test movement.",
-            MovementDate = UtcDate(2)
-        });
-        await dbContext.SaveChangesAsync();
     }
 
     private static DateTime UtcDate(int day)

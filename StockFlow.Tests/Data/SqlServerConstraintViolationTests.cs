@@ -3,6 +3,7 @@ using Microsoft.EntityFrameworkCore;
 using StockFlow.Domain.Entities;
 using StockFlow.Infrastructure.Data;
 using StockFlow.Tests.Infrastructure;
+using static StockFlow.Tests.Infrastructure.TestEntities;
 
 namespace StockFlow.Tests.Data;
 
@@ -46,7 +47,7 @@ public sealed class SqlServerConstraintViolationTests : SqlServerDatabaseTestBas
         await dbContext.Database.OpenConnectionAsync();
         await dbContext.Database.ExecuteSqlRawAsync("SET LANGUAGE German");
         var categoryId = await dbContext.Categories.Select(category => category.Id).FirstAsync();
-        dbContext.Products.Add(NewProduct(sku, categoryId));
+        dbContext.Products.Add(NewConstraintProduct(sku, categoryId));
 
         var exception = await Assert.ThrowsAsync<DbUpdateException>(() => dbContext.SaveChangesAsync());
 
@@ -118,21 +119,17 @@ public sealed class SqlServerConstraintViolationTests : SqlServerDatabaseTestBas
     private async Task SeedProductAsync(string sku)
     {
         await using var dbContext = CreateDbContext();
-        var product = NewProduct(sku, categoryId: 0);
-        product.Category = new Category { Name = "Constraint Category" };
-        dbContext.Products.Add(product);
+        dbContext.Products.Add(NewProduct(
+            NewCategory("Constraint Category"),
+            name: "Constraint Product",
+            sku: sku,
+            price: 1.00m));
         await dbContext.SaveChangesAsync();
     }
 
-    private static Product NewProduct(string sku, int categoryId)
+    private static Product NewConstraintProduct(string sku, int categoryId)
     {
-        return new Product
-        {
-            Name = "Constraint Product",
-            Sku = sku,
-            Price = 1.00m,
-            CategoryId = categoryId
-        };
+        return NewProduct(categoryId, name: "Constraint Product", sku: sku, price: 1.00m);
     }
 
     private static void AssertSqlErrorNumber(Exception exception, int expectedNumber)

@@ -128,7 +128,7 @@ internal static class DemoDataCatalog
         ArgumentException.ThrowIfNullOrWhiteSpace(employeeUserId);
 
         var categories = CategoryNames
-            .Select(name => new Category { Name = name })
+            .Select(Category.Create)
             .ToList();
         var products = ProductSeeds
             .Select(seed => CreateProduct(seed, categories[seed.CategoryIndex]))
@@ -136,22 +136,18 @@ internal static class DemoDataCatalog
         var productsBySku = products.ToDictionary(product => product.Sku, StringComparer.Ordinal);
 
         var customers = Enumerable.Range(1, ExpectedCustomerCount)
-            .Select(index => new Customer
-            {
-                Name = $"Kurgusal Demo Müşteri {index:00}",
-                Email = $"customer{index:00}@example.com",
-                Phone = $"+90 000 000 00 {index:00}",
-                Address = $"Kurgusal Demo Mahallesi, Örnek Sokak No: {index}"
-            })
+            .Select(index => Customer.Create(
+                $"Kurgusal Demo Müşteri {index:00}",
+                $"customer{index:00}@example.com",
+                $"+90 000 000 00 {index:00}",
+                $"Kurgusal Demo Mahallesi, Örnek Sokak No: {index}"))
             .ToList();
         var suppliers = Enumerable.Range(1, ExpectedSupplierCount)
-            .Select(index => new Supplier
-            {
-                CompanyName = $"Kurgusal Demo Tedarikçi {index:00}",
-                Email = $"supplier{index:00}@example.org",
-                Phone = $"+90 000 100 00 {index:00}",
-                Address = $"Kurgusal Lojistik Bölgesi, Demo Cadde No: {index}"
-            })
+            .Select(index => Supplier.Create(
+                $"Kurgusal Demo Tedarikçi {index:00}",
+                $"supplier{index:00}@example.org",
+                $"+90 000 100 00 {index:00}",
+                $"Kurgusal Lojistik Bölgesi, Demo Cadde No: {index}"))
             .ToList();
 
         // DEC-016: demo siparişleri uygulamayla aynı biçimde tür + UTC yıl içinde tarih sırasıyla numaralanır;
@@ -177,12 +173,7 @@ internal static class DemoDataCatalog
         var orderNumberCounters = lastSequences
             .OrderBy(entry => entry.Key.Type)
             .ThenBy(entry => entry.Key.Year)
-            .Select(entry => new OrderNumberCounter
-            {
-                Type = entry.Key.Type,
-                Year = entry.Key.Year,
-                LastValue = entry.Value
-            })
+            .Select(entry => OrderNumberCounter.Create(entry.Key.Type, entry.Key.Year, entry.Value))
             .ToList();
 
         EnsureExpectedShape(categories, products, customers, suppliers, orders);
@@ -197,32 +188,17 @@ internal static class DemoDataCatalog
             StringComparer.Ordinal);
     }
 
-    // Açılış stoğu, ProductService ile aynı biçimde defterin ilk siparişsiz OpeningBalance kaydıdır.
+    // Açılış stoğu, ProductService ile aynı Domain factory'siyle defterin ilk siparişsiz OpeningBalance kaydıdır.
     private static Product CreateProduct(DemoProductSeed seed, Category category)
     {
-        var product = new Product
-        {
-            Name = seed.Name,
-            Sku = seed.Sku,
-            Price = seed.Price,
-            StockQuantity = seed.OpeningStockQuantity,
-            MinimumStockQuantity = seed.MinimumStockQuantity,
-            Category = category
-        };
-
-        if (seed.OpeningStockQuantity > 0)
-        {
-            product.StockMovements.Add(new StockMovement
-            {
-                Product = product,
-                Type = StockMovementType.OpeningBalance,
-                Quantity = seed.OpeningStockQuantity,
-                Description = "Açılış stoğu.",
-                MovementDate = OpeningBalanceDate
-            });
-        }
-
-        return product;
+        return Product.Create(
+            seed.Name,
+            seed.Sku,
+            seed.Price,
+            seed.MinimumStockQuantity,
+            category,
+            seed.OpeningStockQuantity,
+            OpeningBalanceDate);
     }
 
     private static Order CreateOrder(
@@ -240,90 +216,37 @@ internal static class DemoDataCatalog
             throw new InvalidOperationException("Demo sipariş kalem tanımları geçersizdir.");
         }
 
-        var order = new Order
+        var party = seed.Type switch
         {
-            OrderNumber = orderNumber,
-            Type = seed.Type,
-            Status = seed.Status,
-            OrderDate = seed.OrderDate,
-            CreatedByUserId = createdByUserId
+            OrderType.Sale => OrderParty.Sale(customers[seed.PartyIndex]),
+            OrderType.Purchase => OrderParty.Purchase(suppliers[seed.PartyIndex]),
+            _ => throw new InvalidOperationException("Demo sipariş türü geçersizdir.")
         };
 
-        if (seed.Type == OrderType.Sale)
-        {
-            order.Customer = customers[seed.PartyIndex];
-        }
-        else if (seed.Type == OrderType.Purchase)
-        {
-            order.Supplier = suppliers[seed.PartyIndex];
-        }
-        else
-        {
-            throw new InvalidOperationException("Demo sipariş türü geçersizdir.");
-        }
+        var lines = seed.Items
+            .Select(itemSeed => productsBySku.TryGetValue(itemSeed.ProductSku, out var product)
+                ? new OrderLine(product, itemSeed.Quantity)
+                : throw new InvalidOperationException("Demo sipariş kalemi bilinmeyen bir SKU içeriyor."))
+            .ToList();
 
-        decimal totalAmount = 0;
-        foreach (var itemSeed in seed.Items)
+        // Demo siparişleri uygulamayla aynı Domain geçişlerinden geçer: Confirmed sipariş stokları ve hareketleri
+        // Order.Confirm ile üretir (yetersiz stokta Domain kural ihlali fırlatır), Cancelled hareket üretmez.
+        var order = Domain.Entities.Order.CreateDraft(party, orderNumber, seed.OrderDate, createdByUserId, lines);
+        switch (seed.Status)
         {
-            if (!productsBySku.TryGetValue(itemSeed.ProductSku, out var product))
-            {
-                throw new InvalidOperationException("Demo sipariş kalemi bilinmeyen bir SKU içeriyor.");
-            }
-
-            totalAmount = checked(totalAmount + (product.Price * itemSeed.Quantity));
-            order.Items.Add(new OrderItem
-            {
-                Order = order,
-                Product = product,
-                Quantity = itemSeed.Quantity,
-                UnitPrice = product.Price
-            });
-        }
-
-        order.TotalAmount = totalAmount;
-        if (seed.Status == OrderStatus.Confirmed)
-        {
-            ApplyConfirmedStockEffects(order);
-        }
-        else if (seed.Status is not (OrderStatus.Draft or OrderStatus.Cancelled))
-        {
-            throw new InvalidOperationException("Demo sipariş durumu geçersizdir.");
+            case OrderStatus.Draft:
+                break;
+            case OrderStatus.Confirmed:
+                order.Confirm(seed.OrderDate.AddHours(2));
+                break;
+            case OrderStatus.Cancelled:
+                order.Cancel();
+                break;
+            default:
+                throw new InvalidOperationException("Demo sipariş durumu geçersizdir.");
         }
 
         return order;
-    }
-
-    private static void ApplyConfirmedStockEffects(Order order)
-    {
-        var movementType = order.Type == OrderType.Purchase
-            ? StockMovementType.PurchaseIn
-            : StockMovementType.SaleOut;
-        var movementDate = order.OrderDate.AddHours(2);
-
-        foreach (var item in order.Items)
-        {
-            item.Product.StockQuantity = movementType == StockMovementType.PurchaseIn
-                ? checked(item.Product.StockQuantity + item.Quantity)
-                : item.Product.StockQuantity - item.Quantity;
-
-            if (item.Product.StockQuantity < 0)
-            {
-                throw new InvalidOperationException("Demo satış siparişi açılış stok miktarını aşıyor.");
-            }
-
-            order.StockMovements.Add(new StockMovement
-            {
-                Order = order,
-                Product = item.Product,
-                Type = movementType,
-                Quantity = item.Quantity,
-                Description = $"Sipariş {order.OrderNumber}: " +
-                    (movementType == StockMovementType.PurchaseIn
-                        ? "satın alma stok girişi."
-                        : "satış stok çıkışı."),
-                MovementDate = movementDate
-            });
-        }
     }
 
     private static void EnsureExpectedShape(

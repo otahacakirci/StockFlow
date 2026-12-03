@@ -7,6 +7,8 @@ using StockFlow.Application.Common;
 using StockFlow.Application.Dashboard;
 using StockFlow.Domain.Entities;
 using StockFlow.Infrastructure.Data;
+using StockFlow.Tests.Infrastructure;
+using static StockFlow.Tests.Infrastructure.TestEntities;
 
 namespace StockFlow.Tests.Integration;
 
@@ -414,18 +416,16 @@ public sealed class MvcAcceptanceTests : MvcIntegrationTestBase
         await using var scope = Factory.Services.CreateAsyncScope();
         var dbContext = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
 
-        var category = new Category { Name = "Sayfalama kategorisi" };
-        var customer = new Customer { Name = "Sayfalama müşterisi" };
+        var category = NewCategory("Sayfalama kategorisi");
+        var customer = NewCustomer("Sayfalama müşterisi");
         var products = Enumerable.Range(1, 12)
-            .Select(index => new Product
-            {
-                Name = $"Kalem {index:D2}",
-                Sku = $"MVC-SKU-{index:D2}",
-                Price = 10m + index,
-                StockQuantity = 5,
-                MinimumStockQuantity = 5,
-                Category = category
-            })
+            .Select(index => NewProduct(
+                category,
+                name: $"Kalem {index:D2}",
+                sku: $"MVC-SKU-{index:D2}",
+                price: 10m + index,
+                stockQuantity: 5,
+                minimumStockQuantity: 5))
             .ToList();
 
         dbContext.Add(category);
@@ -433,59 +433,40 @@ public sealed class MvcAcceptanceTests : MvcIntegrationTestBase
         dbContext.AddRange(products);
         await dbContext.SaveChangesAsync();
 
+        var sale = OrderParty.Sale(customer);
         var draftOrders = Enumerable.Range(1, 12)
-            .Select(index =>
-            {
-                var order = new Order
-                {
-                    OrderNumber = $"SO-2026-{index:D5}",
-                    Type = OrderType.Sale,
-                    Status = OrderStatus.Draft,
-                    OrderDate = new DateTime(2026, 9, index, 8, 0, 0, DateTimeKind.Utc),
-                    TotalAmount = products[index - 1].Price,
-                    CustomerId = customer.Id
-                };
-                order.Items.Add(new OrderItem
-                {
-                    ProductId = products[index - 1].Id,
-                    Quantity = 1,
-                    UnitPrice = products[index - 1].Price
-                });
-                return order;
-            })
+            .Select(index => NewDraft(
+                sale,
+                new DateTime(2026, 9, index, 8, 0, 0, DateTimeKind.Utc),
+                $"SO-2026-{index:D5}",
+                createdByUserId: null,
+                (products[index - 1], 1)))
             .ToList();
         dbContext.Orders.AddRange(draftOrders);
 
-        var movementOrder = new Order
-        {
-            OrderNumber = "SO-2026-00013",
-            Type = OrderType.Sale,
-            Status = OrderStatus.Confirmed,
-            OrderDate = new DateTime(2026, 9, 1, 7, 0, 0, DateTimeKind.Utc),
-            TotalAmount = products[0].Price,
-            CustomerId = customer.Id
-        };
-        movementOrder.Items.Add(new OrderItem
-        {
-            ProductId = products[0].Id,
-            Quantity = 1,
-            UnitPrice = products[0].Price
-        });
+        var movementOrder = NewDraft(
+                sale,
+                new DateTime(2026, 9, 1, 7, 0, 0, DateTimeKind.Utc),
+                "SO-2026-00013",
+                createdByUserId: null,
+                (products[0], 1))
+            .Confirmed();
         dbContext.Orders.Add(movementOrder);
         await dbContext.SaveChangesAsync();
 
-        var movements = Enumerable.Range(1, 12)
-            .Select(index => new StockMovement
-            {
-                OrderId = movementOrder.Id,
-                ProductId = products[0].Id,
-                Type = StockMovementType.SaleOut,
-                Quantity = 1,
-                Description = $"MVC sayfalama hareketi {index:D2}",
-                MovementDate = new DateTime(2026, 9, index, 9, 0, 0, DateTimeKind.Utc)
-            });
-        dbContext.StockMovements.AddRange(movements);
-        await dbContext.SaveChangesAsync();
+        // Sayfalama için aynı ürün ve siparişe bağlı 12 ek SaleOut satırı gerekir; Domain sipariş kalemi başına tek
+        // hareket yazdığından bu sorgu verisi ham SQL ile eklenir.
+        for (var index = 1; index <= 12; index++)
+        {
+            await RawStockMovements.InsertAsync(
+                dbContext,
+                products[0].Id,
+                movementOrder.Id,
+                StockMovementType.SaleOut,
+                quantity: 1,
+                $"MVC sayfalama hareketi {index:D2}",
+                new DateTime(2026, 9, index, 9, 0, 0, DateTimeKind.Utc));
+        }
 
         return new SeededListData(category.Id, products[0].Id, movementOrder.Id);
     }

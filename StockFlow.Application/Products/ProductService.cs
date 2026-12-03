@@ -16,10 +16,8 @@ internal sealed class ProductService(
     TimeProvider timeProvider,
     ILogger<ProductService> logger) : IProductService
 {
-    private const string OpeningBalanceDescription = "Açılış stoğu.";
-    private const int MaximumNameLength = 150;
-    private const int MaximumSkuLength = 64;
-    private const decimal MaximumDatabaseAmount = 9_999_999_999_999_999.99m;
+    private const int MaximumNameLength = Product.MaximumNameLength;
+    private const int MaximumSkuLength = Product.MaximumSkuLength;
 
     public async Task<ServiceResult<ProductListResponse>> GetListAsync(
         ProductListRequest? query = null,
@@ -107,30 +105,17 @@ internal sealed class ProductService(
             return ServiceResult<ProductResponse>.Failure(categoryNameResult.Error!);
         }
 
-        var product = new Product
-        {
-            Name = validatedInput.Name,
-            Sku = validatedInput.Sku,
-            Price = validatedInput.Price,
-            StockQuantity = input.StockQuantity,
-            MinimumStockQuantity = validatedInput.MinimumStockQuantity,
-            CategoryId = validatedInput.CategoryId
-        };
-
-        // Açılış stoğu defterin ilk kaydıdır; ürünle aynı SaveChangesAsync içinde (tek transaction) yazılır (FR-PROD-07).
+        // Açılış stoğu defterin ilk kaydıdır; Product.Create onu ürünle birlikte ekler ve ikisi aynı SaveChangesAsync
+        // içinde (tek transaction) yazılır (FR-PROD-07).
+        var product = Product.Create(
+            validatedInput.Name,
+            validatedInput.Sku,
+            validatedInput.Price,
+            validatedInput.MinimumStockQuantity,
+            validatedInput.CategoryId,
+            input.StockQuantity,
+            timeProvider.GetUtcNow().UtcDateTime);
         var hasOpeningBalance = input.StockQuantity > 0;
-        if (hasOpeningBalance)
-        {
-            product.StockMovements.Add(new StockMovement
-            {
-                Product = product,
-                OrderId = null,
-                Type = StockMovementType.OpeningBalance,
-                Quantity = input.StockQuantity,
-                Description = OpeningBalanceDescription,
-                MovementDate = timeProvider.GetUtcNow().UtcDateTime
-            });
-        }
 
         products.Add(product);
         var saveError = await TryPersistChangesAsync(
@@ -196,11 +181,12 @@ internal sealed class ProductService(
             return ServiceResult<ProductResponse>.Failure(categoryNameResult.Error!);
         }
 
-        product.Name = validatedInput.Name;
-        product.Sku = validatedInput.Sku;
-        product.Price = validatedInput.Price;
-        product.MinimumStockQuantity = validatedInput.MinimumStockQuantity;
-        product.CategoryId = validatedInput.CategoryId;
+        product.UpdateDetails(
+            validatedInput.Name,
+            validatedInput.Sku,
+            validatedInput.Price,
+            validatedInput.MinimumStockQuantity,
+            validatedInput.CategoryId);
 
         var saveError = await TryPersistChangesAsync(
             "update",
@@ -407,9 +393,7 @@ internal sealed class ProductService(
                 nameof(CreateProductRequest.Sku)));
         }
 
-        if (price <= 0
-            || price > MaximumDatabaseAmount
-            || decimal.Round(price, 2) != price)
+        if (!MonetaryAmount.IsValidPositive(price))
         {
             errors.Add(CreateError(
                 ServiceErrorCategory.Validation,

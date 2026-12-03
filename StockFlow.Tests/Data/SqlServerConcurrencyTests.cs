@@ -3,6 +3,7 @@ using Microsoft.EntityFrameworkCore;
 using StockFlow.Domain.Entities;
 using StockFlow.Infrastructure.Data;
 using StockFlow.Tests.Infrastructure;
+using static StockFlow.Tests.Infrastructure.TestEntities;
 
 namespace StockFlow.Tests.Data;
 
@@ -239,17 +240,14 @@ public sealed class SqlServerConcurrencyTests : SqlServerDatabaseTestBase
     private async Task<List<int>> SeedProductsAsync(int count)
     {
         await using var dbContext = CreateDbContext();
-        var category = new Category { Name = "Concurrency Test Category" };
+        var category = NewCategory("Concurrency Test Category");
         var products = Enumerable.Range(1, count)
-            .Select(index => new Product
-            {
-                Name = $"Concurrency Product {index}",
-                Sku = $"CONC-{index}-{Guid.NewGuid():N}",
-                Price = 5.00m,
-                StockQuantity = 10,
-                MinimumStockQuantity = 0,
-                Category = category
-            })
+            .Select(index => NewProduct(
+                category,
+                name: $"Concurrency Product {index}",
+                sku: $"CONC-{index}-{Guid.NewGuid():N}",
+                price: 5.00m,
+                stockQuantity: 10))
             .ToList();
         dbContext.Products.AddRange(products);
         await dbContext.SaveChangesAsync();
@@ -260,16 +258,8 @@ public sealed class SqlServerConcurrencyTests : SqlServerDatabaseTestBase
     {
         var productId = (await SeedProductsAsync(1))[0];
         await using var dbContext = CreateDbContext();
-        var order = new Order
-        {
-            OrderNumber = Guid.NewGuid().ToString("N"),
-            Type = OrderType.Sale,
-            Status = OrderStatus.Draft,
-            OrderDate = DateTime.UtcNow,
-            TotalAmount = 5.00m,
-            Customer = new Customer { Name = "Concurrency Test Customer" },
-            Items = [new OrderItem { ProductId = productId, Quantity = 1, UnitPrice = 5.00m }]
-        };
+        var product = await dbContext.Products.SingleAsync(candidate => candidate.Id == productId);
+        var order = NewSaleDraft(NewCustomer("Concurrency Test Customer"), (product, 1));
         dbContext.Orders.Add(order);
         await dbContext.SaveChangesAsync();
         return order.Id;

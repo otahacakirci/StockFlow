@@ -8,8 +8,8 @@ description: "EF Core kalıcılık, migration, seed ve yapılandırma kuralları
 
 ## EF Core modeli (DESIGN §6, docs/ARCHITECTURE.md §4)
 - `ApplicationDbContext`, configuration'lar, migration'lar, Identity (`ApplicationUser`), seeder'lar, options ve SQL Server yardımcıları `StockFlow.Infrastructure`'dadır (aşağıdaki `Data/` yolları bu projeye görelidir); Infrastructure Web'e ve MVC'ye bağlanmaz (ARCH-06). Domain `ApplicationUser`'ı bilmez; kullanıcı FK'sı navigasyonsuz eşlenir. Port implementasyonları `internal`'dır ve `DependencyInjection.AddStockFlowPersistence()` ile kaydedilir; Web'e `InternalsVisibleTo` verilmez. Composition root `StockFlow.Web/Program.cs`'tir.
-- Mapping yalnızca `Data/Configurations/<Entity>Configuration.cs` içinde Fluent API ile yapılır; entity sınıflarına veri anotasyonu ekleme.
-- Para alanları `decimal(18,2)`; uzunluklar mevcut sınırlarla (ViewModel doğrulaması ve Service kurallarıyla aynı) tanımlanır.
+- Mapping yalnızca `Data/Configurations/<Entity>Configuration.cs` içinde Fluent API ile yapılır; entity sınıflarına veri anotasyonu ekleme. Entity'ler private kurucu, `private set` ve `private readonly List<T>` backing field'lı (`items`, `stockMovements`…) salt-okunur koleksiyonlarla EF konvansiyonuna göre eşlenir; eşleme için setter'ı açma ([DEC-018](../../docs/DECISIONS.md)).
+- Para alanları `decimal(18,2)`; uzunluklar Domain sabitleriyle (`Maximum*Length`, `ContactInformationLimits`; ViewModel doğrulaması ve Service kurallarıyla aynı) tanımlanır.
 - Tek tablo invariant'ları CHECK constraint (`CK_<Tablo>_<Kural>`), benzersizlik `UX_<Tablo>_<Alanlar>`, sorgu indeksleri `IX_<Tablo>_<Alanlar>` adını taşır.
 - Bütün FK'lar `DeleteBehavior.Restrict`; cascade silme ekleme. Geçmiş koruması hem FK hem Service kuralıyla sağlanır.
 - Kısıt ihlali sınıflandırması yalnız `Data/SqlServerConstraintViolation.cs` içindedir. Bir Service'in yarışabileceği benzersiz indeks veya FK eklenir ya da yeniden adlandırılırsa `Data/DatabaseConstraintNames.cs` (ad + `PersistenceConstraint` eşlemesi), Service eşlemesi ve şema adı testi aynı değişiklikte güncellenir ([DEC-013](../../docs/DECISIONS.md)).
@@ -32,6 +32,7 @@ description: "EF Core kalıcılık, migration, seed ve yapılandırma kuralları
 ## Seed'ler ([DEC-002](../../docs/DECISIONS.md), SEC-02)
 - `HasData` veya migration içinde seed verisi yok. Identity ve demo verisi runtime seeder'larla yüklenir. Mevcut satırları yeni şemaya dönüştüren tek seferlik backfill SQL'i yalnız onaylı bir DEC ile migration'a yazılır ve eski şemadan veriyle test edilir (ör. [DEC-014](../../docs/DECISIONS.md) açılış farkı, [DEC-016](../../docs/DECISIONS.md) sipariş numaralarının yeniden numaralandırılması).
 - Seeder'lar idempotenttir: tekrar çalıştırma kopya üretmez, mevcut kaydı silmez/ezmez, parola değiştirmez.
+- Demo kataloğu (`Data/DemoDataCatalog.cs`) entity'leri yalnız Domain factory ve davranışlarıyla kurar: açılış stoğu `Product.Create`, Confirmed/Cancelled siparişler `Order.Confirm` / `Cancel` ile; stok veya hareketi elle hesaplama.
 - Demo seed yalnız `Development` + `DemoData:Enabled=true`; domain tablolarından biri (sipariş numarası sayaçları dahil) doluysa tamamen atlar; sayaçları siparişlerle birlikte yazar; tek transaction ve tek `SaveChangesAsync`. Demo kişi/şirket verileri kurgusal, iletişim değerleri `@example.com`/güvenli örneklerdir.
 
 ## Yapılandırma ve secret'lar (SEC-04, NFR-OPS-02)

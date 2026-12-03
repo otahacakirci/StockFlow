@@ -11,7 +11,7 @@
 | Kategori | `Category` | Ürün gruplaması |
 | Ürün | `Product` | `Name`, `Sku`, `Price`, `StockQuantity`, `MinimumStockQuantity` |
 | Stok kodu | `Sku` | Benzersiz (`UX_Products_Sku`) |
-| Mevcut stok | `StockQuantity` | ≥ 0; yalnız sipariş onayıyla değişir |
+| Mevcut stok | `StockQuantity` | ≥ 0; yalnız eşleşen hareketi de yazan `Product.AdjustStock` ile (bugün sipariş onayı) ve ürün oluşturmadaki açılış stoğuyla değişir |
 | Minimum stok | `MinimumStockQuantity` | Düşük stok eşiği |
 | Düşük stok | `StockQuantity <= MinimumStockQuantity` (`LowStockOnly` filtresi, `LowStockProductCount`) | Dashboard ve ürün filtresi |
 | Müşteri | `Customer` | Sale siparişinin tarafı |
@@ -19,6 +19,8 @@
 | Sipariş | `Order` (`OrderNumber`) | Sale veya Purchase |
 | Sipariş no | `Order.OrderNumber` (`OrderNumberFormat`) | `SO-<UTC yıl>-<en az 5 haneli sıra>` / `PO-…`; UI etiketi "Sipariş no"; listede `SearchTerm` ile aranır |
 | Sipariş numarası sayacı | `OrderNumberCounter` (`OrderNumberCounters`) | Tür + yıl başına `LastValue`; `SqlServerConcurrency.ReserveNextOrderNumberSequenceAsync` ile `UPDLOCK, HOLDLOCK` altında artar |
+| Sipariş tarafı | `OrderParty` (`Sale(Customer)`, `Purchase(Supplier)`) | Siparişin türünü taraf belirler; Domain factory girdisi |
+| Sipariş satırı (girdi) | `OrderLine(Product, Quantity)` | `Order.CreateDraft` / `ReplaceItems` girdisi; fiyat Domain'de `Product.Price`'tan alınır |
 | Sipariş kalemi | `OrderItem` | `ProductId`, `Quantity`, `UnitPrice` |
 | Fiyat snapshot'ı | `OrderItem.UnitPrice` | Kalem eklenirken `Product.Price` değerinin sunucu kopyası |
 | Sipariş toplamı | `Order.TotalAmount` | Σ(Quantity × UnitPrice), sunucuda hesaplanır |
@@ -84,6 +86,7 @@ Değerler kalıcı sözleşmedir ([DEC-014](DECISIONS.md#dec-014--stok-hareket-d
 | Kayıt bulunamadı | `ServiceErrorCategory.NotFound` | 404 güvenli görünüm |
 | İş kuralı ihlali | `ServiceErrorCategory.BusinessRule` | 409 güncel görünüm |
 | Eşzamanlılık çakışması | `ServiceErrorCategory.Conflict` (`order.concurrency_conflict`, `product.concurrency_conflict`) | 409 güncel görünüm + yeniden deneme mesajı; asla 500 |
+| Domain kural ihlali | `DomainRuleViolationException` (`Rule`: `DomainRule`, ör. `OrderNotDraft`, `ProductStockInsufficient`) | Beklenen sonuç değildir: Service tipli ön kontrolle önler; ulaşırsa merkezi middleware güvenli 500 gösterir ([DEC-018](DECISIONS.md#dec-018--domain-kural-ihlali-exceptionı-ve-service-ön-kontrolleri)) |
 | Hata kodu kataloğu | `<Domain>ServiceErrorCodes` | Kararlı `domain.reason` biçimli kodlar (ör. `product.price_invalid`); her kod tek domain kataloğuna aittir |
 | Sayfalama politikası | `ListPagingPolicy` | Varsayılan 20, en fazla 100 |
 | İzlenen kalıcılaştırma | `TrackedPersistence` | Hata: log + tracker temizliği + yeniden fırlat; `TrySaveChangesAsync` beklenen hatada tipli `ServiceError` döner |

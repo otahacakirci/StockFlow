@@ -6,6 +6,7 @@ using StockFlow.Application.Suppliers;
 using StockFlow.Domain.Entities;
 using StockFlow.Infrastructure.Data;
 using StockFlow.Tests.Infrastructure;
+using static StockFlow.Tests.Infrastructure.TestEntities;
 
 namespace StockFlow.Tests.Services;
 
@@ -14,18 +15,8 @@ public sealed class SupplierServiceTests : SqlServerDatabaseTestBase
     [Fact]
     public async Task GetListAsync_AppliesContactSearchSortPaginationAndProjectionWithoutTracking()
     {
-        await SeedSupplierAsync(new Supplier
-        {
-            CompanyName = "Alpha Supply",
-            Email = "alpha@example.com",
-            Phone = "+90 555 111 1111"
-        });
-        await SeedSupplierAsync(new Supplier
-        {
-            CompanyName = "Bravo Trade",
-            Email = "office@example.com",
-            Phone = "+90 555 222 2222"
-        });
+        await SeedSupplierAsync(NewSupplier("Alpha Supply", email: "alpha@example.com", phone: "+90 555 111 1111"));
+        await SeedSupplierAsync(NewSupplier("Bravo Trade", email: "office@example.com", phone: "+90 555 222 2222"));
         await SeedSupplierAsync(CreateSupplierWithOrders(
             "Office Supplier",
             [OrderStatus.Draft, OrderStatus.Cancelled],
@@ -73,8 +64,8 @@ public sealed class SupplierServiceTests : SqlServerDatabaseTestBase
     [Fact]
     public async Task GetListAsync_NormalizesInvalidValuesAndHandlesEmptyResults()
     {
-        await SeedSupplierAsync(new Supplier { CompanyName = "Beta Supply" });
-        await SeedSupplierAsync(new Supplier { CompanyName = "Alpha Supply" });
+        await SeedSupplierAsync(NewSupplier("Beta Supply"));
+        await SeedSupplierAsync(NewSupplier("Alpha Supply"));
 
         await using var dbContext = CreateDbContext();
         var service = CreateService(dbContext);
@@ -111,14 +102,8 @@ public sealed class SupplierServiceTests : SqlServerDatabaseTestBase
     [Fact]
     public async Task GetSelectionOptionsAsync_ReturnsOnlySortedIdentityAndCompanyNameProjectionWithoutTracking()
     {
-        var betaId = await SeedSupplierAsync(new Supplier
-        {
-            CompanyName = "Beta Supply",
-            Email = "private@example.com",
-            Phone = "+90 555 100 0000",
-            Address = "Private address"
-        });
-        var alphaId = await SeedSupplierAsync(new Supplier { CompanyName = "Alpha Supply" });
+        var betaId = await SeedSupplierAsync(NewSupplier("Beta Supply", email: "private@example.com", phone: "+90 555 100 0000", address: "Private address"));
+        var alphaId = await SeedSupplierAsync(NewSupplier("Alpha Supply"));
 
         await using var dbContext = CreateDbContext();
         var result = await CreateService(dbContext).GetSelectionOptionsAsync();
@@ -251,7 +236,7 @@ public sealed class SupplierServiceTests : SqlServerDatabaseTestBase
     [Fact]
     public async Task UpdateAsync_SeparatesNotFoundAndValidationErrors()
     {
-        var supplierId = await SeedSupplierAsync(new Supplier { CompanyName = "Original Supplier" });
+        var supplierId = await SeedSupplierAsync(NewSupplier("Original Supplier"));
 
         await using var dbContext = CreateDbContext();
         var service = CreateService(dbContext);
@@ -279,7 +264,7 @@ public sealed class SupplierServiceTests : SqlServerDatabaseTestBase
     [Fact]
     public async Task DeleteAsync_WhenSupplierHasNoOrders_DeletesSupplierAndReturnsNotFoundAfterward()
     {
-        var supplierId = await SeedSupplierAsync(new Supplier { CompanyName = "Disposable Supplier" });
+        var supplierId = await SeedSupplierAsync(NewSupplier("Disposable Supplier"));
 
         await using (var deleteContext = CreateDbContext())
         {
@@ -349,34 +334,28 @@ public sealed class SupplierServiceTests : SqlServerDatabaseTestBase
         return supplier.Id;
     }
 
-    private static Supplier CreateSupplierWithOrders(
+    private async Task<int> SeedSupplierAsync((Supplier Supplier, IReadOnlyCollection<OrderStatus> OrderStatuses) seed)
+    {
+        await using var dbContext = CreateDbContext();
+        dbContext.Suppliers.Add(seed.Supplier);
+        var product = NewProduct(NewCategory(), stockQuantity: seed.OrderStatuses.Count);
+        foreach (var status in seed.OrderStatuses)
+        {
+            dbContext.Orders.Add(NewPurchaseDraft(seed.Supplier, (product, 1)).WithStatus(status));
+        }
+
+        await dbContext.SaveChangesAsync();
+        return seed.Supplier.Id;
+    }
+
+    private static (Supplier Supplier, IReadOnlyCollection<OrderStatus> OrderStatuses) CreateSupplierWithOrders(
         string companyName,
         IReadOnlyCollection<OrderStatus> orderStatuses,
         string? email = null,
         string? phone = null,
         string? address = null)
     {
-        var supplier = new Supplier
-        {
-            CompanyName = companyName,
-            Email = email,
-            Phone = phone,
-            Address = address
-        };
-
-        foreach (var status in orderStatuses)
-        {
-            supplier.Orders.Add(new Order
-            {
-                OrderNumber = Guid.NewGuid().ToString("N"),
-                Type = OrderType.Purchase,
-                Status = status,
-                OrderDate = DateTime.UtcNow,
-                TotalAmount = 1.00m
-            });
-        }
-
-        return supplier;
+        return (NewSupplier(companyName, email: email, phone: phone, address: address), orderStatuses);
     }
 
     private static SupplierRequest ValidInput(
