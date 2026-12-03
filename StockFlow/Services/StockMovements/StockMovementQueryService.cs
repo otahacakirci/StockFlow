@@ -49,18 +49,14 @@ internal sealed class StockMovementQueryService(ApplicationDbContext dbContext)
 
         if (normalizedQuery.StartDate.HasValue)
         {
-            var startUtc = normalizedQuery.StartDate.Value.ToDateTime(
-                TimeOnly.MinValue,
-                DateTimeKind.Utc);
+            var startUtc = UtcDateTimePolicy.StartInclusive(normalizedQuery.StartDate.Value);
             movements = movements.Where(movement => movement.MovementDate >= startUtc);
         }
 
-        if (normalizedQuery.EndDate.HasValue)
+        if (normalizedQuery.EndDate is { } lastDate
+            && UtcDateTimePolicy.EndExclusive(lastDate) is { } endUtc)
         {
-            var endUtc = normalizedQuery.EndDate.Value.ToDateTime(
-                TimeOnly.MaxValue,
-                DateTimeKind.Utc);
-            movements = movements.Where(movement => movement.MovementDate <= endUtc);
+            movements = movements.Where(movement => movement.MovementDate < endUtc);
         }
 
         var totalCount = await movements.CountAsync(cancellationToken);
@@ -156,9 +152,6 @@ internal sealed class StockMovementQueryService(ApplicationDbContext dbContext)
 
     private static StockMovementViewModel ToViewModel(StockMovementProjection projection)
     {
-        var utcMovementDate = new DateTimeOffset(
-            DateTime.SpecifyKind(projection.MovementDate, DateTimeKind.Utc));
-
         return new StockMovementViewModel(
             projection.Id,
             projection.ProductId,
@@ -169,7 +162,7 @@ internal sealed class StockMovementQueryService(ApplicationDbContext dbContext)
             projection.Type,
             projection.Quantity,
             projection.Description,
-            utcMovementDate);
+            UtcDateTimePolicy.FromStorage(projection.MovementDate));
     }
 
     private sealed record NormalizedStockMovementListQuery(

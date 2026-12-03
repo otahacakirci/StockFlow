@@ -7,7 +7,7 @@ public sealed record OrderListItemViewModel(
     string OrderNumber,
     OrderType Type,
     OrderStatus Status,
-    DateTime OrderDate,
+    DateTimeOffset OrderDateUtc,
     decimal TotalAmount,
     string PartyName,
     int ItemCount);

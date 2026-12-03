@@ -290,7 +290,7 @@ public sealed class OrderQueryServiceTests : SqlServerDatabaseTestBase
         var editModel = AssertSuccess(await service.GetDraftForEditAsync(orderId));
 
         Assert.Equal(orderId, editModel.Id);
-        Assert.Equal(UtcDate(2), editModel.OrderDate);
+        Assert.Equal(new DateTimeOffset(UtcDate(2)), editModel.OrderDateUtc);
         Assert.Equal(OrderType.Purchase, editModel.Type);
         Assert.Null(editModel.CustomerId);
         Assert.Equal(seed.SupplierId, editModel.SupplierId);
@@ -331,6 +331,33 @@ public sealed class OrderQueryServiceTests : SqlServerDatabaseTestBase
             ServiceErrorCategory.BusinessRule,
             OrderServiceErrorCodes.OrderNotDraft);
         Assert.Empty(dbContext.ChangeTracker.Entries());
+    }
+
+    [Fact]
+    public async Task OrderOutputModels_ExposeStoredInstantAsUtcOffset()
+    {
+        var seed = await SeedAsync();
+        var lastTickOfDay = new DateTime(2026, 8, 3, 0, 0, 0, DateTimeKind.Utc).AddTicks(-1);
+        var orderId = await SeedOrderAsync(
+            seed,
+            OrderType.Sale,
+            OrderStatus.Draft,
+            lastTickOfDay,
+            (seed.FirstProductId, 1, 12.50m));
+
+        await using var dbContext = CreateDbContext();
+        var service = new OrderQueryService(dbContext);
+        var listed = Assert.Single(AssertSuccess(await service.GetListAsync()).Items);
+        var detail = AssertSuccess(await service.GetByIdAsync(orderId));
+        var editModel = AssertSuccess(await service.GetDraftForEditAsync(orderId));
+
+        Assert.All(
+            [listed.OrderDateUtc, detail.OrderDateUtc, editModel.OrderDateUtc],
+            orderDate =>
+            {
+                Assert.Equal(TimeSpan.Zero, orderDate.Offset);
+                Assert.Equal(lastTickOfDay.Ticks, orderDate.Ticks);
+            });
     }
 
     [Fact]

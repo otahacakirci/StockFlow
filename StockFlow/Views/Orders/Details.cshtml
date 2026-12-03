@@ -19,7 +19,7 @@
         OrderType.Purchase => Model.SupplierCompanyName,
         _ => null
     };
-    var utcTimestamp = Model.OrderDate.ToString(
+    var utcTimestamp = Model.OrderDateUtc.UtcDateTime.ToString(
         "yyyy-MM-ddTHH:mm:ss'Z'",
         CultureInfo.InvariantCulture);
     var editReturnUrl = Url.Action("Details", "Orders", new { id = Model.Id }) ?? "/Orders";
@@ -90,7 +90,7 @@
             <dt>Sipariş tarihi</dt>
             <dd>
                 <time datetime="@utcTimestamp">
-                    @Model.OrderDate.ToString("dd.MM.yyyy HH:mm", CultureInfo.InvariantCulture) UTC
+                    @Model.OrderDateUtc.UtcDateTime.ToString("dd.MM.yyyy HH:mm", CultureInfo.InvariantCulture) UTC
                 </time>
             </dd>
         </div>

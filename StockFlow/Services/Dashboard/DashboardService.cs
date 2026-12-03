@@ -53,7 +53,7 @@ internal sealed class DashboardService(ApplicationDbContext dbContext) : IDashbo
                 order.OrderNumber,
                 order.Type,
                 order.Status,
-                order.OrderDate,
+                UtcDateTimePolicy.FromStorage(order.OrderDate),
                 order.TotalAmount,
                 order.Type == OrderType.Sale
                     ? order.Customer!.Name

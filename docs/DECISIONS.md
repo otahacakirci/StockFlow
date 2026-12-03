@@ -243,3 +243,17 @@ Kayıtlar hafif **ADR (Architecture Decision Record)** formatındadır; bu dosya
   - *GUID'leri korumak* elendi: ekranlarda kalıcı olarak iki biçim kalırdı.
   - *Demo için `DEMO-` önekini korumak* elendi: demo ekranları üretimden farklı görünürdü.
   - Bedel: aynı tür ve yıldaki Draft oluşturmaları commit'e kadar birbirini bekler; geçmiş GUID'ler geri alınamaz.
+
+## DEC-017 · UTC zaman damgaları: `datetime2` saklama ve `DateTimeOffset` çıktı
+- **Tarih:** 2026-12-03
+- **Durum:** Onaylandı
+- **İlgili DESIGN:** §2.3 Faz 1, §5.6 (FR-QUERY-07), §5.8 (FR-UX-04), §6.2, AC-19
+- **Bağlam:** Stok hareketi çıktısı UTC `DateTimeOffset` taşırken sipariş ve dashboard modelleri `DateTimeKind.Unspecified` ham `DateTime` taşıyordu; bitiş tarihi filtresi `<= 23:59:59.9999999` idi (#109). `DateTimeOffset`'in veritabanı şemasına da taşınıp taşınmayacağı açık bir karardı ([DEC-012](#dec-012--faz-gereksinimlerinin-ilgili-prda-eklenmesi)).
+- **Karar (kullanıcı seçimi: saklama değişmez):**
+  - `Order.OrderDate` ve `StockMovement.MovementDate` entity'de `DateTime`, veritabanında `datetime2` kalır; saklanan değer UTC sözleşmesidir (yazımlar `TimeProvider`'dan, SQL varsayılanı `SYSUTCDATETIME()`). Migration yoktur.
+  - Bütün sipariş, dashboard ve stok hareketi çıktı modelleri anı `DateTimeOffset` (`*Utc` adlı alan) olarak taşır. Çeviri yalnız `Services/Common/UtcDateTimePolicy.FromStorage` ile Service projection'ında yapılır.
+  - Tarih aralığı filtreleri `UtcDateTimePolicy.StartInclusive` / `EndExclusive` ile yarı-açıktır; `DateOnly.MaxValue` bitişinde üst sınır yoktur.
+- **Gerekçe ve Alternatifler:**
+  - *Sütunları ve entity'leri `datetimeoffset`'e geçirmek* elendi: bütün değerler zaten UTC olduğu için offset sütunu bilgi eklemez; iki sütun, indeksler, varsayılanlar ve mevcut veri için migration gerektirir ve iş tanımının kapsamını aşar.
+  - *EF Core value converter ile `DateTimeKind.Utc` işaretlemek* elendi: garanti tipte görünmez; yeni bir çıktı modeli yine offset'siz `DateTime` taşıyabilirdi. `DateTimeOffset` alanları testle zorlanır (`ViewModelTimestampTypeTests`).
+  - Bedel: UTC garantisi veritabanı tipinde değil yazım sözleşmesindedir; yeni zaman damgası alanı aynı çeviriyi kullanmalıdır.

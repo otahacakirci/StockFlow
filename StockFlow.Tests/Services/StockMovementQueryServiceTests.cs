@@ -103,49 +103,80 @@ public sealed class StockMovementQueryServiceTests : SqlServerDatabaseTestBase
     }
 
     [Fact]
-    public async Task GetListAsync_IncludesBothUtcDateBoundaries()
+    public async Task GetListAsync_FiltersUtcDaysAsHalfOpenRange()
     {
-        var seed = await SeedAsync();
-        var start = new DateOnly(2026, 8, 2).ToDateTime(
-            TimeOnly.MinValue,
-            DateTimeKind.Utc);
-        var end = new DateOnly(2026, 8, 2).ToDateTime(
-            TimeOnly.MaxValue,
-            DateTimeKind.Utc);
-        var startId = await SeedMovementAsync(
-            seed.FirstProductId,
-            seed.PurchaseOrderId,
-            StockMovementType.PurchaseIn,
-            1,
-            "Start boundary.",
-            start);
-        var endId = await SeedMovementAsync(
-            seed.SecondProductId,
-            seed.SaleOrderId,
-            StockMovementType.SaleOut,
-            1,
-            "End boundary.",
-            end);
-        await SeedMovementAsync(
-            seed.FirstProductId,
-            seed.PurchaseOrderId,
-            StockMovementType.PurchaseIn,
-            1,
-            "Outside range.",
-            UtcDate(3, 0));
+        var boundaries = await SeedDayBoundaryMovementsAsync();
 
         await using var dbContext = CreateDbContext();
         var result = AssertSuccess(await new StockMovementQueryService(dbContext).GetListAsync(
             new StockMovementListQueryModel
             {
                 StartDate = new DateOnly(2026, 8, 2),
-                EndDate = new DateOnly(2026, 8, 2)
+                EndDate = new DateOnly(2026, 8, 2),
+                SortOrder = StockMovementSortOrder.DateAscending
             }));
 
-        Assert.Equal([endId, startId], result.Items.Select(movement => movement.Id));
+        Assert.Equal(
+            [boundaries.DayStartId, boundaries.DayLastTickId],
+            result.Items.Select(movement => movement.Id));
+        Assert.Equal(
+            [
+                new DateTimeOffset(2026, 8, 2, 0, 0, 0, TimeSpan.Zero),
+                new DateTimeOffset(2026, 8, 3, 0, 0, 0, TimeSpan.Zero).AddTicks(-1)
+            ],
+            result.Items.Select(movement => movement.MovementDateUtc));
         Assert.All(result.Items, movement =>
             Assert.Equal(TimeSpan.Zero, movement.MovementDateUtc.Offset));
         Assert.Empty(dbContext.ChangeTracker.Entries());
+    }
+
+    [Fact]
+    public async Task GetListAsync_AppliesEachDateBoundaryOnItsOwn()
+    {
+        var boundaries = await SeedDayBoundaryMovementsAsync();
+
+        await using var dbContext = CreateDbContext();
+        var service = new StockMovementQueryService(dbContext);
+        var fromDay = AssertSuccess(await service.GetListAsync(new StockMovementListQueryModel
+        {
+            StartDate = new DateOnly(2026, 8, 2),
+            SortOrder = StockMovementSortOrder.DateAscending
+        }));
+        var untilDay = AssertSuccess(await service.GetListAsync(new StockMovementListQueryModel
+        {
+            EndDate = new DateOnly(2026, 8, 2),
+            SortOrder = StockMovementSortOrder.DateAscending
+        }));
+
+        Assert.Equal(
+            [boundaries.DayStartId, boundaries.DayLastTickId, boundaries.NextDayStartId],
+            fromDay.Items.Select(movement => movement.Id));
+        Assert.Equal(
+            [boundaries.PreviousDayLastTickId, boundaries.DayStartId, boundaries.DayLastTickId],
+            untilDay.Items.Select(movement => movement.Id));
+    }
+
+    [Fact]
+    public async Task GetListAsync_WhenEndDateIsLastCalendarDay_AppliesNoUpperBound()
+    {
+        var seed = await SeedAsync();
+        var lastTickId = await SeedMovementAsync(
+            seed.FirstProductId,
+            seed.PurchaseOrderId,
+            StockMovementType.PurchaseIn,
+            1,
+            "Last representable tick.",
+            DateTime.SpecifyKind(DateTime.MaxValue, DateTimeKind.Utc));
+
+        await using var dbContext = CreateDbContext();
+        var result = AssertSuccess(await new StockMovementQueryService(dbContext).GetListAsync(
+            new StockMovementListQueryModel
+            {
+                StartDate = DateOnly.MaxValue,
+                EndDate = DateOnly.MaxValue
+            }));
+
+        Assert.Equal(lastTickId, Assert.Single(result.Items).Id);
     }
 
     [Fact]
@@ -459,6 +490,33 @@ public sealed class StockMovementQueryServiceTests : SqlServerDatabaseTestBase
         await dbContext.SaveChangesAsync();
         return movement.Id;
     }
+
+    private async Task<DayBoundaryMovements> SeedDayBoundaryMovementsAsync()
+    {
+        var seed = await SeedAsync();
+        var dayStart = new DateTime(2026, 8, 2, 0, 0, 0, DateTimeKind.Utc);
+        var nextDayStart = dayStart.AddDays(1);
+
+        Task<int> SeedAtAsync(DateTime movementDate) => SeedMovementAsync(
+            seed.FirstProductId,
+            seed.PurchaseOrderId,
+            StockMovementType.PurchaseIn,
+            1,
+            "Day boundary.",
+            movementDate);
+
+        return new DayBoundaryMovements(
+            await SeedAtAsync(dayStart.AddTicks(-1)),
+            await SeedAtAsync(dayStart),
+            await SeedAtAsync(nextDayStart.AddTicks(-1)),
+            await SeedAtAsync(nextDayStart));
+    }
+
+    private sealed record DayBoundaryMovements(
+        int PreviousDayLastTickId,
+        int DayStartId,
+        int DayLastTickId,
+        int NextDayStartId);
 
     private static DateTime UtcDate(int day, int hour)
     {

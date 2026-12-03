@@ -80,7 +80,9 @@ public sealed class DashboardServiceTests : SqlServerDatabaseTestBase
         Assert.Equal(OrderType.Sale, tiedSale.Type);
         Assert.Equal(OrderStatus.Confirmed, tiedSale.Status);
         Assert.Equal(seed.CustomerName, tiedSale.PartyName);
-        Assert.Equal(UtcDate(5), tiedSale.OrderDate);
+        Assert.Equal(new DateTimeOffset(UtcDate(5)), tiedSale.OrderDateUtc);
+        Assert.All(dashboard.RecentOrders, order =>
+            Assert.Equal(TimeSpan.Zero, order.OrderDateUtc.Offset));
         Assert.Empty(dbContext.ChangeTracker.Entries());
     }
 
