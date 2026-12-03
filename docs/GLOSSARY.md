@@ -33,6 +33,7 @@
 | Kısıt ihlali | `SqlServerConstraintViolation.FindConstraintName` | SQL 2601/2627 (benzersizlik) ve 547 (kısıt çakışması); adlar `DatabaseConstraintNames` |
 | Beklenen kayıt hataları | `ExpectedSaveFailures` | Kısıt adı → `ServiceError`; isteğe bağlı eşzamanlılık hatası |
 | Oluşturan kullanıcı | `Order.CreatedByUserId` | `ApplicationUser` audit bağı |
+| Zaman damgası (UTC) | `Order.OrderDate`, `StockMovement.MovementDate` (`datetime2`); çıktıda `OrderDateUtc`, `MovementDateUtc` (`DateTimeOffset`) | Çeviri ve yarı-açık gün sınırları `UtcDateTimePolicy`; UI saati "UTC" ekiyle gösterir |
 | Kullanıcı | `ApplicationUser` | Identity kullanıcısı |
 
 ## 2. Enum'lar ve UI Etiketleri

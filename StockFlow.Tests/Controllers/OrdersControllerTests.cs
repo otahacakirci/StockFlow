@@ -872,8 +872,8 @@ public sealed class OrdersControllerTests
         Assert.False(employeeResult.Succeeded);
     }
 
-    private static readonly DateTime UtcDate =
-        new(2026, 9, 2, 9, 30, 0, DateTimeKind.Utc);
+    private static readonly DateTimeOffset UtcDate =
+        new(2026, 9, 2, 9, 30, 0, TimeSpan.Zero);
 
     private static OrdersController CreateController(
         IOrderQueryService orderQueryService,

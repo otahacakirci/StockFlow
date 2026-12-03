@@ -112,7 +112,7 @@
                 <tbody>
                     @foreach (var order in Model.RecentOrders)
                     {
-                        var utcTimestamp = order.OrderDate.ToString(
+                        var utcTimestamp = order.OrderDateUtc.UtcDateTime.ToString(
                             "yyyy-MM-ddTHH:mm:ss'Z'",
                             CultureInfo.InvariantCulture);
                         <tr>
@@ -125,7 +125,7 @@
                             <td>@order.PartyName</td>
                             <td>
                                 <time datetime="@utcTimestamp">
-                                    @order.OrderDate.ToString("dd.MM.yyyy HH:mm", CultureInfo.InvariantCulture) UTC
+                                    @order.OrderDateUtc.UtcDateTime.ToString("dd.MM.yyyy HH:mm", CultureInfo.InvariantCulture) UTC
                                 </time>
                             </td>
                             <td>

@@ -44,6 +44,7 @@ description: "Service katmanı ve domain: sipariş yaşam döngüsü, atomik ona
 - Salt-okunur sorgular `AsNoTracking` + yalnızca gereken alanlara projection kullanır; entity grafiği açma.
 - Filtre, arama ve sıralama veritabanında uygulanır; sıralama whitelist `*SortOrder` enum'uyla yapılır, kararlı `Id` tie-breaker eklenir.
 - Sayfalama için `ListPagingPolicy` kullan (varsayılan 20, üst sınır 100); kendi sayfalama hesabını yazma.
+- Zaman damgaları çıktı modeline `DateTimeOffset` (`*Utc` alanı) olarak `UtcDateTimePolicy.FromStorage` ile geçer; ham `DateTime` taşınmaz. Tarih aralığı filtresi `StartInclusive` / `EndExclusive` ile yarı-açıktır (`>=` / `<`); `23:59:59…` üst sınırı yazma ([DEC-017](../../docs/DECISIONS.md)).
 - Ortak iletişim alanı kuralları `ContactInformationPolicy`'dedir; Customer/Supplier'a özgü kurallar kendi Service'lerinde kalır.
 - Düşük stok her yerde `StockQuantity <= MinimumStockQuantity`; satış toplamı yalnız Confirmed Sale.
 

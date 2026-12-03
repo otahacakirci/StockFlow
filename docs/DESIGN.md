@@ -234,6 +234,7 @@ flowchart TD
 - **FR-QUERY-04 [ZORUNLU]** Filtre ve sıralama seçimleri sayfa bağlantılarında korunur.
 - **FR-QUERY-05 [ZORUNLU]** Salt-okunur sorgular `AsNoTracking` kullanır; yalnız gerekli ilişkiler yüklenir, filtreler veritabanında uygulanır.
 - **FR-QUERY-06 [ZORUNLU]** Order listesi sipariş numarasının bir parçasıyla aranır (baştaki/sondaki boşluk yok sayılır, boş arama filtre uygulamaz); arama tür, durum, sıralama ve sayfalamayla birleşir ve sayfa bağlantılarında korunur.
+- **FR-QUERY-07 [ZORUNLU]** Tarih aralığı filtreleri UTC takvim günüyle çalışır ve yarı-açıktır: `an >= Başlangıç 00:00` ve `an < (Bitiş + 1 gün) 00:00`. Başlangıç ve bitiş ayrı ayrı verilebilir; ikisi aynı günse yalnız o gün listelenir; takvimin son günü bitiş seçilirse üst sınır uygulanmaz. Başlangıcı bitişten sonra olan aralık `Validation` ile reddedilir.
 
 ### 5.7 Dashboard
 - **FR-DASH-01 [ZORUNLU]** Toplam ürün, düşük stok, müşteri, tedarikçi ve sipariş sayıları gösterilir.
@@ -247,6 +248,7 @@ flowchart TD
 - **FR-UX-01 [ZORUNLU]** Geçersiz veri alan bazlı, güvenli ve eyleme dönük mesajlarla reddedilir.
 - **FR-UX-02 [ZORUNLU]** Bulunamayan kayıt, iş kuralı ihlali ve beklenmeyen hata birbirinden ayrılır.
 - **FR-UX-03 [ZORUNLU]** Production'da kullanıcıya stack trace gösterilmez; teknik ayrıntı yapılandırılmış logdadır.
+- **FR-UX-04 [ZORUNLU]** Zaman damgaları UTC'dir. Ekran çıktı modelleri anı offset'i sıfır `DateTimeOffset` olarak taşır; arayüz gösterilen tarih/saatin ve tarih filtrelerinin UTC olduğunu açıkça belirtir ([DEC-017](DECISIONS.md#dec-017--utc-zaman-damgaları-datetime2-saklama-ve-datetimeoffset-çıktı)).
 
 ## 6. Veri Modeli ve Bütünlük Kuralları
 
@@ -292,6 +294,7 @@ erDiagram
 - Her ürün için hareketlerin işaretli net toplamı `Product.StockQuantity`'ye eşittir (FR-STOCK-08).
 - Confirmed ve Cancelled siparişler audit geçmişidir; düzenlenmez ve silinmez.
 - `Product` ve `Order` veritabanının ürettiği `RowVersion` satır sürümünü taşır; her güncelleme ve silme bu sürümü doğrular (§7.2).
+- `Order.OrderDate` ve `StockMovement.MovementDate` UTC anlarıdır; offset taşımayan `datetime2` olarak saklanır (FR-UX-04).
 
 ### 6.3 Silme politikası
 
@@ -413,6 +416,7 @@ flowchart TD
 | AC-16 Çok alanlı doğrulama | Birden fazla alanı geçersiz form girdisi | Service'e gönderilir | Bütün alan hataları tek yanıtta ilgili alanlarda gösterilir; hiçbir kayıt yazılmaz |
 | AC-17 Eşzamanlı sipariş numarası | Aynı tür ve yılda birden çok Draft | Draft'lar gerçek SQL Server'da paralel oluşturulur | Bütün numaralar benzersiz ve 1'den ardışıktır; sayaç son değeri tutar; başarısız oluşturma numara tüketmez |
 | AC-18 Yıl değişimi | Bir türün UTC yılında sıra ilerlemiş | Sonraki UTC yılda Draft oluşturulur | Numara `<önek>-<yeni yıl>-00001` olur; önceki yılın sayacı değişmez; yerel saatle yıl değişmiş ama UTC'de değişmemişse eski yıl sürer |
+| AC-19 Gün sınırı ve UTC | Bir günün önceki günü `23:59:59.9999999`, kendisi `00:00` ve `23:59:59.9999999`, ertesi günü `00:00` anlarında hareketler; UTC saatli siparişler | O gün için tarih aralığı filtrelenir; sipariş ve dashboard ekranları açılır | Yalnız günün kendi iki anı listelenir; çıktı modellerinde offset sıfırdır ve saklanan an değişmez; ekranlar saati UTC olarak gösterir |
 
 ## 10. Tasarım Ödünleşimleri ve Bilinen Sınırlar
 

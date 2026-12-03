@@ -352,6 +352,40 @@ public sealed class MvcAcceptanceTests : MvcIntegrationTestBase
             "SortOrder=DateDescending");
     }
 
+    [Fact]
+    public async Task OrderAndDashboardPages_ShowStoredTimesExplicitlyAsUtc()
+    {
+        using var client = CreateClient();
+        await LoginSuccessfullyAsync(client, StockFlowWebApplicationFactory.AdminEmail);
+        var seededData = await SeedComplexListDataAsync();
+
+        // En yeni sipariş 12 Eylül 08:00 UTC; en eskisi (hareket siparişi) 1 Eylül 07:00 UTC.
+        await AssertShowsUtcTimeAsync(client, "/", "2026-09-12T08:00:00Z", "12.09.2026 08:00 UTC");
+        await AssertShowsUtcTimeAsync(
+            client,
+            "/Orders?SortOrder=DateAscending",
+            "2026-09-01T07:00:00Z",
+            "01.09.2026 07:00 UTC");
+        await AssertShowsUtcTimeAsync(
+            client,
+            $"/Orders/Details/{seededData.MovementOrderId}",
+            "2026-09-01T07:00:00Z",
+            "01.09.2026 07:00 UTC");
+    }
+
+    private static async Task AssertShowsUtcTimeAsync(
+        HttpClient client,
+        string url,
+        string machineTimestamp,
+        string visibleTimestamp)
+    {
+        using var response = await client.GetAsync(url);
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var html = await ReadHtmlAsync(response);
+        Assert.Contains($"datetime=\"{machineTimestamp}\"", html, StringComparison.Ordinal);
+        Assert.Contains(visibleTimestamp, html, StringComparison.Ordinal);
+    }
+
     private static async Task LoginSuccessfullyAsync(HttpClient client, string email)
     {
         using var response = await MvcTestClient.LoginAsync(client, email);

@@ -104,7 +104,7 @@ public sealed class HomeControllerTests
                     "ORD-17",
                     OrderType.Sale,
                     OrderStatus.Confirmed,
-                    new DateTime(2026, 8, 31, 9, 30, 0, DateTimeKind.Utc),
+                    new DateTimeOffset(2026, 8, 31, 9, 30, 0, TimeSpan.Zero),
                     1250m,
                     "Test Customer")
             ]);

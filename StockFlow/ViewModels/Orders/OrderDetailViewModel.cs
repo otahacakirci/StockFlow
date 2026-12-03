@@ -7,7 +7,7 @@ public sealed record OrderDetailViewModel(
     string OrderNumber,
     OrderType Type,
     OrderStatus Status,
-    DateTime OrderDate,
+    DateTimeOffset OrderDateUtc,
     decimal TotalAmount,
     int? CustomerId,
     string? CustomerName,

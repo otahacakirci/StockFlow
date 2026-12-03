@@ -5,7 +5,7 @@ namespace StockFlow.ViewModels.Orders;
 public sealed record OrderDraftEditViewModel(
     int Id,
     string OrderNumber,
-    DateTime OrderDate,
+    DateTimeOffset OrderDateUtc,
     OrderType Type,
     int? CustomerId,
     int? SupplierId,

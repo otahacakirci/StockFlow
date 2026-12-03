@@ -48,7 +48,7 @@ internal sealed class OrderQueryService(ApplicationDbContext dbContext) : IOrder
                 order.OrderNumber,
                 order.Type,
                 order.Status,
-                order.OrderDate,
+                UtcDateTimePolicy.FromStorage(order.OrderDate),
                 order.TotalAmount,
                 order.Type == OrderType.Sale
                     ? order.Customer!.Name
@@ -80,7 +80,7 @@ internal sealed class OrderQueryService(ApplicationDbContext dbContext) : IOrder
                 candidate.OrderNumber,
                 candidate.Type,
                 candidate.Status,
-                candidate.OrderDate,
+                UtcDateTimePolicy.FromStorage(candidate.OrderDate),
                 candidate.TotalAmount,
                 candidate.CustomerId,
                 candidate.Customer == null ? null : candidate.Customer.Name,
@@ -116,7 +116,7 @@ internal sealed class OrderQueryService(ApplicationDbContext dbContext) : IOrder
                 new OrderDraftEditViewModel(
                     candidate.Id,
                     candidate.OrderNumber,
-                    candidate.OrderDate,
+                    UtcDateTimePolicy.FromStorage(candidate.OrderDate),
                     candidate.Type,
                     candidate.CustomerId,
                     candidate.SupplierId,
