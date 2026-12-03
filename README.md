@@ -38,7 +38,7 @@ StockFlow; küçük ve orta ölçekli işletmeler için kategori, ürün, müşt
 - SQL Server LocalDB veya desteklenen tam SQL Server örneği
 - xUnit, `Microsoft.AspNetCore.Mvc.Testing`, `Testcontainers.MsSql` ve NetArchTest
 
-Çözüm yalın, 4 projeli bir modüler monolittir ([DEC-007](docs/DECISIONS.md#dec-007--yalın-4-projeli-modüler-monolit-ve-aggregatee-özel-portlar)): `StockFlow.Domain` (entity ve enum'lar, dış paket yok), `StockFlow.Application` (ortak `ServiceResult` sözleşmesi ve roller), `StockFlow.Infrastructure` (EF Core `ApplicationDbContext`, migration'lar, Identity ve seeder'lar) ve tek çalıştırılabilir host olan `StockFlow.Web` (MVC, Razor, Service'ler ve composition root). Bağımlılık yönü proje referansları ve NetArchTest testleriyle zorlanır. Controller sınıfları doğrudan `ApplicationDbContext` kullanmaz; HTTP giriş/çıkışları ViewModel, iş ve stok kuralları Service katmanı üzerinden yürütülür.
+Çözüm yalın, 4 projeli bir modüler monolittir ([DEC-007](docs/DECISIONS.md#dec-007--yalın-4-projeli-modüler-monolit-ve-aggregatee-özel-portlar)): `StockFlow.Domain` (entity ve enum'lar, dış paket yok), `StockFlow.Application` (Service'ler, Request/Response DTO'ları, veri erişim port'ları ve roller), `StockFlow.Infrastructure` (EF Core `ApplicationDbContext`, port implementasyonları, migration'lar, Identity ve seeder'lar) ve tek çalıştırılabilir host olan `StockFlow.Web` (MVC, Razor, ViewModel ↔ DTO eşlemesi ve composition root). Bağımlılık yönü proje referansları ve NetArchTest testleriyle zorlanır. Controller sınıfları port veya `ApplicationDbContext` kullanmaz; HTTP giriş/çıkışları ViewModel, iş ve stok kuralları Application Service'leri üzerinden yürütülür.
 
 ## Ön koşullar
 

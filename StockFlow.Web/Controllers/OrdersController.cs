@@ -3,13 +3,14 @@ using System.Security.Claims;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using StockFlow.Application.Common;
+using StockFlow.Application.Customers;
+using StockFlow.Application.Orders;
+using StockFlow.Application.Products;
 using StockFlow.Application.Security;
+using StockFlow.Application.Suppliers;
 using StockFlow.Domain.Entities;
+using StockFlow.Web.Mapping;
 using StockFlow.Web.Models;
-using StockFlow.Web.Services.Customers;
-using StockFlow.Web.Services.Orders;
-using StockFlow.Web.Services.Products;
-using StockFlow.Web.Services.Suppliers;
 using StockFlow.Web.ViewModels.Orders;
 
 namespace StockFlow.Web.Controllers;
@@ -30,10 +31,10 @@ public sealed class OrdersController(
         OrderListQueryModel query,
         CancellationToken cancellationToken)
     {
-        var result = await orderQueryService.GetListAsync(query, cancellationToken);
+        var result = await orderQueryService.GetListAsync(query.ToRequest(), cancellationToken);
 
         return result.IsSuccess && result.Value is not null
-            ? View(result.Value)
+            ? View(result.Value.ToViewModel())
             : UnexpectedFailure("list", result.Error);
     }
 
@@ -46,7 +47,7 @@ public sealed class OrdersController(
 
         if (result.IsSuccess && result.Value is not null)
         {
-            return View(result.Value);
+            return View(result.Value.ToViewModel());
         }
 
         return IsOrderNotFound(result.Error)
@@ -102,7 +103,7 @@ public sealed class OrdersController(
 
         var createdByUserId = User.FindFirstValue(ClaimTypes.NameIdentifier) ?? string.Empty;
         var result = await orderService.CreateDraftAsync(
-            input,
+            input.ToRequest(),
             createdByUserId,
             cancellationToken);
 
@@ -152,7 +153,7 @@ public sealed class OrdersController(
 
         return await FormViewAsync(
             nameof(Edit),
-            ToInputModel(result.Value),
+            result.Value.ToInputModel(),
             result.Value.Id,
             result.Value.OrderNumber,
             result.Value.TotalAmount,
@@ -182,7 +183,7 @@ public sealed class OrdersController(
                 "edit_validation");
         }
 
-        var result = await orderService.UpdateDraftAsync(id, input, cancellationToken);
+        var result = await orderService.UpdateDraftAsync(id, input.ToRequest(), cancellationToken);
 
         if (result.IsSuccess && result.Value is not null)
         {
@@ -332,10 +333,10 @@ public sealed class OrdersController(
                 string.Empty,
                 "Bu işlem yalnızca taslak siparişlerde yapılabilir.");
             Response.StatusCode = StatusCodes.Status409Conflict;
-            return View(nameof(Details), result.Value);
+            return View(nameof(Details), result.Value.ToViewModel());
         }
 
-        return View(viewName, result.Value);
+        return View(viewName, result.Value.ToViewModel());
     }
 
     private async Task<IActionResult> DraftActionFailureAsync(
@@ -386,7 +387,7 @@ public sealed class OrdersController(
             && detailResult.Value.Status != OrderStatus.Draft
                 ? nameof(Details)
                 : viewName;
-        return View(resultViewName, detailResult.Value);
+        return View(resultViewName, detailResult.Value.ToViewModel());
     }
 
     private async Task<IActionResult> ReloadEditFormAsync(
@@ -480,9 +481,9 @@ public sealed class OrdersController(
             orderNumber,
             currentTotalAmount,
             input,
-            customerResult.Value,
-            supplierResult.Value,
-            productResult.Value,
+            customerResult.Value.ToViewModels(),
+            supplierResult.Value.ToViewModels(),
+            productResult.Value.ToViewModels(),
             returnUrl));
     }
 
@@ -502,7 +503,7 @@ public sealed class OrdersController(
 
         ModelState.AddModelError(string.Empty, error.Message);
         Response.StatusCode = StatusCodes.Status409Conflict;
-        return View(nameof(Details), detailResult.Value);
+        return View(nameof(Details), detailResult.Value.ToViewModel());
     }
 
     private string GetLocalReturnUrl(string? returnUrl, int? orderId)
@@ -515,21 +516,6 @@ public sealed class OrdersController(
         return orderId.HasValue
             ? Url.Action(nameof(Details), new { id = orderId.Value }) ?? "/Orders"
             : Url.Action(nameof(Index)) ?? "/Orders";
-    }
-
-    private static OrderDraftInputModel ToInputModel(OrderDraftEditViewModel draft)
-    {
-        return new OrderDraftInputModel
-        {
-            Type = draft.Type,
-            CustomerId = draft.CustomerId,
-            SupplierId = draft.SupplierId,
-            Items = draft.Items.Select(item => new OrderItemInputModel
-            {
-                ProductId = item.ProductId,
-                Quantity = item.Quantity
-            }).ToList()
-        };
     }
 
     private void AddDraftFormErrors(IReadOnlyList<ServiceError> errors, OrderDraftInputModel input)

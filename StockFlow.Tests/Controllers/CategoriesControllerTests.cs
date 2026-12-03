@@ -4,10 +4,10 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.ViewFeatures;
 using Microsoft.Extensions.Logging.Abstractions;
+using StockFlow.Application.Categories;
 using StockFlow.Application.Common;
 using StockFlow.Application.Security;
 using StockFlow.Web.Controllers;
-using StockFlow.Web.Services.Categories;
 using StockFlow.Web.ViewModels.Categories;
 
 namespace StockFlow.Tests.Controllers;
@@ -24,8 +24,8 @@ public sealed class CategoriesControllerTests
             Page = 2,
             PageSize = 10
         };
-        var list = new CategoryListViewModel(
-            [new CategoryViewModel(7, "Office", 2)],
+        var list = new CategoryListResponse(
+            [new CategoryResponse(7, "Office", 2)],
             "office",
             CategorySortOrder.NameDescending,
             2,
@@ -35,7 +35,7 @@ public sealed class CategoriesControllerTests
         var service = new StubCategoryService
         {
             GetListHandler = (_, _) => Task.FromResult(
-                ServiceResult<CategoryListViewModel>.Success(list))
+                ServiceResult<CategoryListResponse>.Success(list))
         };
         using var cancellationTokenSource = new CancellationTokenSource();
         var controller = CreateController(service);
@@ -43,8 +43,8 @@ public sealed class CategoriesControllerTests
         var actionResult = await controller.Index(query, cancellationTokenSource.Token);
 
         var viewResult = Assert.IsType<ViewResult>(actionResult);
-        Assert.Same(list, viewResult.Model);
-        Assert.Same(query, service.ReceivedListQuery);
+        ViewModelAssert.Mapped(list, viewResult.Model);
+        Assert.Equivalent(query, service.ReceivedListQuery, strict: true);
         Assert.Equal(cancellationTokenSource.Token, service.ReceivedCancellationToken);
     }
 
@@ -54,7 +54,7 @@ public sealed class CategoriesControllerTests
         var service = new StubCategoryService
         {
             GetByIdHandler = (_, _) => Task.FromResult(
-                ServiceResult<CategoryViewModel>.Failure(NotFoundError()))
+                ServiceResult<CategoryResponse>.Failure(NotFoundError()))
         };
         var controller = CreateController(service);
 
@@ -87,7 +87,7 @@ public sealed class CategoriesControllerTests
         var service = new StubCategoryService
         {
             CreateHandler = (_, _) => Task.FromResult(
-                ServiceResult<CategoryViewModel>.Failure(new ServiceError(
+                ServiceResult<CategoryResponse>.Failure(new ServiceError(
                     ServiceErrorCategory.Validation,
                     CategoryServiceErrorCodes.NameRequired,
                     "Kategori adı zorunludur.")))
@@ -108,11 +108,11 @@ public sealed class CategoriesControllerTests
     [Fact]
     public async Task Create_WhenSuccessful_RedirectsToDetailsAndSetsSuccessMessage()
     {
-        var created = new CategoryViewModel(17, "Consumables", 0);
+        var created = new CategoryResponse(17, "Consumables", 0);
         var service = new StubCategoryService
         {
             CreateHandler = (_, _) => Task.FromResult(
-                ServiceResult<CategoryViewModel>.Success(created))
+                ServiceResult<CategoryResponse>.Success(created))
         };
         var controller = CreateController(service);
 
@@ -131,11 +131,11 @@ public sealed class CategoriesControllerTests
     [InlineData("/Categories/Details/5")]
     public async Task EditGet_WithLocalReturnUrl_PreservesExactTarget(string returnUrl)
     {
-        var category = new CategoryViewModel(5, "Office", 1);
+        var category = new CategoryResponse(5, "Office", 1);
         var service = new StubCategoryService
         {
             GetByIdHandler = (_, _) => Task.FromResult(
-                ServiceResult<CategoryViewModel>.Success(category))
+                ServiceResult<CategoryResponse>.Success(category))
         };
         var controller = CreateController(service);
 
@@ -155,11 +155,11 @@ public sealed class CategoriesControllerTests
     [InlineData("//example.com/Categories")]
     public async Task EditGet_WithMissingOrExternalReturnUrl_FallsBackToIndex(string? returnUrl)
     {
-        var category = new CategoryViewModel(5, "Office", 1);
+        var category = new CategoryResponse(5, "Office", 1);
         var service = new StubCategoryService
         {
             GetByIdHandler = (_, _) => Task.FromResult(
-                ServiceResult<CategoryViewModel>.Success(category))
+                ServiceResult<CategoryResponse>.Success(category))
         };
         var controller = CreateController(service);
 
@@ -219,7 +219,7 @@ public sealed class CategoriesControllerTests
         var service = new StubCategoryService
         {
             UpdateHandler = (_, _, _) => Task.FromResult(
-                ServiceResult<CategoryViewModel>.Failure(new ServiceError(
+                ServiceResult<CategoryResponse>.Failure(new ServiceError(
                     ServiceErrorCategory.Validation,
                     CategoryServiceErrorCodes.NameTooLong,
                     "Kategori adı en fazla 100 karakter olabilir.")))
@@ -248,11 +248,11 @@ public sealed class CategoriesControllerTests
     public async Task Edit_WhenSuccessful_ForwardsIdAndRedirectsToDetails()
     {
         var input = new CategoryInputModel { Name = "Updated" };
-        var updated = new CategoryViewModel(23, "Updated", 1);
+        var updated = new CategoryResponse(23, "Updated", 1);
         var service = new StubCategoryService
         {
             UpdateHandler = (_, _, _) => Task.FromResult(
-                ServiceResult<CategoryViewModel>.Success(updated))
+                ServiceResult<CategoryResponse>.Success(updated))
         };
         using var cancellationTokenSource = new CancellationTokenSource();
         var controller = CreateController(service);
@@ -267,7 +267,7 @@ public sealed class CategoriesControllerTests
         Assert.Equal(nameof(CategoriesController.Details), redirect.ActionName);
         Assert.Equal(updated.Id, redirect.RouteValues?["id"]);
         Assert.Equal(updated.Id, service.ReceivedCategoryId);
-        Assert.Same(input, service.ReceivedInput);
+        Assert.Equivalent(input, service.ReceivedInput, strict: true);
         Assert.Equal(cancellationTokenSource.Token, service.ReceivedCancellationToken);
         Assert.Equal("Kategori başarıyla güncellendi.", controller.TempData["SuccessMessage"]);
     }
@@ -278,7 +278,7 @@ public sealed class CategoriesControllerTests
         var service = new StubCategoryService
         {
             UpdateHandler = (_, _, _) => Task.FromResult(
-                ServiceResult<CategoryViewModel>.Failure(NotFoundError()))
+                ServiceResult<CategoryResponse>.Failure(NotFoundError()))
         };
         var controller = CreateController(service);
 
@@ -296,7 +296,7 @@ public sealed class CategoriesControllerTests
     [Fact]
     public async Task Delete_WhenBusinessRuleFails_ReloadsConfirmationWithConflictStatus()
     {
-        var category = new CategoryViewModel(31, "Protected", 2);
+        var category = new CategoryResponse(31, "Protected", 2);
         var service = new StubCategoryService
         {
             DeleteHandler = (_, _) => Task.FromResult(ServiceResult.Failure(new ServiceError(
@@ -304,7 +304,7 @@ public sealed class CategoriesControllerTests
                 CategoryServiceErrorCodes.CategoryHasProducts,
                 "Bağlı ürünü bulunan kategori fiziksel olarak silinemez."))),
             GetByIdHandler = (_, _) => Task.FromResult(
-                ServiceResult<CategoryViewModel>.Success(category))
+                ServiceResult<CategoryResponse>.Success(category))
         };
         var controller = CreateController(service);
 
@@ -312,7 +312,7 @@ public sealed class CategoriesControllerTests
 
         var viewResult = Assert.IsType<ViewResult>(actionResult);
         Assert.Equal(nameof(CategoriesController.Delete), viewResult.ViewName);
-        Assert.Same(category, viewResult.Model);
+        ViewModelAssert.Mapped(category, viewResult.Model);
         Assert.Equal(StatusCodes.Status409Conflict, controller.Response.StatusCode);
         Assert.False(controller.ModelState.IsValid);
         Assert.Equal(
@@ -416,19 +416,19 @@ public sealed class CategoriesControllerTests
 
     private sealed class StubCategoryService : ICategoryService
     {
-        public Func<CategoryListQueryModel?, CancellationToken, Task<ServiceResult<CategoryListViewModel>>>?
+        public Func<CategoryListRequest?, CancellationToken, Task<ServiceResult<CategoryListResponse>>>?
             GetListHandler
         { get; init; }
 
-        public Func<int, CancellationToken, Task<ServiceResult<CategoryViewModel>>>?
+        public Func<int, CancellationToken, Task<ServiceResult<CategoryResponse>>>?
             GetByIdHandler
         { get; init; }
 
-        public Func<CategoryInputModel?, CancellationToken, Task<ServiceResult<CategoryViewModel>>>?
+        public Func<CategoryRequest?, CancellationToken, Task<ServiceResult<CategoryResponse>>>?
             CreateHandler
         { get; init; }
 
-        public Func<int, CategoryInputModel?, CancellationToken, Task<ServiceResult<CategoryViewModel>>>?
+        public Func<int, CategoryRequest?, CancellationToken, Task<ServiceResult<CategoryResponse>>>?
             UpdateHandler
         { get; init; }
 
@@ -442,14 +442,14 @@ public sealed class CategoriesControllerTests
 
         public int? ReceivedCategoryId { get; private set; }
 
-        public CategoryInputModel? ReceivedInput { get; private set; }
+        public CategoryRequest? ReceivedInput { get; private set; }
 
-        public CategoryListQueryModel? ReceivedListQuery { get; private set; }
+        public CategoryListRequest? ReceivedListQuery { get; private set; }
 
         public CancellationToken ReceivedCancellationToken { get; private set; }
 
-        public Task<ServiceResult<CategoryListViewModel>> GetListAsync(
-            CategoryListQueryModel? query = null,
+        public Task<ServiceResult<CategoryListResponse>> GetListAsync(
+            CategoryListRequest? query = null,
             CancellationToken cancellationToken = default)
         {
             ReceivedListQuery = query;
@@ -459,7 +459,7 @@ public sealed class CategoriesControllerTests
                 : throw MissingHandlerException();
         }
 
-        public Task<ServiceResult<CategoryViewModel>> GetByIdAsync(
+        public Task<ServiceResult<CategoryResponse>> GetByIdAsync(
             int categoryId,
             CancellationToken cancellationToken = default)
         {
@@ -470,14 +470,14 @@ public sealed class CategoriesControllerTests
                 : throw MissingHandlerException();
         }
 
-        public Task<ServiceResult<IReadOnlyList<CategorySelectionOptionViewModel>>> GetSelectionOptionsAsync(
+        public Task<ServiceResult<IReadOnlyList<CategorySelectionOptionResponse>>> GetSelectionOptionsAsync(
             CancellationToken cancellationToken = default)
         {
             throw MissingHandlerException();
         }
 
-        public Task<ServiceResult<CategoryViewModel>> CreateAsync(
-            CategoryInputModel? input,
+        public Task<ServiceResult<CategoryResponse>> CreateAsync(
+            CategoryRequest? input,
             CancellationToken cancellationToken = default)
         {
             CreateCallCount++;
@@ -488,9 +488,9 @@ public sealed class CategoriesControllerTests
                 : throw MissingHandlerException();
         }
 
-        public Task<ServiceResult<CategoryViewModel>> UpdateAsync(
+        public Task<ServiceResult<CategoryResponse>> UpdateAsync(
             int categoryId,
-            CategoryInputModel? input,
+            CategoryRequest? input,
             CancellationToken cancellationToken = default)
         {
             UpdateCallCount++;

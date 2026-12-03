@@ -7,15 +7,20 @@ description: "EF Core kalıcılık, migration, seed ve yapılandırma kuralları
 # Veri, Migration ve Yapılandırma Kuralları
 
 ## EF Core modeli (DESIGN §6, docs/ARCHITECTURE.md §4)
-- `ApplicationDbContext`, configuration'lar, migration'lar, Identity (`ApplicationUser`), seeder'lar, options ve SQL Server yardımcıları `StockFlow.Infrastructure`'dadır (aşağıdaki `Data/` yolları bu projeye görelidir); Infrastructure Web'e ve MVC'ye bağlanmaz (ARCH-06). Domain `ApplicationUser`'ı bilmez; kullanıcı FK'sı navigasyonsuz eşlenir. `InternalsVisibleTo("StockFlow.Web")` Service'ler Application'a taşınana kadar geçicidir (#111, DEC-007). Composition root `StockFlow.Web/Program.cs`'tir.
+- `ApplicationDbContext`, configuration'lar, migration'lar, Identity (`ApplicationUser`), seeder'lar, options ve SQL Server yardımcıları `StockFlow.Infrastructure`'dadır (aşağıdaki `Data/` yolları bu projeye görelidir); Infrastructure Web'e ve MVC'ye bağlanmaz (ARCH-06). Domain `ApplicationUser`'ı bilmez; kullanıcı FK'sı navigasyonsuz eşlenir. Port implementasyonları `internal`'dır ve `DependencyInjection.AddStockFlowPersistence()` ile kaydedilir; Web'e `InternalsVisibleTo` verilmez. Composition root `StockFlow.Web/Program.cs`'tir.
 - Mapping yalnızca `Data/Configurations/<Entity>Configuration.cs` içinde Fluent API ile yapılır; entity sınıflarına veri anotasyonu ekleme.
 - Para alanları `decimal(18,2)`; uzunluklar mevcut sınırlarla (ViewModel doğrulaması ve Service kurallarıyla aynı) tanımlanır.
 - Tek tablo invariant'ları CHECK constraint (`CK_<Tablo>_<Kural>`), benzersizlik `UX_<Tablo>_<Alanlar>`, sorgu indeksleri `IX_<Tablo>_<Alanlar>` adını taşır.
 - Bütün FK'lar `DeleteBehavior.Restrict`; cascade silme ekleme. Geçmiş koruması hem FK hem Service kuralıyla sağlanır.
-- Kısıt ihlali sınıflandırması yalnız `Data/SqlServerConstraintViolation.cs` içindedir. Bir Service'in yarışabileceği benzersiz indeks veya FK eklenir ya da yeniden adlandırılırsa `Data/DatabaseConstraintNames.cs`, Service eşlemesi ve şema adı testi aynı değişiklikte güncellenir ([DEC-013](../../docs/DECISIONS.md)).
+- Kısıt ihlali sınıflandırması yalnız `Data/SqlServerConstraintViolation.cs` içindedir. Bir Service'in yarışabileceği benzersiz indeks veya FK eklenir ya da yeniden adlandırılırsa `Data/DatabaseConstraintNames.cs` (ad + `PersistenceConstraint` eşlemesi), Service eşlemesi ve şema adı testi aynı değişiklikte güncellenir ([DEC-013](../../docs/DECISIONS.md)).
 - Zaman damgaları UTC'dir (`SYSUTCDATETIME()` varsayılanı).
 - Eşzamanlı yazılan entity'ler (`Product`, `Order`) `byte[] RowVersion` taşır ve configuration'da `IsRowVersion()` ile eşlenir (BR-CONC-01).
-- Kilit ipuçlu SQL (`WITH (UPDLOCK, ROWLOCK)`, sayaçta `UPDLOCK, HOLDLOCK`) yalnızca `Data/SqlServerConcurrency.cs` içindedir; Service'ler `LockOrderForUpdateAsync` / `LockProductsForUpdateAsync` / `ReserveNextOrderNumberSequenceAsync` kullanır, ham SQL yazmaz. Bu metotlar açık transaction ister ve önceden izlenen varlığı kilit sonrası yeniden yükler ([DEC-008](../../docs/DECISIONS.md)).
+- Kilit ipuçlu SQL (`WITH (UPDLOCK, ROWLOCK)`, sayaçta `UPDLOCK, HOLDLOCK`) yalnızca `Data/SqlServerConcurrency.cs` içindedir; Repository'ler `LockOrderForUpdateAsync` / `LockProductsForUpdateAsync` / `ReserveNextOrderNumberSequenceAsync` uzantılarını port olarak açar; Service'ler EF Core veya SQL görmez. Bu metotlar açık transaction ister ve önceden izlenen varlığı kilit sonrası yeniden yükler ([DEC-008](../../docs/DECISIONS.md)).
+
+## Port implementasyonları (ARCH-09, DEC-007)
+- Yazma port'ları `Data/Repositories/` altında `TrackedRepository`'den türer; sorgu port'ları `Data/Queries/` altındadır. İş kararı ve kullanıcı mesajı yazma.
+- Salt-okunur sorgular `AsNoTracking` + yalnız gereken alanlara projection kullanır; entity grafiği açma. Sayfa penceresi `ListPagingPolicy.Resolve`, zaman damgası çevirisi `UtcDateTimePolicy.FromStorage` iledir; her sıralamaya kararlı `Id` tie-breaker eklenir.
+- Düşük stok `StockQuantity <= MinimumStockQuantity`, satış toplamı yalnız Confirmed Sale'dir.
 
 ## Migration disiplini
 - Uygulanmış migration dosyalarını (`Migrations/2026*.cs`, `*.Designer.cs`) ve model snapshot'ı elle düzenleme. Model değişikliği yeni migration ile yapılır:

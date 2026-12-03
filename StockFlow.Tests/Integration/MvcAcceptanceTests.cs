@@ -4,10 +4,9 @@ using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using StockFlow.Application.Common;
+using StockFlow.Application.Dashboard;
 using StockFlow.Domain.Entities;
 using StockFlow.Infrastructure.Data;
-using StockFlow.Web.Services.Dashboard;
-using StockFlow.Web.ViewModels.Dashboard;
 
 namespace StockFlow.Tests.Integration;
 
@@ -498,10 +497,10 @@ public sealed class MvcAcceptanceTests : MvcIntegrationTestBase
 
     private sealed class ThrowingDashboardService : IDashboardService
     {
-        public Task<ServiceResult<DashboardViewModel>> GetAsync(
+        public Task<ServiceResult<DashboardResponse>> GetAsync(
             CancellationToken cancellationToken = default)
         {
-            return Task.FromException<ServiceResult<DashboardViewModel>>(
+            return Task.FromException<ServiceResult<DashboardResponse>>(
                 new InvalidOperationException(TechnicalFailureMarker));
         }
     }

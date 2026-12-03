@@ -1,6 +1,6 @@
 ---
 trigger: glob
-globs: "StockFlow.Web/Controllers/**, StockFlow.Web/Views/**, StockFlow.Web/ViewModels/**, StockFlow.Web/ModelBinding/**, StockFlow.Web/wwwroot/js/**, StockFlow.Web/wwwroot/css/**"
+globs: "StockFlow.Web/Controllers/**, StockFlow.Web/Views/**, StockFlow.Web/ViewModels/**, StockFlow.Web/Mapping/**, StockFlow.Web/ModelBinding/**, StockFlow.Web/wwwroot/js/**, StockFlow.Web/wwwroot/css/**"
 description: "MVC sunum katmanı: ince controller, ServiceResult→HTTP eşlemesi, rol yetkisi, antiforgery, ViewModel sınırı, Türkçe UI ve tr-TR biçimlendirme."
 ---
 
@@ -8,7 +8,8 @@ description: "MVC sunum katmanı: ince controller, ServiceResult→HTTP eşlemes
 
 ## İnce Controller (DESIGN §3.2–§3.3, ARCH-01, ARCH-02, ARCH-07)
 - Controller `ApplicationDbContext` enjekte etmez ve iş kuralı içermez; model binding, ViewModel doğrulama, Service çağrısı ve sonuç seçimi yapar.
-- Sunum katmanı (controller, ViewModel, `Models`, `ModelBinding`, View) `StockFlow.Infrastructure.Data`'ya, EF Core'a ve Domain entity sınıflarına bağlanmaz; Domain enum'ları gösterilebilir. Domain'e yazım yalnız Service üzerinden yapılır (`Architecture/ArchitectureTests`).
+- Controller Application port'larını (`StockFlow.Application.Ports`) kullanmaz. Service'e ViewModel değil `*Request` verir, View'a `*Response` değil ViewModel verir; eşleme `Mapping/<Domain>Mappings` içinde elle yazılır (AutoMapper yok) ve yeni alan eşlemesiyle birlikte eklenir.
+- Sunum katmanı (controller, ViewModel, `Mapping`, `Models`, `ModelBinding`, View) `StockFlow.Infrastructure.Data`'ya, EF Core'a ve Domain entity sınıflarına bağlanmaz; Domain enum'ları gösterilebilir. Domain'e yazım yalnız Service üzerinden yapılır (`Architecture/ArchitectureTests`).
 - Entity tipleri action parametresi veya View modeli olamaz; giriş için `*InputModel`, çıkış için `*ViewModel`/`*PageViewModel` kullan (`docs/GLOSSARY.md` §5).
 - Sunucunun hesapladığı değerler (`UnitPrice`, `TotalAmount`, edit sırasında `StockQuantity`) POST modeline **eklenmez**; istemciden gelse bile bağlanamamalıdır (AC-05).
 
@@ -32,5 +33,5 @@ description: "MVC sunum katmanı: ince controller, ServiceResult→HTTP eşlemes
 - Bütün görünen metinler doğal Türkçedir; enum ve sınıf adlarını gösterme, `docs/GLOSSARY.md` §2 UI etiketlerini kullan.
 - Parasal tutarlar `tr-TR` + Türk lirası; tarih/saatler UTC olduğu açıkça belirtilerek gösterilir.
 - Liste ekranlarında filtre, sıralama ve sayfa boyutu (10/20/50/100) sayfa bağlantılarında korunur (FR-QUERY-04).
-- Ondalık girdiler `TurkishDecimalModelBinder` + `wwwroot/js/stockflow-validation.js` ile virgüllü kabul edilir; belirsiz (nokta/binlik ayırıcılı) değer Service'e ulaşmadan reddedilir.
+- Ondalık girdiler `TurkishDecimalModelBinder` + `wwwroot/js/stockflow-validation.js` ile virgüllü kabul edilir; belirsiz (nokta/binlik ayırıcılı) değer Service'e ulaşmadan reddedilir. Binder mesajı alan adını `[Display(Name = ...)]` metadata'sından alır; binder'a alan adı sabitleme (FR-UX-05).
 - Admin'e özel eylem düğmeleri Employee için hiç render edilmez; silinemeyecek kayıtta (geçmişi olan) silme kontrolü gösterilmez.

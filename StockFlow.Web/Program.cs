@@ -4,16 +4,11 @@ using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Localization;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
+using StockFlow.Application;
+using StockFlow.Infrastructure;
 using StockFlow.Infrastructure.Data;
 using StockFlow.Infrastructure.Identity;
 using StockFlow.Infrastructure.Options;
-using StockFlow.Web.Services.Categories;
-using StockFlow.Web.Services.Customers;
-using StockFlow.Web.Services.Dashboard;
-using StockFlow.Web.Services.Orders;
-using StockFlow.Web.Services.Products;
-using StockFlow.Web.Services.StockMovements;
-using StockFlow.Web.Services.Suppliers;
 
 var builder = WebApplication.CreateBuilder(args);
 var turkishCulture = CultureInfo.GetCultureInfo("tr-TR");
@@ -58,18 +53,9 @@ builder.Services
     .AddOptions<DemoDataOptions>()
     .Bind(builder.Configuration.GetSection(DemoDataOptions.SectionName));
 builder.Services.AddSingleton<IValidateOptions<IdentitySeedOptions>, IdentitySeedOptionsValidator>();
-builder.Services.AddScoped<IdentityDataSeeder>();
-builder.Services.AddScoped<DemoDataSeeder>();
 builder.Services.AddSingleton(TimeProvider.System);
-builder.Services.AddScoped<ICategoryService, CategoryService>();
-builder.Services.AddScoped<ICustomerService, CustomerService>();
-builder.Services.AddScoped<IDashboardService, DashboardService>();
-builder.Services.AddScoped<OrderStockConfirmationPlanner>();
-builder.Services.AddScoped<IOrderService, OrderService>();
-builder.Services.AddScoped<IOrderQueryService, OrderQueryService>();
-builder.Services.AddScoped<IProductService, ProductService>();
-builder.Services.AddScoped<IStockMovementQueryService, StockMovementQueryService>();
-builder.Services.AddScoped<ISupplierService, SupplierService>();
+builder.Services.AddStockFlowPersistence();
+builder.Services.AddStockFlowApplication();
 
 builder.Services
     .AddAuthorizationBuilder()
@@ -93,14 +79,7 @@ builder.Services.AddControllersWithViews(options =>
 
 var app = builder.Build();
 
-await using (var scope = app.Services.CreateAsyncScope())
-{
-    var identitySeeder = scope.ServiceProvider.GetRequiredService<IdentityDataSeeder>();
-    await identitySeeder.SeedAsync();
-
-    var demoDataSeeder = scope.ServiceProvider.GetRequiredService<DemoDataSeeder>();
-    await demoDataSeeder.SeedAsync();
-}
+await app.Services.SeedStockFlowDataAsync();
 
 // Configure the HTTP request pipeline.
 if (!app.Environment.IsDevelopment())

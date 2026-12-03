@@ -1,11 +1,12 @@
 using System.Reflection;
+using StockFlow.Application.Orders;
 using StockFlow.Web.ViewModels.Orders;
 
 namespace StockFlow.Tests.ViewModels;
 
 /// <summary>
-/// Hiçbir ekran modeli offset'siz <see cref="DateTime"/> taşımaz; anlar <see cref="DateTimeOffset"/>,
-/// takvim günü filtreleri <see cref="DateOnly"/> ile ifade edilir (DEC-017).
+/// Hiçbir ekran modeli veya Application çıktı DTO'su offset'siz <see cref="DateTime"/> taşımaz; anlar
+/// <see cref="DateTimeOffset"/>, takvim günü filtreleri <see cref="DateOnly"/> ile ifade edilir (DEC-017).
 /// </summary>
 public sealed class ViewModelTimestampTypeTests
 {
@@ -22,13 +23,29 @@ public sealed class ViewModelTimestampTypeTests
             .ToList();
         Assert.NotEmpty(viewModelTypes);
 
-        var offsetless = viewModelTypes
+        Assert.Empty(OffsetlessProperties(viewModelTypes));
+    }
+
+    [Fact]
+    public void ApplicationContracts_DoNotExposeOffsetlessDateTime()
+    {
+        var contractTypes = typeof(OrderDetailResponse).Assembly
+            .GetTypes()
+            .Where(type => type.Name.EndsWith("Response", StringComparison.Ordinal)
+                || type.Name.EndsWith("Request", StringComparison.Ordinal))
+            .ToList();
+        Assert.Contains(typeof(OrderDetailResponse), contractTypes);
+
+        Assert.Empty(OffsetlessProperties(contractTypes));
+    }
+
+    private static IReadOnlyList<string> OffsetlessProperties(IEnumerable<Type> types)
+    {
+        return types
             .SelectMany(type => type.GetProperties(BindingFlags.Public | BindingFlags.Instance))
             .Where(property =>
                 (Nullable.GetUnderlyingType(property.PropertyType) ?? property.PropertyType) == typeof(DateTime))
             .Select(property => $"{property.DeclaringType!.Name}.{property.Name}")
             .ToList();
-
-        Assert.Empty(offsetless);
     }
 }

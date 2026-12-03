@@ -4,12 +4,12 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.ViewFeatures;
 using Microsoft.Extensions.Logging.Abstractions;
+using StockFlow.Application.Categories;
 using StockFlow.Application.Common;
+using StockFlow.Application.Products;
 using StockFlow.Application.Security;
 using StockFlow.Web.Controllers;
 using StockFlow.Web.Models;
-using StockFlow.Web.Services.Categories;
-using StockFlow.Web.Services.Products;
 using StockFlow.Web.ViewModels.Categories;
 using StockFlow.Web.ViewModels.Products;
 
@@ -29,7 +29,7 @@ public sealed class ProductsControllerTests
             Page = 2,
             PageSize = 10
         };
-        var list = new ProductListViewModel(
+        var list = new ProductListResponse(
             [Product(id: 7)],
             "pen",
             4,
@@ -39,17 +39,17 @@ public sealed class ProductsControllerTests
             10,
             11,
             2);
-        IReadOnlyList<CategorySelectionOptionViewModel> categories =
-            [new CategorySelectionOptionViewModel(4, "Office")];
+        IReadOnlyList<CategorySelectionOptionResponse> categories =
+            [new CategorySelectionOptionResponse(4, "Office")];
         var productService = new StubProductService
         {
             GetListHandler = (_, _) => Task.FromResult(
-                ServiceResult<ProductListViewModel>.Success(list))
+                ServiceResult<ProductListResponse>.Success(list))
         };
         var categoryService = new StubCategoryService
         {
             SelectionHandler = _ => Task.FromResult(
-                ServiceResult<IReadOnlyList<CategorySelectionOptionViewModel>>.Success(categories))
+                ServiceResult<IReadOnlyList<CategorySelectionOptionResponse>>.Success(categories))
         };
         using var cancellationTokenSource = new CancellationTokenSource();
         var controller = CreateController(productService, categoryService);
@@ -58,9 +58,9 @@ public sealed class ProductsControllerTests
 
         var viewResult = Assert.IsType<ViewResult>(actionResult);
         var page = Assert.IsType<ProductListPageViewModel>(viewResult.Model);
-        Assert.Same(list, page.Products);
-        Assert.Same(categories, page.Categories);
-        Assert.Same(query, productService.ReceivedListQuery);
+        ViewModelAssert.Mapped(list, page.Products);
+        ViewModelAssert.MappedList(categories, page.Categories);
+        Assert.Equivalent(query, productService.ReceivedListQuery, strict: true);
         Assert.Equal(cancellationTokenSource.Token, productService.ReceivedCancellationToken);
         Assert.Equal(cancellationTokenSource.Token, categoryService.ReceivedCancellationToken);
     }
@@ -71,7 +71,7 @@ public sealed class ProductsControllerTests
         var productService = new StubProductService
         {
             GetListHandler = (_, _) => Task.FromResult(
-                ServiceResult<ProductListViewModel>.Failure(new ServiceError(
+                ServiceResult<ProductListResponse>.Failure(new ServiceError(
                     ServiceErrorCategory.Validation,
                     ProductServiceErrorCodes.InputRequired,
                     "Güvenli mesaj.")))
@@ -94,7 +94,7 @@ public sealed class ProductsControllerTests
         var productService = new StubProductService
         {
             GetByIdHandler = (_, _) => Task.FromResult(
-                ServiceResult<ProductViewModel>.Failure(ProductNotFoundError()))
+                ServiceResult<ProductResponse>.Failure(ProductNotFoundError()))
         };
         var controller = CreateController(productService);
 
@@ -108,12 +108,12 @@ public sealed class ProductsControllerTests
     [Fact]
     public async Task CreateGet_LoadsCategoryOptionsWithCancellationToken()
     {
-        IReadOnlyList<CategorySelectionOptionViewModel> categories =
-            [new CategorySelectionOptionViewModel(2, "Office")];
+        IReadOnlyList<CategorySelectionOptionResponse> categories =
+            [new CategorySelectionOptionResponse(2, "Office")];
         var categoryService = new StubCategoryService
         {
             SelectionHandler = _ => Task.FromResult(
-                ServiceResult<IReadOnlyList<CategorySelectionOptionViewModel>>.Success(categories))
+                ServiceResult<IReadOnlyList<CategorySelectionOptionResponse>>.Success(categories))
         };
         using var cancellationTokenSource = new CancellationTokenSource();
         var controller = CreateController(new StubProductService(), categoryService);
@@ -123,7 +123,7 @@ public sealed class ProductsControllerTests
         var viewResult = Assert.IsType<ViewResult>(actionResult);
         Assert.Equal(nameof(ProductsController.Create), viewResult.ViewName);
         var page = Assert.IsType<ProductCreatePageViewModel>(viewResult.Model);
-        Assert.Same(categories, page.Categories);
+        ViewModelAssert.MappedList(categories, page.Categories);
         Assert.Equal(cancellationTokenSource.Token, categoryService.ReceivedCancellationToken);
     }
 
@@ -177,7 +177,7 @@ public sealed class ProductsControllerTests
         var productService = new StubProductService
         {
             CreateHandler = (_, _) => Task.FromResult(
-                ServiceResult<ProductViewModel>.Failure(new ServiceError(
+                ServiceResult<ProductResponse>.Failure(new ServiceError(
                     ServiceErrorCategory.Validation,
                     errorCode,
                     "Alan geçersiz.")))
@@ -199,7 +199,7 @@ public sealed class ProductsControllerTests
         var productService = new StubProductService
         {
             CreateHandler = (_, _) => Task.FromResult(
-                ServiceResult<ProductViewModel>.Failure(new ServiceError(
+                ServiceResult<ProductResponse>.Failure(new ServiceError(
                     ServiceErrorCategory.NotFound,
                     CategoryServiceErrorCodes.CategoryNotFound,
                     "Kategori bulunamadı.")))
@@ -222,7 +222,7 @@ public sealed class ProductsControllerTests
         var productService = new StubProductService
         {
             CreateHandler = (_, _) => Task.FromResult(
-                ServiceResult<ProductViewModel>.Success(created))
+                ServiceResult<ProductResponse>.Success(created))
         };
         using var cancellationTokenSource = new CancellationTokenSource();
         var controller = CreateController(productService);
@@ -234,10 +234,10 @@ public sealed class ProductsControllerTests
         var redirect = Assert.IsType<RedirectToActionResult>(actionResult);
         Assert.Equal(nameof(ProductsController.Details), redirect.ActionName);
         Assert.Equal(created.Id, redirect.RouteValues?["id"]);
-        Assert.Same(input, productService.ReceivedCreateInput);
+        Assert.Equivalent(input, productService.ReceivedCreateInput, strict: true);
         Assert.Equal(
             19.34m,
-            Assert.IsType<ProductCreateInputModel>(productService.ReceivedCreateInput).Price);
+            Assert.IsType<CreateProductRequest>(productService.ReceivedCreateInput).Price);
         Assert.Equal(cancellationTokenSource.Token, productService.ReceivedCancellationToken);
         Assert.Equal("Ürün başarıyla oluşturuldu.", controller.TempData["SuccessMessage"]);
     }
@@ -249,7 +249,7 @@ public sealed class ProductsControllerTests
         var productService = new StubProductService
         {
             GetByIdHandler = (_, _) => Task.FromResult(
-                ServiceResult<ProductViewModel>.Success(product))
+                ServiceResult<ProductResponse>.Success(product))
         };
         var controller = CreateController(productService);
 
@@ -276,7 +276,7 @@ public sealed class ProductsControllerTests
         var productService = new StubProductService
         {
             GetByIdHandler = (_, _) => Task.FromResult(
-                ServiceResult<ProductViewModel>.Success(product))
+                ServiceResult<ProductResponse>.Success(product))
         };
         var controller = CreateController(productService);
 
@@ -298,7 +298,7 @@ public sealed class ProductsControllerTests
         var productService = new StubProductService
         {
             GetByIdHandler = (_, _) => Task.FromResult(
-                ServiceResult<ProductViewModel>.Success(product))
+                ServiceResult<ProductResponse>.Success(product))
         };
         var controller = CreateController(productService);
 
@@ -316,7 +316,7 @@ public sealed class ProductsControllerTests
         var productService = new StubProductService
         {
             GetByIdHandler = (_, _) => Task.FromResult(
-                ServiceResult<ProductViewModel>.Success(product))
+                ServiceResult<ProductResponse>.Success(product))
         };
         var controller = CreateController(productService);
         var input = ValidUpdate();
@@ -346,7 +346,7 @@ public sealed class ProductsControllerTests
         var productService = new StubProductService
         {
             GetByIdHandler = (_, _) => Task.FromResult(
-                ServiceResult<ProductViewModel>.Success(product))
+                ServiceResult<ProductResponse>.Success(product))
         };
         var controller = CreateController(productService);
         controller.ModelState.AddModelError(
@@ -374,12 +374,12 @@ public sealed class ProductsControllerTests
         var productService = new StubProductService
         {
             UpdateHandler = (_, _, _) => Task.FromResult(
-                ServiceResult<ProductViewModel>.Failure(new ServiceError(
+                ServiceResult<ProductResponse>.Failure(new ServiceError(
                     ServiceErrorCategory.Validation,
                     ProductServiceErrorCodes.PriceInvalid,
                     "Fiyat geçersiz."))),
             GetByIdHandler = (_, _) => Task.FromResult(
-                ServiceResult<ProductViewModel>.Success(product))
+                ServiceResult<ProductResponse>.Success(product))
         };
         var controller = CreateController(productService);
 
@@ -404,7 +404,7 @@ public sealed class ProductsControllerTests
         var productService = new StubProductService
         {
             UpdateHandler = (_, _, _) => Task.FromResult(
-                ServiceResult<ProductViewModel>.Failure(
+                ServiceResult<ProductResponse>.Failure(
                 [
                     new ServiceError(
                         ServiceErrorCategory.Validation,
@@ -418,7 +418,7 @@ public sealed class ProductsControllerTests
                         "Sku")
                 ])),
             GetByIdHandler = (_, _) => Task.FromResult(
-                ServiceResult<ProductViewModel>.Success(product))
+                ServiceResult<ProductResponse>.Success(product))
         };
         var controller = CreateController(productService);
 
@@ -437,7 +437,7 @@ public sealed class ProductsControllerTests
         var productService = new StubProductService
         {
             UpdateHandler = (_, _, _) => Task.FromResult(
-                ServiceResult<ProductViewModel>.Success(updated))
+                ServiceResult<ProductResponse>.Success(updated))
         };
         using var cancellationTokenSource = new CancellationTokenSource();
         var controller = CreateController(productService);
@@ -454,10 +454,10 @@ public sealed class ProductsControllerTests
         Assert.Equal(nameof(ProductsController.Details), redirect.ActionName);
         Assert.Equal(updated.Id, redirect.RouteValues?["id"]);
         Assert.Equal(updated.Id, productService.ReceivedProductId);
-        Assert.Same(input, productService.ReceivedUpdateInput);
+        Assert.Equivalent(input, productService.ReceivedUpdateInput, strict: true);
         Assert.Equal(
             19.34m,
-            Assert.IsType<ProductUpdateInputModel>(productService.ReceivedUpdateInput).Price);
+            Assert.IsType<UpdateProductRequest>(productService.ReceivedUpdateInput).Price);
         Assert.Equal(cancellationTokenSource.Token, productService.ReceivedCancellationToken);
         Assert.Equal("Ürün başarıyla güncellendi.", controller.TempData["SuccessMessage"]);
     }
@@ -468,7 +468,7 @@ public sealed class ProductsControllerTests
         var productService = new StubProductService
         {
             UpdateHandler = (_, _, _) => Task.FromResult(
-                ServiceResult<ProductViewModel>.Failure(ProductNotFoundError()))
+                ServiceResult<ProductResponse>.Failure(ProductNotFoundError()))
         };
         var controller = CreateController(productService);
 
@@ -490,7 +490,7 @@ public sealed class ProductsControllerTests
                 ProductServiceErrorCodes.ProductHasHistory,
                 "Geçmişi bulunan ürün silinemez."))),
             GetByIdHandler = (_, _) => Task.FromResult(
-                ServiceResult<ProductViewModel>.Success(product))
+                ServiceResult<ProductResponse>.Success(product))
         };
         var controller = CreateController(productService);
 
@@ -498,7 +498,7 @@ public sealed class ProductsControllerTests
 
         var viewResult = Assert.IsType<ViewResult>(actionResult);
         Assert.Equal(nameof(ProductsController.Delete), viewResult.ViewName);
-        Assert.Same(product, viewResult.Model);
+        ViewModelAssert.Mapped(product, viewResult.Model);
         Assert.Equal(StatusCodes.Status409Conflict, controller.Response.StatusCode);
         Assert.Equal(
             "Geçmişi bulunan ürün silinemez.",
@@ -516,7 +516,7 @@ public sealed class ProductsControllerTests
                 ProductServiceErrorCodes.ConcurrencyConflict,
                 "Güvenli eşzamanlılık mesajı."))),
             GetByIdHandler = (_, _) => Task.FromResult(
-                ServiceResult<ProductViewModel>.Success(product))
+                ServiceResult<ProductResponse>.Success(product))
         };
         var controller = CreateController(productService);
 
@@ -524,7 +524,7 @@ public sealed class ProductsControllerTests
 
         var viewResult = Assert.IsType<ViewResult>(actionResult);
         Assert.Equal(nameof(ProductsController.Delete), viewResult.ViewName);
-        Assert.Same(product, viewResult.Model);
+        ViewModelAssert.Mapped(product, viewResult.Model);
         Assert.Equal(StatusCodes.Status409Conflict, controller.Response.StatusCode);
         Assert.Equal(
             "Güvenli eşzamanlılık mesajı.",
@@ -538,12 +538,12 @@ public sealed class ProductsControllerTests
         var productService = new StubProductService
         {
             UpdateHandler = (_, _, _) => Task.FromResult(
-                ServiceResult<ProductViewModel>.Failure(new ServiceError(
+                ServiceResult<ProductResponse>.Failure(new ServiceError(
                     ServiceErrorCategory.Conflict,
                     ProductServiceErrorCodes.ConcurrencyConflict,
                     "Güvenli eşzamanlılık mesajı."))),
             GetByIdHandler = (_, _) => Task.FromResult(
-                ServiceResult<ProductViewModel>.Success(product))
+                ServiceResult<ProductResponse>.Success(product))
         };
         var controller = CreateController(productService);
         var input = ValidUpdate();
@@ -644,12 +644,12 @@ public sealed class ProductsControllerTests
         return controller;
     }
 
-    private static ProductViewModel Product(
+    private static ProductResponse Product(
         int id,
         int stockQuantity = 5,
         bool canDelete = true)
     {
-        return new ProductViewModel(
+        return new ProductResponse(
             id,
             "Office Pen",
             "PEN-001",
@@ -705,19 +705,19 @@ public sealed class ProductsControllerTests
 
     private sealed class StubProductService : IProductService
     {
-        public Func<ProductListQueryModel?, CancellationToken, Task<ServiceResult<ProductListViewModel>>>?
+        public Func<ProductListRequest?, CancellationToken, Task<ServiceResult<ProductListResponse>>>?
             GetListHandler
         { get; init; }
 
-        public Func<int, CancellationToken, Task<ServiceResult<ProductViewModel>>>?
+        public Func<int, CancellationToken, Task<ServiceResult<ProductResponse>>>?
             GetByIdHandler
         { get; init; }
 
-        public Func<ProductCreateInputModel?, CancellationToken, Task<ServiceResult<ProductViewModel>>>?
+        public Func<CreateProductRequest?, CancellationToken, Task<ServiceResult<ProductResponse>>>?
             CreateHandler
         { get; init; }
 
-        public Func<int, ProductUpdateInputModel?, CancellationToken, Task<ServiceResult<ProductViewModel>>>?
+        public Func<int, UpdateProductRequest?, CancellationToken, Task<ServiceResult<ProductResponse>>>?
             UpdateHandler
         { get; init; }
 
@@ -731,16 +731,16 @@ public sealed class ProductsControllerTests
 
         public int? ReceivedProductId { get; private set; }
 
-        public ProductCreateInputModel? ReceivedCreateInput { get; private set; }
+        public CreateProductRequest? ReceivedCreateInput { get; private set; }
 
-        public ProductUpdateInputModel? ReceivedUpdateInput { get; private set; }
+        public UpdateProductRequest? ReceivedUpdateInput { get; private set; }
 
-        public ProductListQueryModel? ReceivedListQuery { get; private set; }
+        public ProductListRequest? ReceivedListQuery { get; private set; }
 
         public CancellationToken ReceivedCancellationToken { get; private set; }
 
-        public Task<ServiceResult<ProductListViewModel>> GetListAsync(
-            ProductListQueryModel? query = null,
+        public Task<ServiceResult<ProductListResponse>> GetListAsync(
+            ProductListRequest? query = null,
             CancellationToken cancellationToken = default)
         {
             ReceivedListQuery = query;
@@ -750,7 +750,7 @@ public sealed class ProductsControllerTests
                 : throw MissingHandlerException();
         }
 
-        public Task<ServiceResult<ProductViewModel>> GetByIdAsync(
+        public Task<ServiceResult<ProductResponse>> GetByIdAsync(
             int productId,
             CancellationToken cancellationToken = default)
         {
@@ -761,14 +761,14 @@ public sealed class ProductsControllerTests
                 : throw MissingHandlerException();
         }
 
-        public Task<ServiceResult<IReadOnlyList<ProductSelectionOptionViewModel>>> GetSelectionOptionsAsync(
+        public Task<ServiceResult<IReadOnlyList<ProductSelectionOptionResponse>>> GetSelectionOptionsAsync(
             CancellationToken cancellationToken = default)
         {
             throw MissingHandlerException();
         }
 
-        public Task<ServiceResult<ProductViewModel>> CreateAsync(
-            ProductCreateInputModel? input,
+        public Task<ServiceResult<ProductResponse>> CreateAsync(
+            CreateProductRequest? input,
             CancellationToken cancellationToken = default)
         {
             CreateCallCount++;
@@ -779,9 +779,9 @@ public sealed class ProductsControllerTests
                 : throw MissingHandlerException();
         }
 
-        public Task<ServiceResult<ProductViewModel>> UpdateAsync(
+        public Task<ServiceResult<ProductResponse>> UpdateAsync(
             int productId,
-            ProductUpdateInputModel? input,
+            UpdateProductRequest? input,
             CancellationToken cancellationToken = default)
         {
             UpdateCallCount++;
@@ -807,46 +807,46 @@ public sealed class ProductsControllerTests
 
     private sealed class StubCategoryService : ICategoryService
     {
-        public Func<CancellationToken, Task<ServiceResult<IReadOnlyList<CategorySelectionOptionViewModel>>>>?
+        public Func<CancellationToken, Task<ServiceResult<IReadOnlyList<CategorySelectionOptionResponse>>>>?
             SelectionHandler
         { get; init; }
 
         public CancellationToken ReceivedCancellationToken { get; private set; }
 
-        public Task<ServiceResult<IReadOnlyList<CategorySelectionOptionViewModel>>> GetSelectionOptionsAsync(
+        public Task<ServiceResult<IReadOnlyList<CategorySelectionOptionResponse>>> GetSelectionOptionsAsync(
             CancellationToken cancellationToken = default)
         {
             ReceivedCancellationToken = cancellationToken;
             return SelectionHandler is not null
                 ? SelectionHandler(cancellationToken)
                 : Task.FromResult(
-                    ServiceResult<IReadOnlyList<CategorySelectionOptionViewModel>>.Success([]));
+                    ServiceResult<IReadOnlyList<CategorySelectionOptionResponse>>.Success([]));
         }
 
-        public Task<ServiceResult<CategoryListViewModel>> GetListAsync(
-            CategoryListQueryModel? query = null,
+        public Task<ServiceResult<CategoryListResponse>> GetListAsync(
+            CategoryListRequest? query = null,
             CancellationToken cancellationToken = default)
         {
             throw MissingHandlerException();
         }
 
-        public Task<ServiceResult<CategoryViewModel>> GetByIdAsync(
+        public Task<ServiceResult<CategoryResponse>> GetByIdAsync(
             int categoryId,
             CancellationToken cancellationToken = default)
         {
             throw MissingHandlerException();
         }
 
-        public Task<ServiceResult<CategoryViewModel>> CreateAsync(
-            CategoryInputModel? input,
+        public Task<ServiceResult<CategoryResponse>> CreateAsync(
+            CategoryRequest? input,
             CancellationToken cancellationToken = default)
         {
             throw MissingHandlerException();
         }
 
-        public Task<ServiceResult<CategoryViewModel>> UpdateAsync(
+        public Task<ServiceResult<CategoryResponse>> UpdateAsync(
             int categoryId,
-            CategoryInputModel? input,
+            CategoryRequest? input,
             CancellationToken cancellationToken = default)
         {
             throw MissingHandlerException();

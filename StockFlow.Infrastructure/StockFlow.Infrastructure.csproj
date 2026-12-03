@@ -1,6 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
-  <!-- ARCH-06: ApplicationDbContext, configuration'lar, migration'lar, Identity, seeder'lar ve SQL Server kilit/kısıt yardımcıları. -->
+  <!-- ARCH-06: ApplicationDbContext, configuration'lar, migration'lar, Identity, seeder'lar, SQL Server kilit/kısıt
+       yardımcıları ve Application port'larının EF Core implementasyonları. -->
   <PropertyGroup>
     <TargetFramework>net10.0</TargetFramework>
     <Nullable>enable</Nullable>
@@ -21,9 +22,6 @@
 
   <ItemGroup>
     <InternalsVisibleTo Include="StockFlow.Tests" />
-    <!-- Geçici (#110): Service'ler Application'a taşınana kadar (#111) Web'deki Service'ler
-         kilit/kısıt yardımcılarını, Program.cs ise DemoDataSeeder'ı kullanır. -->
-    <InternalsVisibleTo Include="StockFlow.Web" />
   </ItemGroup>
 
 </Project>

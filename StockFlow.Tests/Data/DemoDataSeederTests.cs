@@ -6,19 +6,16 @@ using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using StockFlow.Application.Common;
+using StockFlow.Application.Dashboard;
+using StockFlow.Application.Orders;
+using StockFlow.Application.Products;
 using StockFlow.Application.Security;
+using StockFlow.Application.StockMovements;
 using StockFlow.Domain.Entities;
 using StockFlow.Infrastructure.Data;
 using StockFlow.Infrastructure.Identity;
 using StockFlow.Infrastructure.Options;
 using StockFlow.Tests.Infrastructure;
-using StockFlow.Web.Services.Dashboard;
-using StockFlow.Web.Services.Orders;
-using StockFlow.Web.Services.Products;
-using StockFlow.Web.Services.StockMovements;
-using StockFlow.Web.ViewModels.Orders;
-using StockFlow.Web.ViewModels.Products;
-using StockFlow.Web.ViewModels.StockMovements;
 
 namespace StockFlow.Tests.Data;
 
@@ -56,7 +53,7 @@ public sealed class DemoDataSeederTests : SqlServerDatabaseTestBase
         foreach (var draftOrder in draftOrders)
         {
             await using var confirmContext = CreateDbContext();
-            var orderService = new OrderService(
+            var orderService = TestServices.CreateOrderService(
                 confirmContext,
                 NullLogger<OrderService>.Instance,
                 TimeProvider.System,
@@ -74,11 +71,11 @@ public sealed class DemoDataSeederTests : SqlServerDatabaseTestBase
         foreach (var (sku, openingStock) in new[] { ("LEDGER-OPEN-12", 12), ("LEDGER-OPEN-0", 0) })
         {
             await using var productContext = CreateDbContext();
-            var productService = new ProductService(
+            var productService = TestServices.CreateProductService(
                 productContext,
                 TimeProvider.System,
                 NullLogger<ProductService>.Instance);
-            AssertSuccess(await productService.CreateAsync(new ProductCreateInputModel
+            AssertSuccess(await productService.CreateAsync(new CreateProductRequest
             {
                 Name = $"Defter ürünü {sku}",
                 Sku = sku,
@@ -283,18 +280,18 @@ public sealed class DemoDataSeederTests : SqlServerDatabaseTestBase
                  })
         {
             await using var orderContext = CreateDbContext();
-            var orderService = new OrderService(
+            var orderService = TestServices.CreateOrderService(
                 orderContext,
                 NullLogger<OrderService>.Instance,
                 new TestTimeProvider(new DateTimeOffset(2026, 9, 1, 9, 0, 0, TimeSpan.Zero)),
                 new OrderStockConfirmationPlanner());
             var created = AssertSuccess(await orderService.CreateDraftAsync(
-                new OrderDraftInputModel
+                new OrderDraftRequest
                 {
                     Type = type,
                     CustomerId = customer,
                     SupplierId = supplier,
-                    Items = [new OrderItemInputModel { ProductId = productId, Quantity = 1 }]
+                    Items = [new OrderItemRequest { ProductId = productId, Quantity = 1 }]
                 },
                 creatorUserIds.First()));
             numbers.Add(created.OrderNumber);
@@ -369,7 +366,7 @@ public sealed class DemoDataSeederTests : SqlServerDatabaseTestBase
             await RunSeederAsync(enabled: true, Environments.Development));
 
         await using var dbContext = CreateDbContext();
-        var dashboard = AssertSuccess(await new DashboardService(dbContext).GetAsync());
+        var dashboard = AssertSuccess(await TestServices.CreateDashboardService(dbContext).GetAsync());
         Assert.Equal(DemoDataCatalog.ExpectedProductCount, dashboard.TotalProductCount);
         Assert.Equal(DemoDataCatalog.ExpectedLowStockProductCount, dashboard.LowStockProductCount);
         Assert.Equal(DemoDataCatalog.ExpectedCustomerCount, dashboard.TotalCustomerCount);
@@ -378,7 +375,7 @@ public sealed class DemoDataSeederTests : SqlServerDatabaseTestBase
         Assert.True(dashboard.ConfirmedSaleTotalAmount > 0);
         Assert.Equal(5, dashboard.RecentOrders.Count);
 
-        var productService = new ProductService(
+        var productService = TestServices.CreateProductService(
             dbContext,
             TimeProvider.System,
             NullLogger<ProductService>.Instance);
@@ -386,36 +383,36 @@ public sealed class DemoDataSeederTests : SqlServerDatabaseTestBase
         Assert.Equal(2, products.TotalPages);
         Assert.Equal(DemoDataCatalog.ExpectedProductCount, products.TotalCount);
         var technologyProducts = AssertSuccess(await productService.GetListAsync(
-            new ProductListQueryModel { SearchTerm = "DEMO-TEC" }));
+            new ProductListRequest { SearchTerm = "DEMO-TEC" }));
         Assert.Equal(5, technologyProducts.TotalCount);
         var lowStockProducts = AssertSuccess(await productService.GetListAsync(
-            new ProductListQueryModel { LowStockOnly = true }));
+            new ProductListRequest { LowStockOnly = true }));
         Assert.Equal(DemoDataCatalog.ExpectedLowStockProductCount, lowStockProducts.TotalCount);
 
-        var orderService = new OrderQueryService(dbContext);
+        var orderService = TestServices.CreateOrderQueryService(dbContext);
         var orders = AssertSuccess(await orderService.GetListAsync());
         Assert.Equal(2, orders.TotalPages);
         Assert.Equal(DemoDataCatalog.ExpectedOrderCount, orders.TotalCount);
         var draftPurchases = AssertSuccess(await orderService.GetListAsync(
-            new OrderListQueryModel
+            new OrderListRequest
             {
                 Type = OrderType.Purchase,
                 Status = OrderStatus.Draft
             }));
         Assert.Equal(3, draftPurchases.TotalCount);
 
-        var movementService = new StockMovementQueryService(dbContext);
+        var movementService = TestServices.CreateStockMovementQueryService(dbContext);
         var stockMovements = AssertSuccess(await movementService.GetListAsync());
         Assert.Equal(3, stockMovements.TotalPages);
         Assert.Equal(DemoDataCatalog.ExpectedStockMovementCount, stockMovements.TotalCount);
         var purchaseInMovements = AssertSuccess(await movementService.GetListAsync(
-            new StockMovementListQueryModel { Type = StockMovementType.PurchaseIn }));
+            new StockMovementListRequest { Type = StockMovementType.PurchaseIn }));
         Assert.Equal(13, purchaseInMovements.TotalCount);
         var saleOutMovements = AssertSuccess(await movementService.GetListAsync(
-            new StockMovementListQueryModel { Type = StockMovementType.SaleOut }));
+            new StockMovementListRequest { Type = StockMovementType.SaleOut }));
         Assert.Equal(17, saleOutMovements.TotalCount);
         var openingMovements = AssertSuccess(await movementService.GetListAsync(
-            new StockMovementListQueryModel { Type = StockMovementType.OpeningBalance, PageSize = 50 }));
+            new StockMovementListRequest { Type = StockMovementType.OpeningBalance, PageSize = 50 }));
         Assert.Equal(DemoDataCatalog.ExpectedOpeningBalanceMovementCount, openingMovements.TotalCount);
         Assert.All(openingMovements.Items, movement =>
         {

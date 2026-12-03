@@ -2,12 +2,11 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Migrations;
 using Microsoft.Extensions.Logging.Abstractions;
+using StockFlow.Application.Orders;
 using StockFlow.Domain.Entities;
 using StockFlow.Infrastructure.Data;
 using StockFlow.Infrastructure.Identity;
 using StockFlow.Tests.Infrastructure;
-using StockFlow.Web.Services.Orders;
-using StockFlow.Web.ViewModels.Orders;
 
 namespace StockFlow.Tests.Data;
 
@@ -108,18 +107,18 @@ public sealed class OrderNumberMigrationTests : SqlServerDatabaseTestBase
         var customerId = await dbContext.Customers.Select(customer => customer.Id).SingleAsync();
         var productId = await dbContext.Products.Select(product => product.Id).SingleAsync();
         var creatorId = await CreateCreatorAsync(dbContext);
-        var service = new OrderService(
+        var service = TestServices.CreateOrderService(
             dbContext,
             NullLogger<OrderService>.Instance,
             new TestTimeProvider(new DateTimeOffset(2026, 6, 1, 9, 0, 0, TimeSpan.Zero)),
             new OrderStockConfirmationPlanner());
 
         var result = await service.CreateDraftAsync(
-            new OrderDraftInputModel
+            new OrderDraftRequest
             {
                 Type = OrderType.Sale,
                 CustomerId = customerId,
-                Items = [new OrderItemInputModel { ProductId = productId, Quantity = 1 }]
+                Items = [new OrderItemRequest { ProductId = productId, Quantity = 1 }]
             },
             creatorId);
 

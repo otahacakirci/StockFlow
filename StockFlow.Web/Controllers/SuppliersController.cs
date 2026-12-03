@@ -3,8 +3,9 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using StockFlow.Application.Common;
 using StockFlow.Application.Security;
+using StockFlow.Application.Suppliers;
+using StockFlow.Web.Mapping;
 using StockFlow.Web.Models;
-using StockFlow.Web.Services.Suppliers;
 using StockFlow.Web.ViewModels.Suppliers;
 
 namespace StockFlow.Web.Controllers;
@@ -21,10 +22,10 @@ public sealed class SuppliersController(
         SupplierListQueryModel query,
         CancellationToken cancellationToken)
     {
-        var result = await supplierService.GetListAsync(query, cancellationToken);
+        var result = await supplierService.GetListAsync(query.ToRequest(), cancellationToken);
 
         return result.IsSuccess && result.Value is not null
-            ? View(result.Value)
+            ? View(result.Value.ToViewModel())
             : UnexpectedFailure("list", result.Error);
     }
 
@@ -37,7 +38,7 @@ public sealed class SuppliersController(
 
         if (result.IsSuccess && result.Value is not null)
         {
-            return View(result.Value);
+            return View(result.Value.ToViewModel());
         }
 
         return IsSupplierNotFound(result.Error)
@@ -62,7 +63,7 @@ public sealed class SuppliersController(
             return View(input);
         }
 
-        var result = await supplierService.CreateAsync(input, cancellationToken);
+        var result = await supplierService.CreateAsync(input.ToRequest(), cancellationToken);
 
         if (result.IsSuccess && result.Value is not null)
         {
@@ -124,7 +125,7 @@ public sealed class SuppliersController(
             return View(page);
         }
 
-        var result = await supplierService.UpdateAsync(id, input, cancellationToken);
+        var result = await supplierService.UpdateAsync(id, input.ToRequest(), cancellationToken);
 
         if (result.IsSuccess && result.Value is not null)
         {
@@ -152,7 +153,7 @@ public sealed class SuppliersController(
 
         if (result.IsSuccess && result.Value is not null)
         {
-            return View(result.Value);
+            return View(result.Value.ToViewModel());
         }
 
         return IsSupplierNotFound(result.Error)
@@ -188,7 +189,7 @@ public sealed class SuppliersController(
             if (supplierResult.IsSuccess && supplierResult.Value is not null)
             {
                 Response.StatusCode = StatusCodes.Status409Conflict;
-                return View(nameof(Delete), supplierResult.Value);
+                return View(nameof(Delete), supplierResult.Value.ToViewModel());
             }
 
             return IsSupplierNotFound(supplierResult.Error)

@@ -1,3 +1,4 @@
+using StockFlow.Application.StockMovements;
 using StockFlow.Domain.Entities;
 
 namespace StockFlow.Web.ViewModels.StockMovements;

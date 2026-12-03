@@ -4,11 +4,11 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.Logging.Abstractions;
 using StockFlow.Application.Common;
+using StockFlow.Application.Dashboard;
 using StockFlow.Application.Security;
 using StockFlow.Domain.Entities;
 using StockFlow.Web.Controllers;
 using StockFlow.Web.Models;
-using StockFlow.Web.Services.Dashboard;
 using StockFlow.Web.ViewModels.Dashboard;
 
 namespace StockFlow.Tests.Controllers;
@@ -20,7 +20,7 @@ public sealed class HomeControllerTests
     {
         var dashboard = CreateDashboard();
         var service = new StubDashboardService(
-            ServiceResult<DashboardViewModel>.Success(dashboard));
+            ServiceResult<DashboardResponse>.Success(dashboard));
         using var cancellationTokenSource = new CancellationTokenSource();
         var controller = CreateController(service);
 
@@ -28,7 +28,7 @@ public sealed class HomeControllerTests
 
         var viewResult = Assert.IsType<ViewResult>(actionResult);
         Assert.Null(viewResult.ViewName);
-        Assert.Same(dashboard, viewResult.Model);
+        ViewModelAssert.Mapped(dashboard, viewResult.Model);
         Assert.Equal(cancellationTokenSource.Token, service.ReceivedCancellationToken);
     }
 
@@ -40,7 +40,7 @@ public sealed class HomeControllerTests
             "Dashboard.Unavailable",
             "Kullanıcıya taşınmaması gereken teknik ayrıntı.");
         var service = new StubDashboardService(
-            ServiceResult<DashboardViewModel>.Failure(serviceError));
+            ServiceResult<DashboardResponse>.Failure(serviceError));
         var httpContext = new DefaultHttpContext
         {
             TraceIdentifier = "dashboard-trace"
@@ -89,9 +89,9 @@ public sealed class HomeControllerTests
         };
     }
 
-    private static DashboardViewModel CreateDashboard()
+    private static DashboardResponse CreateDashboard()
     {
-        return new DashboardViewModel(
+        return new DashboardResponse(
             12,
             2,
             5,
@@ -99,7 +99,7 @@ public sealed class HomeControllerTests
             8,
             1250m,
             [
-                new DashboardRecentOrderViewModel(
+                new DashboardRecentOrderResponse(
                     17,
                     "ORD-17",
                     OrderType.Sale,
@@ -111,11 +111,11 @@ public sealed class HomeControllerTests
     }
 
     private sealed class StubDashboardService(
-        ServiceResult<DashboardViewModel> result) : IDashboardService
+        ServiceResult<DashboardResponse> result) : IDashboardService
     {
         public CancellationToken ReceivedCancellationToken { get; private set; }
 
-        public Task<ServiceResult<DashboardViewModel>> GetAsync(
+        public Task<ServiceResult<DashboardResponse>> GetAsync(
             CancellationToken cancellationToken = default)
         {
             ReceivedCancellationToken = cancellationToken;

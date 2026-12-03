@@ -2,11 +2,10 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.Extensions.Logging.Abstractions;
 using StockFlow.Application.Common;
+using StockFlow.Application.Suppliers;
 using StockFlow.Domain.Entities;
 using StockFlow.Infrastructure.Data;
 using StockFlow.Tests.Infrastructure;
-using StockFlow.Web.Services.Suppliers;
-using StockFlow.Web.ViewModels.Suppliers;
 
 namespace StockFlow.Tests.Services;
 
@@ -36,7 +35,7 @@ public sealed class SupplierServiceTests : SqlServerDatabaseTestBase
         await using var dbContext = CreateDbContext();
         var service = CreateService(dbContext);
 
-        var descending = AssertSuccess(await service.GetListAsync(new SupplierListQueryModel
+        var descending = AssertSuccess(await service.GetListAsync(new SupplierListRequest
         {
             SearchTerm = "  office  ",
             SortOrder = SupplierSortOrder.CompanyNameDescending,
@@ -54,7 +53,7 @@ public sealed class SupplierServiceTests : SqlServerDatabaseTestBase
         Assert.Equal("Office Supplier", firstItem.CompanyName);
         Assert.Equal(2, firstItem.OrderCount);
 
-        var ascendingSecondPage = AssertSuccess(await service.GetListAsync(new SupplierListQueryModel
+        var ascendingSecondPage = AssertSuccess(await service.GetListAsync(new SupplierListRequest
         {
             SearchTerm = "office",
             SortOrder = SupplierSortOrder.CompanyNameAscending,
@@ -63,7 +62,7 @@ public sealed class SupplierServiceTests : SqlServerDatabaseTestBase
         }));
         Assert.Equal("Office Supplier", Assert.Single(ascendingSecondPage.Items).CompanyName);
 
-        var phoneSearch = AssertSuccess(await service.GetListAsync(new SupplierListQueryModel
+        var phoneSearch = AssertSuccess(await service.GetListAsync(new SupplierListRequest
         {
             SearchTerm = "4444"
         }));
@@ -80,7 +79,7 @@ public sealed class SupplierServiceTests : SqlServerDatabaseTestBase
         await using var dbContext = CreateDbContext();
         var service = CreateService(dbContext);
 
-        var normalized = AssertSuccess(await service.GetListAsync(new SupplierListQueryModel
+        var normalized = AssertSuccess(await service.GetListAsync(new SupplierListRequest
         {
             SearchTerm = "   ",
             SortOrder = (SupplierSortOrder)int.MaxValue,
@@ -96,7 +95,7 @@ public sealed class SupplierServiceTests : SqlServerDatabaseTestBase
             ["Alpha Supply", "Beta Supply"],
             normalized.Items.Select(supplier => supplier.CompanyName));
 
-        var empty = AssertSuccess(await service.GetListAsync(new SupplierListQueryModel
+        var empty = AssertSuccess(await service.GetListAsync(new SupplierListRequest
         {
             SearchTerm = "missing",
             Page = -1,
@@ -125,7 +124,7 @@ public sealed class SupplierServiceTests : SqlServerDatabaseTestBase
         var result = await CreateService(dbContext).GetSelectionOptionsAsync();
         Assert.True(result.IsSuccess);
         Assert.Null(result.Error);
-        var options = Assert.IsAssignableFrom<IReadOnlyList<SupplierSelectionOptionViewModel>>(
+        var options = Assert.IsAssignableFrom<IReadOnlyList<SupplierSelectionOptionResponse>>(
             result.Value);
 
         Assert.Equal([alphaId, betaId], options.Select(option => option.Id));
@@ -168,7 +167,7 @@ public sealed class SupplierServiceTests : SqlServerDatabaseTestBase
     public async Task CreateAsync_TrimsValuesAndNormalizesEmptyOptionalFieldsToNull()
     {
         await using var dbContext = CreateDbContext();
-        var created = AssertSuccess(await CreateService(dbContext).CreateAsync(new SupplierInputModel
+        var created = AssertSuccess(await CreateService(dbContext).CreateAsync(new SupplierRequest
         {
             CompanyName = "  New Supplier  ",
             Email = "  new.supplier@example.com  ",
@@ -223,7 +222,7 @@ public sealed class SupplierServiceTests : SqlServerDatabaseTestBase
         {
             var updated = AssertSuccess(await CreateService(updateContext).UpdateAsync(
                 supplierId,
-                new SupplierInputModel
+                new SupplierRequest
                 {
                     CompanyName = "  Updated Supplier  ",
                     Email = "   ",
@@ -380,13 +379,13 @@ public sealed class SupplierServiceTests : SqlServerDatabaseTestBase
         return supplier;
     }
 
-    private static SupplierInputModel ValidInput(
+    private static SupplierRequest ValidInput(
         string companyName = "Valid Supplier",
         string? email = "valid.supplier@example.com",
         string? phone = "+90 555 123 4567",
         string? address = "Valid address")
     {
-        return new SupplierInputModel
+        return new SupplierRequest
         {
             CompanyName = companyName,
             Email = email,
@@ -397,7 +396,7 @@ public sealed class SupplierServiceTests : SqlServerDatabaseTestBase
 
     private static SupplierService CreateService(ApplicationDbContext dbContext)
     {
-        return new SupplierService(
+        return TestServices.CreateSupplierService(
             dbContext,
             NullLogger<SupplierService>.Instance);
     }

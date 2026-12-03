@@ -8,11 +8,11 @@ using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using StockFlow.Application.Common;
 using StockFlow.Application.Security;
+using StockFlow.Application.StockMovements;
 using StockFlow.Domain.Entities;
 using StockFlow.Infrastructure.Data;
 using StockFlow.Web.Controllers;
 using StockFlow.Web.Models;
-using StockFlow.Web.Services.StockMovements;
 using StockFlow.Web.ViewModels.StockMovements;
 
 namespace StockFlow.Tests.Controllers;
@@ -37,7 +37,7 @@ public sealed class StockMovementsControllerTests
         var service = new StubStockMovementQueryService
         {
             GetListHandler = (_, _) => Task.FromResult(
-                ServiceResult<StockMovementListViewModel>.Success(list))
+                ServiceResult<StockMovementListResponse>.Success(list))
         };
         using var cancellationTokenSource = new CancellationTokenSource();
         var controller = CreateController(service);
@@ -46,7 +46,7 @@ public sealed class StockMovementsControllerTests
 
         var viewResult = Assert.IsType<ViewResult>(actionResult);
         var page = Assert.IsType<StockMovementListPageViewModel>(viewResult.Model);
-        Assert.Same(list, page.Results);
+        ViewModelAssert.Mapped(list, page.Results);
         Assert.Equal(list.ProductId, page.ProductId);
         Assert.Equal(list.OrderId, page.OrderId);
         Assert.Equal(list.Type, page.Type);
@@ -54,7 +54,7 @@ public sealed class StockMovementsControllerTests
         Assert.Equal(list.EndDate, page.EndDate);
         Assert.Equal(list.SortOrder, page.SortOrder);
         Assert.Equal(list.PageSize, page.PageSize);
-        Assert.Same(query, service.ReceivedQuery);
+        Assert.Equivalent(query, service.ReceivedQuery, strict: true);
         Assert.Equal(cancellationTokenSource.Token, service.ReceivedCancellationToken);
     }
 
@@ -92,7 +92,7 @@ public sealed class StockMovementsControllerTests
         var service = new StubStockMovementQueryService
         {
             GetListHandler = (_, _) => Task.FromResult(
-                ServiceResult<StockMovementListViewModel>.Failure(new ServiceError(
+                ServiceResult<StockMovementListResponse>.Failure(new ServiceError(
                     ServiceErrorCategory.Validation,
                     StockMovementQueryServiceErrorCodes.InvalidDateRange,
                     "Başlangıç tarihi bitiş tarihinden sonra olamaz.")))
@@ -118,7 +118,7 @@ public sealed class StockMovementsControllerTests
         var service = new StubStockMovementQueryService
         {
             GetListHandler = (_, _) => Task.FromResult(
-                ServiceResult<StockMovementListViewModel>.Failure(new ServiceError(
+                ServiceResult<StockMovementListResponse>.Failure(new ServiceError(
                     ServiceErrorCategory.BusinessRule,
                     "stock_movement.unexpected",
                     "Kullanıcıya taşınmaması gereken ayrıntı.")))
@@ -156,7 +156,7 @@ public sealed class StockMovementsControllerTests
         var service = new StubStockMovementQueryService
         {
             GetByIdHandler = (_, _) => Task.FromResult(
-                ServiceResult<StockMovementViewModel>.Success(movement))
+                ServiceResult<StockMovementResponse>.Success(movement))
         };
         using var cancellationTokenSource = new CancellationTokenSource();
         var controller = CreateController(service);
@@ -166,7 +166,7 @@ public sealed class StockMovementsControllerTests
             cancellationTokenSource.Token);
 
         var viewResult = Assert.IsType<ViewResult>(actionResult);
-        Assert.Same(movement, viewResult.Model);
+        ViewModelAssert.Mapped(movement, viewResult.Model);
         Assert.Equal(movement.Id, service.ReceivedStockMovementId);
         Assert.Equal(cancellationTokenSource.Token, service.ReceivedCancellationToken);
     }
@@ -177,7 +177,7 @@ public sealed class StockMovementsControllerTests
         var service = new StubStockMovementQueryService
         {
             GetByIdHandler = (_, _) => Task.FromResult(
-                ServiceResult<StockMovementViewModel>.Failure(new ServiceError(
+                ServiceResult<StockMovementResponse>.Failure(new ServiceError(
                     ServiceErrorCategory.NotFound,
                     StockMovementQueryServiceErrorCodes.StockMovementNotFound,
                     "Stok hareketi bulunamadı.")))
@@ -202,7 +202,7 @@ public sealed class StockMovementsControllerTests
         var service = new StubStockMovementQueryService
         {
             GetByIdHandler = (_, _) => Task.FromResult(
-                ServiceResult<StockMovementViewModel>.Failure(new ServiceError(
+                ServiceResult<StockMovementResponse>.Failure(new ServiceError(
                     category,
                     errorCode,
                     "Kullanıcıya taşınmaması gereken ayrıntı.")))
@@ -303,9 +303,9 @@ public sealed class StockMovementsControllerTests
             StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
     }
 
-    private static StockMovementListViewModel CreateList()
+    private static StockMovementListResponse CreateList()
     {
-        return new StockMovementListViewModel(
+        return new StockMovementListResponse(
             [CreateMovement()],
             9,
             17,
@@ -319,9 +319,9 @@ public sealed class StockMovementsControllerTests
             2);
     }
 
-    private static StockMovementViewModel CreateMovement()
+    private static StockMovementResponse CreateMovement()
     {
-        return new StockMovementViewModel(
+        return new StockMovementResponse(
             23,
             9,
             "Test Product",
@@ -336,15 +336,15 @@ public sealed class StockMovementsControllerTests
 
     private sealed class StubStockMovementQueryService : IStockMovementQueryService
     {
-        public Func<StockMovementListQueryModel?, CancellationToken, Task<ServiceResult<StockMovementListViewModel>>>?
+        public Func<StockMovementListRequest?, CancellationToken, Task<ServiceResult<StockMovementListResponse>>>?
             GetListHandler
         { get; init; }
 
-        public Func<int, CancellationToken, Task<ServiceResult<StockMovementViewModel>>>?
+        public Func<int, CancellationToken, Task<ServiceResult<StockMovementResponse>>>?
             GetByIdHandler
         { get; init; }
 
-        public StockMovementListQueryModel? ReceivedQuery { get; private set; }
+        public StockMovementListRequest? ReceivedQuery { get; private set; }
 
         public int? ReceivedStockMovementId { get; private set; }
 
@@ -352,8 +352,8 @@ public sealed class StockMovementsControllerTests
 
         public int GetListCallCount { get; private set; }
 
-        public Task<ServiceResult<StockMovementListViewModel>> GetListAsync(
-            StockMovementListQueryModel? query = null,
+        public Task<ServiceResult<StockMovementListResponse>> GetListAsync(
+            StockMovementListRequest? query = null,
             CancellationToken cancellationToken = default)
         {
             GetListCallCount++;
@@ -364,7 +364,7 @@ public sealed class StockMovementsControllerTests
                 : throw MissingHandlerException();
         }
 
-        public Task<ServiceResult<StockMovementViewModel>> GetByIdAsync(
+        public Task<ServiceResult<StockMovementResponse>> GetByIdAsync(
             int stockMovementId,
             CancellationToken cancellationToken = default)
         {

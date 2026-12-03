@@ -1,9 +1,8 @@
 using Microsoft.EntityFrameworkCore;
 using StockFlow.Application.Common;
+using StockFlow.Application.StockMovements;
 using StockFlow.Domain.Entities;
 using StockFlow.Tests.Infrastructure;
-using StockFlow.Web.Services.StockMovements;
-using StockFlow.Web.ViewModels.StockMovements;
 
 namespace StockFlow.Tests.Services;
 
@@ -29,8 +28,8 @@ public sealed class StockMovementQueryServiceTests : SqlServerDatabaseTestBase
             UtcDate(2, 12));
 
         await using var dbContext = CreateDbContext();
-        var result = AssertSuccess(await new StockMovementQueryService(dbContext).GetListAsync(
-            new StockMovementListQueryModel
+        var result = AssertSuccess(await TestServices.CreateStockMovementQueryService(dbContext).GetListAsync(
+            new StockMovementListRequest
             {
                 ProductId = seed.FirstProductId,
                 OrderId = seed.PurchaseOrderId,
@@ -77,8 +76,8 @@ public sealed class StockMovementQueryServiceTests : SqlServerDatabaseTestBase
             UtcDate(1, 10));
 
         await using var dbContext = CreateDbContext();
-        var service = new StockMovementQueryService(dbContext);
-        var list = AssertSuccess(await service.GetListAsync(new StockMovementListQueryModel
+        var service = TestServices.CreateStockMovementQueryService(dbContext);
+        var list = AssertSuccess(await service.GetListAsync(new StockMovementListRequest
         {
             Type = StockMovementType.OpeningBalance
         }));
@@ -95,7 +94,7 @@ public sealed class StockMovementQueryServiceTests : SqlServerDatabaseTestBase
         Assert.Null(detail.OrderNumber);
         Assert.Equal(9, detail.Quantity);
 
-        var orderFiltered = AssertSuccess(await service.GetListAsync(new StockMovementListQueryModel
+        var orderFiltered = AssertSuccess(await service.GetListAsync(new StockMovementListRequest
         {
             OrderId = seed.PurchaseOrderId
         }));
@@ -108,8 +107,8 @@ public sealed class StockMovementQueryServiceTests : SqlServerDatabaseTestBase
         var boundaries = await SeedDayBoundaryMovementsAsync();
 
         await using var dbContext = CreateDbContext();
-        var result = AssertSuccess(await new StockMovementQueryService(dbContext).GetListAsync(
-            new StockMovementListQueryModel
+        var result = AssertSuccess(await TestServices.CreateStockMovementQueryService(dbContext).GetListAsync(
+            new StockMovementListRequest
             {
                 StartDate = new DateOnly(2026, 8, 2),
                 EndDate = new DateOnly(2026, 8, 2),
@@ -136,13 +135,13 @@ public sealed class StockMovementQueryServiceTests : SqlServerDatabaseTestBase
         var boundaries = await SeedDayBoundaryMovementsAsync();
 
         await using var dbContext = CreateDbContext();
-        var service = new StockMovementQueryService(dbContext);
-        var fromDay = AssertSuccess(await service.GetListAsync(new StockMovementListQueryModel
+        var service = TestServices.CreateStockMovementQueryService(dbContext);
+        var fromDay = AssertSuccess(await service.GetListAsync(new StockMovementListRequest
         {
             StartDate = new DateOnly(2026, 8, 2),
             SortOrder = StockMovementSortOrder.DateAscending
         }));
-        var untilDay = AssertSuccess(await service.GetListAsync(new StockMovementListQueryModel
+        var untilDay = AssertSuccess(await service.GetListAsync(new StockMovementListRequest
         {
             EndDate = new DateOnly(2026, 8, 2),
             SortOrder = StockMovementSortOrder.DateAscending
@@ -169,8 +168,8 @@ public sealed class StockMovementQueryServiceTests : SqlServerDatabaseTestBase
             DateTime.SpecifyKind(DateTime.MaxValue, DateTimeKind.Utc));
 
         await using var dbContext = CreateDbContext();
-        var result = AssertSuccess(await new StockMovementQueryService(dbContext).GetListAsync(
-            new StockMovementListQueryModel
+        var result = AssertSuccess(await TestServices.CreateStockMovementQueryService(dbContext).GetListAsync(
+            new StockMovementListRequest
             {
                 StartDate = DateOnly.MaxValue,
                 EndDate = DateOnly.MaxValue
@@ -206,9 +205,9 @@ public sealed class StockMovementQueryServiceTests : SqlServerDatabaseTestBase
             UtcDate(3, 9));
 
         await using var dbContext = CreateDbContext();
-        var service = new StockMovementQueryService(dbContext);
+        var service = TestServices.CreateStockMovementQueryService(dbContext);
         var descending = AssertSuccess(await service.GetListAsync(
-            new StockMovementListQueryModel
+            new StockMovementListRequest
             {
                 Page = 1,
                 PageSize = 2
@@ -220,7 +219,7 @@ public sealed class StockMovementQueryServiceTests : SqlServerDatabaseTestBase
         Assert.Equal([secondTiedId, firstTiedId], descending.Items.Select(item => item.Id));
 
         var ascendingSecondPage = AssertSuccess(await service.GetListAsync(
-            new StockMovementListQueryModel
+            new StockMovementListRequest
             {
                 SortOrder = StockMovementSortOrder.DateAscending,
                 Page = 2,
@@ -232,7 +231,7 @@ public sealed class StockMovementQueryServiceTests : SqlServerDatabaseTestBase
         Assert.Equal(secondTiedId, Assert.Single(ascendingSecondPage.Items).Id);
 
         var ascendingFirst = AssertSuccess(await service.GetListAsync(
-            new StockMovementListQueryModel
+            new StockMovementListRequest
             {
                 SortOrder = StockMovementSortOrder.DateAscending,
                 PageSize = 1
@@ -261,9 +260,9 @@ public sealed class StockMovementQueryServiceTests : SqlServerDatabaseTestBase
             UtcDate(2, 9));
 
         await using var dbContext = CreateDbContext();
-        var service = new StockMovementQueryService(dbContext);
+        var service = TestServices.CreateStockMovementQueryService(dbContext);
         var normalized = AssertSuccess(await service.GetListAsync(
-            new StockMovementListQueryModel
+            new StockMovementListRequest
             {
                 ProductId = -1,
                 OrderId = 0,
@@ -281,7 +280,7 @@ public sealed class StockMovementQueryServiceTests : SqlServerDatabaseTestBase
         Assert.Equal(100, normalized.PageSize);
         Assert.Equal([newerId, olderId], normalized.Items.Select(item => item.Id));
 
-        var empty = AssertSuccess(await service.GetListAsync(new StockMovementListQueryModel
+        var empty = AssertSuccess(await service.GetListAsync(new StockMovementListRequest
         {
             ProductId = int.MaxValue,
             Page = -1,
@@ -301,8 +300,8 @@ public sealed class StockMovementQueryServiceTests : SqlServerDatabaseTestBase
     public async Task GetListAsync_WhenDateRangeIsReversed_ReturnsValidation()
     {
         await using var dbContext = CreateDbContext();
-        var result = await new StockMovementQueryService(dbContext).GetListAsync(
-            new StockMovementListQueryModel
+        var result = await TestServices.CreateStockMovementQueryService(dbContext).GetListAsync(
+            new StockMovementListRequest
             {
                 StartDate = new DateOnly(2026, 8, 3),
                 EndDate = new DateOnly(2026, 8, 2)
@@ -328,7 +327,7 @@ public sealed class StockMovementQueryServiceTests : SqlServerDatabaseTestBase
             UtcDate(4, 14));
 
         await using var dbContext = CreateDbContext();
-        var service = new StockMovementQueryService(dbContext);
+        var service = TestServices.CreateStockMovementQueryService(dbContext);
         var movement = AssertSuccess(await service.GetByIdAsync(movementId));
 
         Assert.Equal(movementId, movement.Id);
@@ -364,7 +363,7 @@ public sealed class StockMovementQueryServiceTests : SqlServerDatabaseTestBase
 
         await using (var queryContext = CreateDbContext())
         {
-            var service = new StockMovementQueryService(queryContext);
+            var service = TestServices.CreateStockMovementQueryService(queryContext);
             Assert.True((await service.GetListAsync()).IsSuccess);
             Assert.True((await service.GetByIdAsync(movementId)).IsSuccess);
             Assert.Empty(queryContext.ChangeTracker.Entries());

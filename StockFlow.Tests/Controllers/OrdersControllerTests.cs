@@ -8,15 +8,15 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using StockFlow.Application.Common;
+using StockFlow.Application.Customers;
+using StockFlow.Application.Orders;
+using StockFlow.Application.Products;
 using StockFlow.Application.Security;
+using StockFlow.Application.Suppliers;
 using StockFlow.Domain.Entities;
 using StockFlow.Infrastructure.Data;
 using StockFlow.Web.Controllers;
 using StockFlow.Web.Models;
-using StockFlow.Web.Services.Customers;
-using StockFlow.Web.Services.Orders;
-using StockFlow.Web.Services.Products;
-using StockFlow.Web.Services.Suppliers;
 using StockFlow.Web.ViewModels.Customers;
 using StockFlow.Web.ViewModels.Orders;
 using StockFlow.Web.ViewModels.Products;
@@ -38,8 +38,8 @@ public sealed class OrdersControllerTests
             Page = 2,
             PageSize = 10
         };
-        var list = new OrderListViewModel(
-            [new OrderListItemViewModel(
+        var list = new OrderListResponse(
+            [new OrderListItemResponse(
                 17,
                 "PO-2026-00017",
                 OrderType.Purchase,
@@ -59,7 +59,7 @@ public sealed class OrdersControllerTests
         var service = new StubOrderQueryService
         {
             GetListHandler = (_, _) => Task.FromResult(
-                ServiceResult<OrderListViewModel>.Success(list))
+                ServiceResult<OrderListResponse>.Success(list))
         };
         using var cancellationTokenSource = new CancellationTokenSource();
         var controller = CreateController(service);
@@ -67,8 +67,8 @@ public sealed class OrdersControllerTests
         var actionResult = await controller.Index(query, cancellationTokenSource.Token);
 
         var viewResult = Assert.IsType<ViewResult>(actionResult);
-        Assert.Same(list, viewResult.Model);
-        Assert.Same(query, service.ReceivedListQuery);
+        ViewModelAssert.Mapped(list, viewResult.Model);
+        Assert.Equivalent(query, service.ReceivedListQuery, strict: true);
         Assert.Equal(cancellationTokenSource.Token, service.ReceivedCancellationToken);
     }
 
@@ -83,7 +83,7 @@ public sealed class OrdersControllerTests
         var service = new StubOrderQueryService
         {
             GetListHandler = (_, _) => Task.FromResult(
-                ServiceResult<OrderListViewModel>.Failure(new ServiceError(
+                ServiceResult<OrderListResponse>.Failure(new ServiceError(
                     category,
                     errorCode,
                     "Kullanıcıya taşınmaması gereken ayrıntı.")))
@@ -121,7 +121,7 @@ public sealed class OrdersControllerTests
         var service = new StubOrderQueryService
         {
             GetByIdHandler = (_, _) => Task.FromResult(
-                ServiceResult<OrderDetailViewModel>.Success(detail))
+                ServiceResult<OrderDetailResponse>.Success(detail))
         };
         using var cancellationTokenSource = new CancellationTokenSource();
         var controller = CreateController(service);
@@ -129,7 +129,7 @@ public sealed class OrdersControllerTests
         var actionResult = await controller.Details(detail.Id, cancellationTokenSource.Token);
 
         var viewResult = Assert.IsType<ViewResult>(actionResult);
-        Assert.Same(detail, viewResult.Model);
+        ViewModelAssert.Mapped(detail, viewResult.Model);
         Assert.Equal(detail.Id, service.ReceivedOrderId);
         Assert.Equal(cancellationTokenSource.Token, service.ReceivedCancellationToken);
     }
@@ -140,7 +140,7 @@ public sealed class OrdersControllerTests
         var service = new StubOrderQueryService
         {
             GetByIdHandler = (_, _) => Task.FromResult(
-                ServiceResult<OrderDetailViewModel>.Failure(new ServiceError(
+                ServiceResult<OrderDetailResponse>.Failure(new ServiceError(
                     ServiceErrorCategory.NotFound,
                     OrderServiceErrorCodes.OrderNotFound,
                     "Sipariş bulunamadı.")))
@@ -165,7 +165,7 @@ public sealed class OrdersControllerTests
         var service = new StubOrderQueryService
         {
             GetByIdHandler = (_, _) => Task.FromResult(
-                ServiceResult<OrderDetailViewModel>.Failure(new ServiceError(
+                ServiceResult<OrderDetailResponse>.Failure(new ServiceError(
                     category,
                     errorCode,
                     "Kullanıcıya taşınmaması gereken ayrıntı.")))
@@ -219,7 +219,7 @@ public sealed class OrdersControllerTests
         var redirect = Assert.IsType<RedirectToActionResult>(actionResult);
         Assert.Equal(nameof(OrdersController.Details), redirect.ActionName);
         Assert.Equal(41, redirect.RouteValues!["id"]);
-        Assert.Same(input, orderService.ReceivedInput);
+        Assert.Equivalent(input, orderService.ReceivedInput, strict: true);
         Assert.Equal($"{AppRoles.Admin}-user", orderService.ReceivedUserId);
         Assert.Equal(cancellationTokenSource.Token, orderService.ReceivedCancellationToken);
         Assert.Equal("Taslak sipariş başarıyla oluşturuldu.", controller.TempData["SuccessMessage"]);
@@ -276,7 +276,7 @@ public sealed class OrdersControllerTests
         var queryService = new StubOrderQueryService
         {
             GetDraftForEditHandler = (_, _) => Task.FromResult(
-                ServiceResult<OrderDraftEditViewModel>.Success(editModel))
+                ServiceResult<OrderDraftEditResponse>.Success(editModel))
         };
         var controller = CreateController(queryService);
 
@@ -316,7 +316,7 @@ public sealed class OrdersControllerTests
         Assert.Equal(nameof(OrdersController.Details), redirect.ActionName);
         Assert.Equal(17, redirect.RouteValues!["id"]);
         Assert.Equal(17, orderService.ReceivedOrderId);
-        Assert.Same(input, orderService.ReceivedInput);
+        Assert.Equivalent(input, orderService.ReceivedInput, strict: true);
         Assert.Equal("Taslak sipariş başarıyla güncellendi.", controller.TempData["SuccessMessage"]);
     }
 
@@ -327,7 +327,7 @@ public sealed class OrdersControllerTests
         var queryService = new StubOrderQueryService
         {
             GetByIdHandler = (_, _) => Task.FromResult(
-                ServiceResult<OrderDetailViewModel>.Success(detail))
+                ServiceResult<OrderDetailResponse>.Success(detail))
         };
         var orderService = new StubOrderService
         {
@@ -347,7 +347,7 @@ public sealed class OrdersControllerTests
 
         var viewResult = Assert.IsType<ViewResult>(actionResult);
         Assert.Equal(nameof(OrdersController.Details), viewResult.ViewName);
-        Assert.Same(detail, viewResult.Model);
+        ViewModelAssert.Mapped(detail, viewResult.Model);
         Assert.Equal(StatusCodes.Status409Conflict, controller.Response.StatusCode);
         Assert.Contains(
             controller.ModelState[string.Empty]!.Errors,
@@ -364,7 +364,7 @@ public sealed class OrdersControllerTests
         var queryService = new StubOrderQueryService
         {
             GetByIdHandler = (_, _) => Task.FromResult(
-                ServiceResult<OrderDetailViewModel>.Success(detail))
+                ServiceResult<OrderDetailResponse>.Success(detail))
         };
         using var cancellationTokenSource = new CancellationTokenSource();
         var controller = CreateController(queryService);
@@ -385,7 +385,7 @@ public sealed class OrdersControllerTests
 
         var viewResult = Assert.IsType<ViewResult>(actionResult);
         Assert.Equal(actionName, viewResult.ViewName);
-        Assert.Same(detail, viewResult.Model);
+        ViewModelAssert.Mapped(detail, viewResult.Model);
         Assert.Equal(detail.Id, queryService.ReceivedOrderId);
         Assert.Equal(cancellationTokenSource.Token, queryService.ReceivedCancellationToken);
     }
@@ -402,7 +402,7 @@ public sealed class OrdersControllerTests
         var queryService = new StubOrderQueryService
         {
             GetByIdHandler = (_, _) => Task.FromResult(
-                ServiceResult<OrderDetailViewModel>.Success(detail))
+                ServiceResult<OrderDetailResponse>.Success(detail))
         };
         var controller = CreateController(queryService);
 
@@ -422,7 +422,7 @@ public sealed class OrdersControllerTests
 
         var viewResult = Assert.IsType<ViewResult>(actionResult);
         Assert.Equal(nameof(OrdersController.Details), viewResult.ViewName);
-        Assert.Same(detail, viewResult.Model);
+        ViewModelAssert.Mapped(detail, viewResult.Model);
         Assert.Equal(StatusCodes.Status409Conflict, controller.Response.StatusCode);
         Assert.Contains(
             controller.ModelState[string.Empty]!.Errors,
@@ -506,7 +506,7 @@ public sealed class OrdersControllerTests
         var queryService = new StubOrderQueryService
         {
             GetByIdHandler = (_, _) => Task.FromResult(
-                ServiceResult<OrderDetailViewModel>.Success(detail))
+                ServiceResult<OrderDetailResponse>.Success(detail))
         };
         var orderService = new StubOrderService
         {
@@ -522,7 +522,7 @@ public sealed class OrdersControllerTests
 
         var viewResult = Assert.IsType<ViewResult>(actionResult);
         Assert.Equal(nameof(OrdersController.Confirm), viewResult.ViewName);
-        Assert.Same(detail, viewResult.Model);
+        ViewModelAssert.Mapped(detail, viewResult.Model);
         Assert.Equal(expectedStatusCode, controller.Response.StatusCode);
         Assert.Contains(
             controller.ModelState[string.Empty]!.Errors,
@@ -536,7 +536,7 @@ public sealed class OrdersControllerTests
         var queryService = new StubOrderQueryService
         {
             GetByIdHandler = (_, _) => Task.FromResult(
-                ServiceResult<OrderDetailViewModel>.Success(detail))
+                ServiceResult<OrderDetailResponse>.Success(detail))
         };
         var orderService = new StubOrderService
         {
@@ -626,7 +626,7 @@ public sealed class OrdersControllerTests
         var queryService = new StubOrderQueryService
         {
             GetByIdHandler = (_, _) => Task.FromResult(
-                ServiceResult<OrderDetailViewModel>.Success(detail))
+                ServiceResult<OrderDetailResponse>.Success(detail))
         };
         var orderService = new StubOrderService
         {
@@ -642,7 +642,7 @@ public sealed class OrdersControllerTests
 
         var viewResult = Assert.IsType<ViewResult>(actionResult);
         Assert.Equal(nameof(OrdersController.Details), viewResult.ViewName);
-        Assert.Same(detail, viewResult.Model);
+        ViewModelAssert.Mapped(detail, viewResult.Model);
         Assert.Equal(StatusCodes.Status409Conflict, controller.Response.StatusCode);
         Assert.Contains(
             controller.ModelState[string.Empty]!.Errors,
@@ -665,7 +665,7 @@ public sealed class OrdersControllerTests
         var queryService = new StubOrderQueryService
         {
             GetByIdHandler = (_, _) => Task.FromResult(
-                ServiceResult<OrderDetailViewModel>.Success(detail))
+                ServiceResult<OrderDetailResponse>.Success(detail))
         };
         var conflict = new ServiceError(
             ServiceErrorCategory.Conflict,
@@ -697,7 +697,7 @@ public sealed class OrdersControllerTests
 
         var viewResult = Assert.IsType<ViewResult>(actionResult);
         Assert.Equal(expectedViewName, viewResult.ViewName);
-        Assert.Same(detail, viewResult.Model);
+        ViewModelAssert.Mapped(detail, viewResult.Model);
         Assert.Equal(StatusCodes.Status409Conflict, controller.Response.StatusCode);
         Assert.Contains(
             controller.ModelState[string.Empty]!.Errors,
@@ -711,7 +711,7 @@ public sealed class OrdersControllerTests
         var queryService = new StubOrderQueryService
         {
             GetByIdHandler = (_, _) => Task.FromResult(
-                ServiceResult<OrderDetailViewModel>.Success(detail))
+                ServiceResult<OrderDetailResponse>.Success(detail))
         };
         var orderService = new StubOrderService
         {
@@ -731,7 +731,7 @@ public sealed class OrdersControllerTests
 
         var viewResult = Assert.IsType<ViewResult>(actionResult);
         Assert.Equal(nameof(OrdersController.Details), viewResult.ViewName);
-        Assert.Same(detail, viewResult.Model);
+        ViewModelAssert.Mapped(detail, viewResult.Model);
         Assert.Equal(StatusCodes.Status409Conflict, controller.Response.StatusCode);
         Assert.Contains(
             controller.ModelState[string.Empty]!.Errors,
@@ -925,10 +925,10 @@ public sealed class OrdersControllerTests
         return new InvalidOperationException("Beklenmeyen Service çağrısı yapıldı.");
     }
 
-    private static OrderDetailViewModel CreateDetail(
+    private static OrderDetailResponse CreateDetail(
         OrderStatus status = OrderStatus.Confirmed)
     {
-        return new OrderDetailViewModel(
+        return new OrderDetailResponse(
             17,
             "ORDER-17",
             OrderType.Sale,
@@ -939,12 +939,12 @@ public sealed class OrdersControllerTests
             "Test Customer",
             null,
             null,
-            [new OrderItemViewModel(4, 9, "Test Product", "TEST-SKU", 2, 12.50m, 25m)]);
+            [new OrderItemResponse(4, 9, "Test Product", "TEST-SKU", 2, 12.50m, 25m)]);
     }
 
-    private static OrderDraftEditViewModel CreateDraftEdit()
+    private static OrderDraftEditResponse CreateDraftEdit()
     {
-        return new OrderDraftEditViewModel(
+        return new OrderDraftEditResponse(
             17,
             "ORDER-17",
             UtcDate,
@@ -952,7 +952,7 @@ public sealed class OrdersControllerTests
             null,
             8,
             25m,
-            [new OrderDraftEditItemViewModel(9, "Test Product", "TEST-SKU", 2, 12.50m)]);
+            [new OrderDraftEditItemResponse(9, "Test Product", "TEST-SKU", 2, 12.50m)]);
     }
 
     private static OrderDraftInputModel ValidSaleInput()
@@ -967,26 +967,26 @@ public sealed class OrdersControllerTests
 
     private sealed class StubOrderQueryService : IOrderQueryService
     {
-        public Func<OrderListQueryModel?, CancellationToken, Task<ServiceResult<OrderListViewModel>>>?
+        public Func<OrderListRequest?, CancellationToken, Task<ServiceResult<OrderListResponse>>>?
             GetListHandler
         { get; init; }
 
-        public Func<int, CancellationToken, Task<ServiceResult<OrderDetailViewModel>>>?
+        public Func<int, CancellationToken, Task<ServiceResult<OrderDetailResponse>>>?
             GetByIdHandler
         { get; init; }
 
-        public Func<int, CancellationToken, Task<ServiceResult<OrderDraftEditViewModel>>>?
+        public Func<int, CancellationToken, Task<ServiceResult<OrderDraftEditResponse>>>?
             GetDraftForEditHandler
         { get; init; }
 
-        public OrderListQueryModel? ReceivedListQuery { get; private set; }
+        public OrderListRequest? ReceivedListQuery { get; private set; }
 
         public int? ReceivedOrderId { get; private set; }
 
         public CancellationToken ReceivedCancellationToken { get; private set; }
 
-        public Task<ServiceResult<OrderListViewModel>> GetListAsync(
-            OrderListQueryModel? query = null,
+        public Task<ServiceResult<OrderListResponse>> GetListAsync(
+            OrderListRequest? query = null,
             CancellationToken cancellationToken = default)
         {
             ReceivedListQuery = query;
@@ -996,7 +996,7 @@ public sealed class OrdersControllerTests
                 : throw MissingHandlerException();
         }
 
-        public Task<ServiceResult<OrderDetailViewModel>> GetByIdAsync(
+        public Task<ServiceResult<OrderDetailResponse>> GetByIdAsync(
             int orderId,
             CancellationToken cancellationToken = default)
         {
@@ -1007,7 +1007,7 @@ public sealed class OrdersControllerTests
                 : throw MissingHandlerException();
         }
 
-        public Task<ServiceResult<OrderDraftEditViewModel>> GetDraftForEditAsync(
+        public Task<ServiceResult<OrderDraftEditResponse>> GetDraftForEditAsync(
             int orderId,
             CancellationToken cancellationToken = default)
         {
@@ -1026,11 +1026,11 @@ public sealed class OrdersControllerTests
 
     private sealed class StubOrderService : IOrderService
     {
-        public Func<OrderDraftInputModel, string, CancellationToken, Task<ServiceResult<OrderMutationResult>>>?
+        public Func<OrderDraftRequest, string, CancellationToken, Task<ServiceResult<OrderMutationResult>>>?
             CreateHandler
         { get; init; }
 
-        public Func<int, OrderDraftInputModel, CancellationToken, Task<ServiceResult<OrderMutationResult>>>?
+        public Func<int, OrderDraftRequest, CancellationToken, Task<ServiceResult<OrderMutationResult>>>?
             UpdateHandler
         { get; init; }
 
@@ -1046,7 +1046,7 @@ public sealed class OrdersControllerTests
             DeleteHandler
         { get; init; }
 
-        public OrderDraftInputModel? ReceivedInput { get; private set; }
+        public OrderDraftRequest? ReceivedInput { get; private set; }
 
         public string? ReceivedUserId { get; private set; }
 
@@ -1059,7 +1059,7 @@ public sealed class OrdersControllerTests
         public CancellationToken ReceivedCancellationToken { get; private set; }
 
         public Task<ServiceResult<OrderMutationResult>> CreateDraftAsync(
-            OrderDraftInputModel input,
+            OrderDraftRequest input,
             string createdByUserId,
             CancellationToken cancellationToken = default)
         {
@@ -1074,7 +1074,7 @@ public sealed class OrdersControllerTests
 
         public Task<ServiceResult<OrderMutationResult>> UpdateDraftAsync(
             int orderId,
-            OrderDraftInputModel input,
+            OrderDraftRequest input,
             CancellationToken cancellationToken = default)
         {
             UpdateCallCount++;
@@ -1122,52 +1122,52 @@ public sealed class OrdersControllerTests
 
     private sealed class StubCustomerService : ICustomerService
     {
-        public Task<ServiceResult<IReadOnlyList<CustomerSelectionOptionViewModel>>> GetSelectionOptionsAsync(
+        public Task<ServiceResult<IReadOnlyList<CustomerSelectionOptionResponse>>> GetSelectionOptionsAsync(
             CancellationToken cancellationToken = default)
         {
-            IReadOnlyList<CustomerSelectionOptionViewModel> options =
-                [new CustomerSelectionOptionViewModel(7, "Test Customer")];
-            return Task.FromResult(ServiceResult<IReadOnlyList<CustomerSelectionOptionViewModel>>.Success(options));
+            IReadOnlyList<CustomerSelectionOptionResponse> options =
+                [new CustomerSelectionOptionResponse(7, "Test Customer")];
+            return Task.FromResult(ServiceResult<IReadOnlyList<CustomerSelectionOptionResponse>>.Success(options));
         }
 
-        public Task<ServiceResult<CustomerListViewModel>> GetListAsync(CustomerListQueryModel? query = null, CancellationToken cancellationToken = default) => throw MissingHandlerException();
-        public Task<ServiceResult<CustomerViewModel>> GetByIdAsync(int customerId, CancellationToken cancellationToken = default) => throw MissingHandlerException();
-        public Task<ServiceResult<CustomerViewModel>> CreateAsync(CustomerInputModel? input, CancellationToken cancellationToken = default) => throw MissingHandlerException();
-        public Task<ServiceResult<CustomerViewModel>> UpdateAsync(int customerId, CustomerInputModel? input, CancellationToken cancellationToken = default) => throw MissingHandlerException();
+        public Task<ServiceResult<CustomerListResponse>> GetListAsync(CustomerListRequest? query = null, CancellationToken cancellationToken = default) => throw MissingHandlerException();
+        public Task<ServiceResult<CustomerResponse>> GetByIdAsync(int customerId, CancellationToken cancellationToken = default) => throw MissingHandlerException();
+        public Task<ServiceResult<CustomerResponse>> CreateAsync(CustomerRequest? input, CancellationToken cancellationToken = default) => throw MissingHandlerException();
+        public Task<ServiceResult<CustomerResponse>> UpdateAsync(int customerId, CustomerRequest? input, CancellationToken cancellationToken = default) => throw MissingHandlerException();
         public Task<ServiceResult> DeleteAsync(int customerId, CancellationToken cancellationToken = default) => throw MissingHandlerException();
     }
 
     private sealed class StubSupplierService : ISupplierService
     {
-        public Task<ServiceResult<IReadOnlyList<SupplierSelectionOptionViewModel>>> GetSelectionOptionsAsync(
+        public Task<ServiceResult<IReadOnlyList<SupplierSelectionOptionResponse>>> GetSelectionOptionsAsync(
             CancellationToken cancellationToken = default)
         {
-            IReadOnlyList<SupplierSelectionOptionViewModel> options =
-                [new SupplierSelectionOptionViewModel(8, "Test Supplier")];
-            return Task.FromResult(ServiceResult<IReadOnlyList<SupplierSelectionOptionViewModel>>.Success(options));
+            IReadOnlyList<SupplierSelectionOptionResponse> options =
+                [new SupplierSelectionOptionResponse(8, "Test Supplier")];
+            return Task.FromResult(ServiceResult<IReadOnlyList<SupplierSelectionOptionResponse>>.Success(options));
         }
 
-        public Task<ServiceResult<SupplierListViewModel>> GetListAsync(SupplierListQueryModel? query = null, CancellationToken cancellationToken = default) => throw MissingHandlerException();
-        public Task<ServiceResult<SupplierViewModel>> GetByIdAsync(int supplierId, CancellationToken cancellationToken = default) => throw MissingHandlerException();
-        public Task<ServiceResult<SupplierViewModel>> CreateAsync(SupplierInputModel? input, CancellationToken cancellationToken = default) => throw MissingHandlerException();
-        public Task<ServiceResult<SupplierViewModel>> UpdateAsync(int supplierId, SupplierInputModel? input, CancellationToken cancellationToken = default) => throw MissingHandlerException();
+        public Task<ServiceResult<SupplierListResponse>> GetListAsync(SupplierListRequest? query = null, CancellationToken cancellationToken = default) => throw MissingHandlerException();
+        public Task<ServiceResult<SupplierResponse>> GetByIdAsync(int supplierId, CancellationToken cancellationToken = default) => throw MissingHandlerException();
+        public Task<ServiceResult<SupplierResponse>> CreateAsync(SupplierRequest? input, CancellationToken cancellationToken = default) => throw MissingHandlerException();
+        public Task<ServiceResult<SupplierResponse>> UpdateAsync(int supplierId, SupplierRequest? input, CancellationToken cancellationToken = default) => throw MissingHandlerException();
         public Task<ServiceResult> DeleteAsync(int supplierId, CancellationToken cancellationToken = default) => throw MissingHandlerException();
     }
 
     private sealed class StubProductService : IProductService
     {
-        public Task<ServiceResult<IReadOnlyList<ProductSelectionOptionViewModel>>> GetSelectionOptionsAsync(
+        public Task<ServiceResult<IReadOnlyList<ProductSelectionOptionResponse>>> GetSelectionOptionsAsync(
             CancellationToken cancellationToken = default)
         {
-            IReadOnlyList<ProductSelectionOptionViewModel> options =
-                [new ProductSelectionOptionViewModel(9, "Test Product", "TEST-SKU")];
-            return Task.FromResult(ServiceResult<IReadOnlyList<ProductSelectionOptionViewModel>>.Success(options));
+            IReadOnlyList<ProductSelectionOptionResponse> options =
+                [new ProductSelectionOptionResponse(9, "Test Product", "TEST-SKU")];
+            return Task.FromResult(ServiceResult<IReadOnlyList<ProductSelectionOptionResponse>>.Success(options));
         }
 
-        public Task<ServiceResult<ProductListViewModel>> GetListAsync(ProductListQueryModel? query = null, CancellationToken cancellationToken = default) => throw MissingHandlerException();
-        public Task<ServiceResult<ProductViewModel>> GetByIdAsync(int productId, CancellationToken cancellationToken = default) => throw MissingHandlerException();
-        public Task<ServiceResult<ProductViewModel>> CreateAsync(ProductCreateInputModel? input, CancellationToken cancellationToken = default) => throw MissingHandlerException();
-        public Task<ServiceResult<ProductViewModel>> UpdateAsync(int productId, ProductUpdateInputModel? input, CancellationToken cancellationToken = default) => throw MissingHandlerException();
+        public Task<ServiceResult<ProductListResponse>> GetListAsync(ProductListRequest? query = null, CancellationToken cancellationToken = default) => throw MissingHandlerException();
+        public Task<ServiceResult<ProductResponse>> GetByIdAsync(int productId, CancellationToken cancellationToken = default) => throw MissingHandlerException();
+        public Task<ServiceResult<ProductResponse>> CreateAsync(CreateProductRequest? input, CancellationToken cancellationToken = default) => throw MissingHandlerException();
+        public Task<ServiceResult<ProductResponse>> UpdateAsync(int productId, UpdateProductRequest? input, CancellationToken cancellationToken = default) => throw MissingHandlerException();
         public Task<ServiceResult> DeleteAsync(int productId, CancellationToken cancellationToken = default) => throw MissingHandlerException();
     }
 

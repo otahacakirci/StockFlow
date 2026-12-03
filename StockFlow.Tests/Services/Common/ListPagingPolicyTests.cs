@@ -1,4 +1,4 @@
-using StockFlow.Web.Services.Common;
+using StockFlow.Application.Common;
 
 namespace StockFlow.Tests.Services.Common;
 

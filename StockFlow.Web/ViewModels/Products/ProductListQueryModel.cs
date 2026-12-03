@@ -1,3 +1,5 @@
+using StockFlow.Application.Products;
+
 namespace StockFlow.Web.ViewModels.Products;
 
 public sealed class ProductListQueryModel

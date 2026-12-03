@@ -1,3 +1,4 @@
+using StockFlow.Application.Orders;
 using StockFlow.Domain.Entities;
 
 namespace StockFlow.Web.ViewModels.Orders;

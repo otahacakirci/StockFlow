@@ -1,19 +1,14 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging.Abstractions;
+using StockFlow.Application.Categories;
 using StockFlow.Application.Common;
+using StockFlow.Application.Customers;
+using StockFlow.Application.Orders;
+using StockFlow.Application.Products;
+using StockFlow.Application.Suppliers;
 using StockFlow.Domain.Entities;
 using StockFlow.Infrastructure.Identity;
 using StockFlow.Tests.Infrastructure;
-using StockFlow.Web.Services.Categories;
-using StockFlow.Web.Services.Customers;
-using StockFlow.Web.Services.Orders;
-using StockFlow.Web.Services.Products;
-using StockFlow.Web.Services.Suppliers;
-using StockFlow.Web.ViewModels.Categories;
-using StockFlow.Web.ViewModels.Customers;
-using StockFlow.Web.ViewModels.Orders;
-using StockFlow.Web.ViewModels.Products;
-using StockFlow.Web.ViewModels.Suppliers;
 
 namespace StockFlow.Tests.Services;
 
@@ -28,9 +23,9 @@ public sealed class MultiFieldValidationServiceTests : SqlServerDatabaseTestBase
     public async Task CustomerCreate_ReportsEveryInvalidField()
     {
         await using var dbContext = CreateDbContext();
-        var service = new CustomerService(dbContext, NullLogger<CustomerService>.Instance);
+        var service = TestServices.CreateCustomerService(dbContext, NullLogger<CustomerService>.Instance);
 
-        var result = await service.CreateAsync(new CustomerInputModel
+        var result = await service.CreateAsync(new CustomerRequest
         {
             Name = "   ",
             Email = "gecersiz",
@@ -51,9 +46,9 @@ public sealed class MultiFieldValidationServiceTests : SqlServerDatabaseTestBase
     public async Task SupplierCreate_ReportsEveryInvalidField()
     {
         await using var dbContext = CreateDbContext();
-        var service = new SupplierService(dbContext, NullLogger<SupplierService>.Instance);
+        var service = TestServices.CreateSupplierService(dbContext, NullLogger<SupplierService>.Instance);
 
-        var result = await service.CreateAsync(new SupplierInputModel
+        var result = await service.CreateAsync(new SupplierRequest
         {
             CompanyName = new string('s', 201),
             Email = "gecersiz",
@@ -72,9 +67,9 @@ public sealed class MultiFieldValidationServiceTests : SqlServerDatabaseTestBase
     public async Task CategoryCreate_NamesTheInvalidField()
     {
         await using var dbContext = CreateDbContext();
-        var service = new CategoryService(dbContext, NullLogger<CategoryService>.Instance);
+        var service = TestServices.CreateCategoryService(dbContext, NullLogger<CategoryService>.Instance);
 
-        var result = await service.CreateAsync(new CategoryInputModel { Name = " " });
+        var result = await service.CreateAsync(new CategoryRequest { Name = " " });
 
         AssertErrors(result.Errors, (CategoryServiceErrorCodes.NameRequired, "Name"));
     }
@@ -84,9 +79,9 @@ public sealed class MultiFieldValidationServiceTests : SqlServerDatabaseTestBase
     {
         var seed = await SeedAsync();
         await using var dbContext = CreateDbContext();
-        var service = new ProductService(dbContext, TimeProvider.System, NullLogger<ProductService>.Instance);
+        var service = TestServices.CreateProductService(dbContext, TimeProvider.System, NullLogger<ProductService>.Instance);
 
-        var result = await service.CreateAsync(new ProductCreateInputModel
+        var result = await service.CreateAsync(new CreateProductRequest
         {
             Name = "",
             Sku = seed.Sku,
@@ -113,9 +108,9 @@ public sealed class MultiFieldValidationServiceTests : SqlServerDatabaseTestBase
         var seed = await SeedAsync();
         await using (var dbContext = CreateDbContext())
         {
-            var service = new ProductService(dbContext, TimeProvider.System, NullLogger<ProductService>.Instance);
+            var service = TestServices.CreateProductService(dbContext, TimeProvider.System, NullLogger<ProductService>.Instance);
 
-            var result = await service.UpdateAsync(seed.ProductId, new ProductUpdateInputModel
+            var result = await service.UpdateAsync(seed.ProductId, new UpdateProductRequest
             {
                 Name = "",
                 Sku = "",
@@ -141,15 +136,15 @@ public sealed class MultiFieldValidationServiceTests : SqlServerDatabaseTestBase
         await using var dbContext = CreateDbContext();
 
         var result = await CreateOrderService(dbContext).CreateDraftAsync(
-            new OrderDraftInputModel
+            new OrderDraftRequest
             {
                 Type = OrderType.Sale,
                 CustomerId = null,
                 Items =
                 [
-                    new OrderItemInputModel { ProductId = 0, Quantity = 1 },
-                    new OrderItemInputModel { ProductId = seed.ProductId, Quantity = 0 },
-                    new OrderItemInputModel { ProductId = seed.ProductId, Quantity = 1 }
+                    new OrderItemRequest { ProductId = 0, Quantity = 1 },
+                    new OrderItemRequest { ProductId = seed.ProductId, Quantity = 0 },
+                    new OrderItemRequest { ProductId = seed.ProductId, Quantity = 1 }
                 ]
             },
             UserId);
@@ -170,15 +165,15 @@ public sealed class MultiFieldValidationServiceTests : SqlServerDatabaseTestBase
         await using var dbContext = CreateDbContext();
 
         var result = await CreateOrderService(dbContext).CreateDraftAsync(
-            new OrderDraftInputModel
+            new OrderDraftRequest
             {
                 Type = OrderType.Sale,
                 CustomerId = int.MaxValue,
                 Items =
                 [
-                    new OrderItemInputModel { ProductId = seed.ProductId, Quantity = 1 },
-                    new OrderItemInputModel { ProductId = int.MaxValue, Quantity = 1 },
-                    new OrderItemInputModel { ProductId = int.MaxValue - 1, Quantity = 1 }
+                    new OrderItemRequest { ProductId = seed.ProductId, Quantity = 1 },
+                    new OrderItemRequest { ProductId = int.MaxValue, Quantity = 1 },
+                    new OrderItemRequest { ProductId = int.MaxValue - 1, Quantity = 1 }
                 ]
             },
             UserId);
@@ -204,7 +199,7 @@ public sealed class MultiFieldValidationServiceTests : SqlServerDatabaseTestBase
 
     private static OrderService CreateOrderService(StockFlow.Infrastructure.Data.ApplicationDbContext dbContext)
     {
-        return new OrderService(
+        return TestServices.CreateOrderService(
             dbContext,
             NullLogger<OrderService>.Instance,
             TimeProvider.System,

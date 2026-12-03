@@ -8,9 +8,9 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
 using StockFlow.Application.Common;
 using StockFlow.Application.Security;
+using StockFlow.Application.Suppliers;
 using StockFlow.Web.Controllers;
 using StockFlow.Web.Models;
-using StockFlow.Web.Services.Suppliers;
 using StockFlow.Web.ViewModels.Suppliers;
 
 namespace StockFlow.Tests.Controllers;
@@ -27,8 +27,8 @@ public sealed class SuppliersControllerTests
             Page = 2,
             PageSize = 10
         };
-        var list = new SupplierListViewModel(
-            [new SupplierViewModel(7, "Office Supply", "office@example.com", null, null, 2)],
+        var list = new SupplierListResponse(
+            [new SupplierResponse(7, "Office Supply", "office@example.com", null, null, 2)],
             "office",
             SupplierSortOrder.CompanyNameDescending,
             2,
@@ -38,7 +38,7 @@ public sealed class SuppliersControllerTests
         var service = new StubSupplierService
         {
             GetListHandler = (_, _) => Task.FromResult(
-                ServiceResult<SupplierListViewModel>.Success(list))
+                ServiceResult<SupplierListResponse>.Success(list))
         };
         using var cancellationTokenSource = new CancellationTokenSource();
         var controller = CreateController(service);
@@ -46,8 +46,8 @@ public sealed class SuppliersControllerTests
         var actionResult = await controller.Index(query, cancellationTokenSource.Token);
 
         var viewResult = Assert.IsType<ViewResult>(actionResult);
-        Assert.Same(list, viewResult.Model);
-        Assert.Same(query, service.ReceivedListQuery);
+        ViewModelAssert.Mapped(list, viewResult.Model);
+        Assert.Equivalent(query, service.ReceivedListQuery, strict: true);
         Assert.Equal(cancellationTokenSource.Token, service.ReceivedCancellationToken);
     }
 
@@ -57,7 +57,7 @@ public sealed class SuppliersControllerTests
         var service = new StubSupplierService
         {
             GetListHandler = (_, _) => Task.FromResult(
-                ServiceResult<SupplierListViewModel>.Failure(new ServiceError(
+                ServiceResult<SupplierListResponse>.Failure(new ServiceError(
                     ServiceErrorCategory.Validation,
                     SupplierServiceErrorCodes.InputRequired,
                     "Beklenmeyen sonuç.")))
@@ -94,7 +94,7 @@ public sealed class SuppliersControllerTests
         var service = new StubSupplierService
         {
             GetByIdHandler = (_, _) => Task.FromResult(
-                ServiceResult<SupplierViewModel>.Failure(NotFoundError()))
+                ServiceResult<SupplierResponse>.Failure(NotFoundError()))
         };
         var controller = CreateController(service);
 
@@ -140,9 +140,9 @@ public sealed class SuppliersControllerTests
         var service = new StubSupplierService
         {
             CreateHandler = (_, _) => Task.FromResult(
-                ServiceResult<SupplierViewModel>.Failure(error)),
+                ServiceResult<SupplierResponse>.Failure(error)),
             UpdateHandler = (_, _, _) => Task.FromResult(
-                ServiceResult<SupplierViewModel>.Failure(error))
+                ServiceResult<SupplierResponse>.Failure(error))
         };
         var createController = CreateController(service);
         var editController = CreateController(service);
@@ -184,8 +184,8 @@ public sealed class SuppliersControllerTests
         ];
         var service = new StubSupplierService
         {
-            CreateHandler = (_, _) => Task.FromResult(ServiceResult<SupplierViewModel>.Failure(errors)),
-            UpdateHandler = (_, _, _) => Task.FromResult(ServiceResult<SupplierViewModel>.Failure(errors))
+            CreateHandler = (_, _) => Task.FromResult(ServiceResult<SupplierResponse>.Failure(errors)),
+            UpdateHandler = (_, _, _) => Task.FromResult(ServiceResult<SupplierResponse>.Failure(errors))
         };
         var createController = CreateController(service);
         var editController = CreateController(service);
@@ -209,7 +209,7 @@ public sealed class SuppliersControllerTests
         var service = new StubSupplierService
         {
             CreateHandler = (_, _) => Task.FromResult(
-                ServiceResult<SupplierViewModel>.Success(created))
+                ServiceResult<SupplierResponse>.Success(created))
         };
         var controller = CreateController(service);
 
@@ -227,7 +227,7 @@ public sealed class SuppliersControllerTests
     public async Task EditGet_WithLocalReturnUrl_PopulatesFieldsAndPreservesExactTarget(
         string returnUrl)
     {
-        var supplier = new SupplierViewModel(
+        var supplier = new SupplierResponse(
             5,
             "Office Supply",
             "office@example.com",
@@ -237,7 +237,7 @@ public sealed class SuppliersControllerTests
         var service = new StubSupplierService
         {
             GetByIdHandler = (_, _) => Task.FromResult(
-                ServiceResult<SupplierViewModel>.Success(supplier))
+                ServiceResult<SupplierResponse>.Success(supplier))
         };
         var controller = CreateController(service);
 
@@ -264,7 +264,7 @@ public sealed class SuppliersControllerTests
         var service = new StubSupplierService
         {
             GetByIdHandler = (_, _) => Task.FromResult(
-                ServiceResult<SupplierViewModel>.Success(supplier))
+                ServiceResult<SupplierResponse>.Success(supplier))
         };
         var controller = CreateController(service);
 
@@ -302,7 +302,7 @@ public sealed class SuppliersControllerTests
         var service = new StubSupplierService
         {
             UpdateHandler = (_, _, _) => Task.FromResult(
-                ServiceResult<SupplierViewModel>.Success(updated))
+                ServiceResult<SupplierResponse>.Success(updated))
         };
         using var cancellationTokenSource = new CancellationTokenSource();
         var controller = CreateController(service);
@@ -317,7 +317,7 @@ public sealed class SuppliersControllerTests
         Assert.Equal(nameof(SuppliersController.Details), redirect.ActionName);
         Assert.Equal(updated.Id, redirect.RouteValues?["id"]);
         Assert.Equal(updated.Id, service.ReceivedSupplierId);
-        Assert.Same(input, service.ReceivedInput);
+        Assert.Equivalent(input, service.ReceivedInput, strict: true);
         Assert.Equal(cancellationTokenSource.Token, service.ReceivedCancellationToken);
         Assert.Equal("Tedarikçi başarıyla güncellendi.", controller.TempData["SuccessMessage"]);
     }
@@ -328,7 +328,7 @@ public sealed class SuppliersControllerTests
         var service = new StubSupplierService
         {
             UpdateHandler = (_, _, _) => Task.FromResult(
-                ServiceResult<SupplierViewModel>.Failure(NotFoundError()))
+                ServiceResult<SupplierResponse>.Failure(NotFoundError()))
         };
         var controller = CreateController(service);
 
@@ -354,7 +354,7 @@ public sealed class SuppliersControllerTests
                 SupplierServiceErrorCodes.SupplierHasOrders,
                 "Sipariş geçmişi bulunan tedarikçi fiziksel olarak silinemez."))),
             GetByIdHandler = (_, _) => Task.FromResult(
-                ServiceResult<SupplierViewModel>.Success(supplier))
+                ServiceResult<SupplierResponse>.Success(supplier))
         };
         var controller = CreateController(service);
 
@@ -362,7 +362,7 @@ public sealed class SuppliersControllerTests
 
         var viewResult = Assert.IsType<ViewResult>(actionResult);
         Assert.Equal(nameof(SuppliersController.Delete), viewResult.ViewName);
-        Assert.Same(supplier, viewResult.Model);
+        ViewModelAssert.Mapped(supplier, viewResult.Model);
         Assert.Equal(StatusCodes.Status409Conflict, controller.Response.StatusCode);
         Assert.False(controller.ModelState.IsValid);
         Assert.Equal(
@@ -493,12 +493,12 @@ public sealed class SuppliersControllerTests
         };
     }
 
-    private static SupplierViewModel Supplier(
+    private static SupplierResponse Supplier(
         int id,
         string companyName,
         int orderCount = 0)
     {
-        return new SupplierViewModel(
+        return new SupplierResponse(
             id,
             companyName,
             "supplier@example.com",
@@ -517,19 +517,19 @@ public sealed class SuppliersControllerTests
 
     private sealed class StubSupplierService : ISupplierService
     {
-        public Func<SupplierListQueryModel?, CancellationToken, Task<ServiceResult<SupplierListViewModel>>>?
+        public Func<SupplierListRequest?, CancellationToken, Task<ServiceResult<SupplierListResponse>>>?
             GetListHandler
         { get; init; }
 
-        public Func<int, CancellationToken, Task<ServiceResult<SupplierViewModel>>>?
+        public Func<int, CancellationToken, Task<ServiceResult<SupplierResponse>>>?
             GetByIdHandler
         { get; init; }
 
-        public Func<SupplierInputModel?, CancellationToken, Task<ServiceResult<SupplierViewModel>>>?
+        public Func<SupplierRequest?, CancellationToken, Task<ServiceResult<SupplierResponse>>>?
             CreateHandler
         { get; init; }
 
-        public Func<int, SupplierInputModel?, CancellationToken, Task<ServiceResult<SupplierViewModel>>>?
+        public Func<int, SupplierRequest?, CancellationToken, Task<ServiceResult<SupplierResponse>>>?
             UpdateHandler
         { get; init; }
 
@@ -543,14 +543,14 @@ public sealed class SuppliersControllerTests
 
         public int? ReceivedSupplierId { get; private set; }
 
-        public SupplierInputModel? ReceivedInput { get; private set; }
+        public SupplierRequest? ReceivedInput { get; private set; }
 
-        public SupplierListQueryModel? ReceivedListQuery { get; private set; }
+        public SupplierListRequest? ReceivedListQuery { get; private set; }
 
         public CancellationToken ReceivedCancellationToken { get; private set; }
 
-        public Task<ServiceResult<SupplierListViewModel>> GetListAsync(
-            SupplierListQueryModel? query = null,
+        public Task<ServiceResult<SupplierListResponse>> GetListAsync(
+            SupplierListRequest? query = null,
             CancellationToken cancellationToken = default)
         {
             ReceivedListQuery = query;
@@ -560,7 +560,7 @@ public sealed class SuppliersControllerTests
                 : throw MissingHandlerException();
         }
 
-        public Task<ServiceResult<SupplierViewModel>> GetByIdAsync(
+        public Task<ServiceResult<SupplierResponse>> GetByIdAsync(
             int supplierId,
             CancellationToken cancellationToken = default)
         {
@@ -571,14 +571,14 @@ public sealed class SuppliersControllerTests
                 : throw MissingHandlerException();
         }
 
-        public Task<ServiceResult<IReadOnlyList<SupplierSelectionOptionViewModel>>> GetSelectionOptionsAsync(
+        public Task<ServiceResult<IReadOnlyList<SupplierSelectionOptionResponse>>> GetSelectionOptionsAsync(
             CancellationToken cancellationToken = default)
         {
             throw MissingHandlerException();
         }
 
-        public Task<ServiceResult<SupplierViewModel>> CreateAsync(
-            SupplierInputModel? input,
+        public Task<ServiceResult<SupplierResponse>> CreateAsync(
+            SupplierRequest? input,
             CancellationToken cancellationToken = default)
         {
             CreateCallCount++;
@@ -589,9 +589,9 @@ public sealed class SuppliersControllerTests
                 : throw MissingHandlerException();
         }
 
-        public Task<ServiceResult<SupplierViewModel>> UpdateAsync(
+        public Task<ServiceResult<SupplierResponse>> UpdateAsync(
             int supplierId,
-            SupplierInputModel? input,
+            SupplierRequest? input,
             CancellationToken cancellationToken = default)
         {
             UpdateCallCount++;

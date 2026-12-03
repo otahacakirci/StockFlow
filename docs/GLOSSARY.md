@@ -28,10 +28,11 @@
 | Atomik onay | `ConfirmDraftAsync` | Stok + hareket + durum tek transaction'da |
 | Onay planı | `OrderStockConfirmationPlanner` | DB'siz stok hesabı |
 | Satır sürümü | `Product.RowVersion`, `Order.RowVersion` (`rowversion`) | EF Core concurrency token; her yazımda SQL Server değiştirir |
-| Güncelleme kilidi | `SqlServerConcurrency.LockOrderForUpdateAsync` / `LockProductsForUpdateAsync` | `UPDLOCK, ROWLOCK`; sıra Order → Product (artan `Id`); Draft oluşturma yalnız sipariş numarası sayacını kilitler |
+| Güncelleme kilidi | `IOrderRepository.LockForUpdateAsync` / `IProductRepository.LockForUpdateAsync` → `SqlServerConcurrency.LockOrderForUpdateAsync` / `LockProductsForUpdateAsync` | `UPDLOCK, ROWLOCK`; sıra Order → Product (artan `Id`); Draft oluşturma yalnız sipariş numarası sayacını kilitler |
 | Eşzamanlılık çakışması | `SqlServerConcurrency.IsConcurrencyConflict` | RowVersion uyuşmazlığı veya SQL 1205 (deadlock kurbanı) |
 | Kısıt ihlali | `SqlServerConstraintViolation.FindConstraintName` | SQL 2601/2627 (benzersizlik) ve 547 (kısıt çakışması); adlar `DatabaseConstraintNames` |
-| Beklenen kayıt hataları | `ExpectedSaveFailures` | Kısıt adı → `ServiceError`; isteğe bağlı eşzamanlılık hatası |
+| Beklenen kayıt hataları | `ExpectedSaveFailures` | `PersistenceConstraint` → `ServiceError`; isteğe bağlı eşzamanlılık hatası |
+| Veritabanı kuralı (port dili) | `PersistenceConstraint` | Kısıt adı eşlemesi `DatabaseConstraintNames.ToPersistenceConstraint` |
 | Oluşturan kullanıcı | `Order.CreatedByUserId` | `ApplicationUser` audit bağı |
 | Zaman damgası (UTC) | `Order.OrderDate`, `StockMovement.MovementDate` (`datetime2`); çıktıda `OrderDateUtc`, `MovementDateUtc` (`DateTimeOffset`) | Çeviri ve yarı-açık gün sınırları `UtcDateTimePolicy`; UI saati "UTC" ekiyle gösterir |
 | Kullanıcı | `ApplicationUser` | Identity kullanıcısı |
@@ -86,8 +87,12 @@ Değerler kalıcı sözleşmedir ([DEC-014](DECISIONS.md#dec-014--stok-hareket-d
 | Hata kodu kataloğu | `<Domain>ServiceErrorCodes` | Kararlı `domain.reason` biçimli kodlar (ör. `product.price_invalid`); her kod tek domain kataloğuna aittir |
 | Sayfalama politikası | `ListPagingPolicy` | Varsayılan 20, en fazla 100 |
 | İzlenen kalıcılaştırma | `TrackedPersistence` | Hata: log + tracker temizliği + yeniden fırlat; `TrySaveChangesAsync` beklenen hatada tipli `ServiceError` döner |
+| Yazma portu | `I<Entity>Repository` (`ITrackedChanges`'ten türer) | `StockFlow.Application/Ports`; implementasyon `Infrastructure/Data/Repositories` |
+| Okuma portu | `I<Entity>Queries` (`IDashboardQueries` dahil) | Normalize `<Entity>ListCriteria` alır, `PagedItems<T>` veya DTO döner; implementasyon `Infrastructure/Data/Queries` |
+| Transaction portu | `ITransactionManager` / `IApplicationTransaction` | Sınır use-case'tedir |
+| Kullanıcı varlığı portu | `IUserDirectory` | Implementasyon `Infrastructure/Identity/UserDirectory` |
 
-## 5. Ekran Modeli Adlandırması
+## 5. DTO ve Ekran Modeli Adlandırması
 
 | Kavram | Kod kalıbı |
 |---|---|
@@ -96,8 +101,12 @@ Değerler kalıcı sözleşmedir ([DEC-014](DECISIONS.md#dec-014--stok-hareket-d
 | Liste sonucu | `<Entity>ListViewModel` |
 | Detay/satır çıktısı | `<Entity>ViewModel` |
 | Açılır liste seçeneği | `<Entity>SelectionOptionViewModel` |
-| Sıralama | `<Entity>SortOrder` enum'u (whitelist) |
+| Sıralama | `<Entity>SortOrder` enum'u (whitelist; `StockFlow.Application`) |
 | Sayfa modeli | `<Entity><Page>PageViewModel` (ör. `ProductEditPageViewModel`) |
+| Application girdisi | `<Entity>Request` (Product'ta `CreateProductRequest` / `UpdateProductRequest`, siparişte `OrderDraftRequest` + `OrderItemRequest`) |
+| Application liste isteği | `<Entity>ListRequest` |
+| Application çıktısı | `<Entity>Response`, `<Entity>ListResponse`, `<Entity>SelectionOptionResponse` |
+| Eşleme | `StockFlow.Web/Mapping/<Entity>Mappings`: `ToRequest`, `ToViewModel`, `ToViewModels`, `ToInputModel` |
 
 ## 6. Yapılandırma Anahtarları
 
