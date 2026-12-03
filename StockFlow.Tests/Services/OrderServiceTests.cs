@@ -39,9 +39,8 @@ public sealed partial class OrderServiceTests : SqlServerDatabaseTestBase
             Assert.Equal(25.00m, sale.TotalAmount);
             Assert.Equal(OrderStatus.Draft, purchase.Status);
             Assert.Equal(21.75m, purchase.TotalAmount);
-            Assert.Matches("^[0-9a-f]{32}$", sale.OrderNumber);
-            Assert.Matches("^[0-9a-f]{32}$", purchase.OrderNumber);
-            Assert.NotEqual(sale.OrderNumber, purchase.OrderNumber);
+            Assert.Equal("SO-2026-00001", sale.OrderNumber);
+            Assert.Equal("PO-2026-00001", purchase.OrderNumber);
         }
 
         await using var verificationContext = CreateDbContext();
@@ -548,12 +547,14 @@ public sealed partial class OrderServiceTests : SqlServerDatabaseTestBase
         return AssertSuccess(result).OrderId;
     }
 
-    private static OrderService CreateService(ApplicationDbContext dbContext)
+    private static OrderService CreateService(
+        ApplicationDbContext dbContext,
+        TimeProvider? timeProvider = null)
     {
         return new OrderService(
             dbContext,
             NullLogger<OrderService>.Instance,
-            new FixedTimeProvider(),
+            timeProvider ?? new FixedTimeProvider(),
             new OrderStockConfirmationPlanner());
     }
 

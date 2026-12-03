@@ -71,54 +71,54 @@ internal static class DemoDataCatalog
 
     private static readonly DemoOrderSeed[] OrderSeeds =
     [
-        Order("DEMO-PO-20260602-001", OrderType.Purchase, OrderStatus.Confirmed, Utc(6, 2), 0, true,
+        Order(OrderType.Purchase, OrderStatus.Confirmed, Utc(6, 2), 0, true,
             Item("DEMO-TEC-001", 5), Item("DEMO-DEP-101", 4), Item("DEMO-DEP-105", 10)),
-        Order("DEMO-SO-20260605-002", OrderType.Sale, OrderStatus.Confirmed, Utc(6, 5), 0, false,
+        Order(OrderType.Sale, OrderStatus.Confirmed, Utc(6, 5), 0, false,
             Item("DEMO-TEC-004", 5), Item("DEMO-TEC-003", 5), Item("DEMO-PAK-202", 20)),
-        Order("DEMO-PO-20260609-003", OrderType.Purchase, OrderStatus.Confirmed, Utc(6, 9), 1, false,
+        Order(OrderType.Purchase, OrderStatus.Confirmed, Utc(6, 9), 1, false,
             Item("DEMO-TEC-002", 6), Item("DEMO-DEP-103", 5), Item("DEMO-PAK-201", 20)),
-        Order("DEMO-SO-20260613-004", OrderType.Sale, OrderStatus.Confirmed, Utc(6, 13), 1, true,
+        Order(OrderType.Sale, OrderStatus.Confirmed, Utc(6, 13), 1, true,
             Item("DEMO-TEC-005", 4), Item("DEMO-PAK-201", 15)),
-        Order("DEMO-PO-20260618-005", OrderType.Purchase, OrderStatus.Confirmed, Utc(6, 18), 2, false,
+        Order(OrderType.Purchase, OrderStatus.Confirmed, Utc(6, 18), 2, false,
             Item("DEMO-TEC-003", 10), Item("DEMO-PAK-202", 25)),
-        Order("DEMO-SO-20260622-006", OrderType.Sale, OrderStatus.Confirmed, Utc(6, 22), 2, false,
+        Order(OrderType.Sale, OrderStatus.Confirmed, Utc(6, 22), 2, false,
             Item("DEMO-DEP-102", 5), Item("DEMO-TEC-002", 4), Item("DEMO-SAR-401", 10)),
-        Order("DEMO-PO-20260628-007", OrderType.Purchase, OrderStatus.Confirmed, Utc(6, 28), 3, true,
+        Order(OrderType.Purchase, OrderStatus.Confirmed, Utc(6, 28), 3, true,
             Item("DEMO-PAK-203", 15), Item("DEMO-GUV-301", 10), Item("DEMO-GUV-303", 20)),
-        Order("DEMO-SO-20260704-008", OrderType.Sale, OrderStatus.Confirmed, Utc(7, 4), 3, false,
+        Order(OrderType.Sale, OrderStatus.Confirmed, Utc(7, 4), 3, false,
             Item("DEMO-DEP-104", 3), Item("DEMO-PAK-203", 10)),
-        Order("DEMO-PO-20260710-009", OrderType.Purchase, OrderStatus.Confirmed, Utc(7, 10), 4, false,
+        Order(OrderType.Purchase, OrderStatus.Confirmed, Utc(7, 10), 4, false,
             Item("DEMO-SAR-401", 20), Item("DEMO-MOB-502", 5)),
-        Order("DEMO-SO-20260716-010", OrderType.Sale, OrderStatus.Confirmed, Utc(7, 16), 4, true,
+        Order(OrderType.Sale, OrderStatus.Confirmed, Utc(7, 16), 4, true,
             Item("DEMO-GUV-305", 8), Item("DEMO-GUV-302", 5), Item("DEMO-SAR-403", 15)),
-        Order("DEMO-SO-20260724-011", OrderType.Sale, OrderStatus.Confirmed, Utc(7, 24), 5, false,
+        Order(OrderType.Sale, OrderStatus.Confirmed, Utc(7, 24), 5, false,
             Item("DEMO-SAR-402", 10), Item("DEMO-PAK-204", 20)),
-        Order("DEMO-SO-20260801-012", OrderType.Sale, OrderStatus.Confirmed, Utc(8, 1), 6, false,
+        Order(OrderType.Sale, OrderStatus.Confirmed, Utc(8, 1), 6, false,
             Item("DEMO-MOB-503", 4), Item("DEMO-MOB-504", 2)),
 
-        Order("DEMO-SO-20260803-013", OrderType.Sale, OrderStatus.Cancelled, Utc(8, 3), 7, true,
+        Order(OrderType.Sale, OrderStatus.Cancelled, Utc(8, 3), 7, true,
             Item("DEMO-TEC-001", 1), Item("DEMO-PAK-205", 5)),
-        Order("DEMO-PO-20260806-014", OrderType.Purchase, OrderStatus.Draft, Utc(8, 6), 5, false,
+        Order(OrderType.Purchase, OrderStatus.Draft, Utc(8, 6), 5, false,
             Item("DEMO-TEC-004", 2), Item("DEMO-TEC-005", 1)),
-        Order("DEMO-SO-20260809-015", OrderType.Sale, OrderStatus.Draft, Utc(8, 9), 8, false,
+        Order(OrderType.Sale, OrderStatus.Draft, Utc(8, 9), 8, false,
             Item("DEMO-DEP-101", 1), Item("DEMO-DEP-105", 4)),
-        Order("DEMO-PO-20260811-016", OrderType.Purchase, OrderStatus.Cancelled, Utc(8, 11), 0, true,
+        Order(OrderType.Purchase, OrderStatus.Cancelled, Utc(8, 11), 0, true,
             Item("DEMO-DEP-102", 3), Item("DEMO-DEP-104", 2)),
-        Order("DEMO-SO-20260814-017", OrderType.Sale, OrderStatus.Draft, Utc(8, 14), 9, false,
+        Order(OrderType.Sale, OrderStatus.Draft, Utc(8, 14), 9, false,
             Item("DEMO-TEC-002", 2), Item("DEMO-TEC-003", 3), Item("DEMO-PAK-201", 6)),
-        Order("DEMO-SO-20260817-018", OrderType.Sale, OrderStatus.Cancelled, Utc(8, 17), 0, false,
+        Order(OrderType.Sale, OrderStatus.Cancelled, Utc(8, 17), 0, false,
             Item("DEMO-DEP-103", 2), Item("DEMO-GUV-304", 4)),
-        Order("DEMO-PO-20260820-019", OrderType.Purchase, OrderStatus.Draft, Utc(8, 20), 1, true,
+        Order(OrderType.Purchase, OrderStatus.Draft, Utc(8, 20), 1, true,
             Item("DEMO-GUV-305", 5), Item("DEMO-SAR-402", 4)),
-        Order("DEMO-SO-20260822-020", OrderType.Sale, OrderStatus.Draft, Utc(8, 22), 1, false,
+        Order(OrderType.Sale, OrderStatus.Draft, Utc(8, 22), 1, false,
             Item("DEMO-GUV-301", 2)),
-        Order("DEMO-PO-20260824-021", OrderType.Purchase, OrderStatus.Cancelled, Utc(8, 24), 2, false,
+        Order(OrderType.Purchase, OrderStatus.Cancelled, Utc(8, 24), 2, false,
             Item("DEMO-SAR-404", 10), Item("DEMO-SAR-405", 6)),
-        Order("DEMO-PO-20260826-022", OrderType.Purchase, OrderStatus.Draft, Utc(8, 26), 3, true,
+        Order(OrderType.Purchase, OrderStatus.Draft, Utc(8, 26), 3, true,
             Item("DEMO-MOB-501", 2), Item("DEMO-MOB-505", 4)),
-        Order("DEMO-SO-20260828-023", OrderType.Sale, OrderStatus.Cancelled, Utc(8, 28), 2, false,
+        Order(OrderType.Sale, OrderStatus.Cancelled, Utc(8, 28), 2, false,
             Item("DEMO-PAK-202", 8), Item("DEMO-PAK-204", 12)),
-        Order("DEMO-SO-20260830-024", OrderType.Sale, OrderStatus.Draft, Utc(8, 30), 3, false,
+        Order(OrderType.Sale, OrderStatus.Draft, Utc(8, 30), 3, false,
             Item("DEMO-GUV-303", 5), Item("DEMO-SAR-403", 10))
     ];
 
@@ -154,12 +154,19 @@ internal static class DemoDataCatalog
             })
             .ToList();
 
+        // DEC-016: demo siparişleri uygulamayla aynı biçimde tür + UTC yıl içinde tarih sırasıyla numaralanır;
+        // sayaçlar son değerle birlikte yazılır, böylece seed sonrası ilk Draft sırayı sürdürür.
+        var lastSequences = new Dictionary<(OrderType Type, int Year), int>();
         var orders = new List<Order>(OrderSeeds.Length);
-        for (var index = 0; index < OrderSeeds.Length; index++)
+        foreach (var seed in OrderSeeds.OrderBy(candidate => candidate.OrderDate))
         {
-            var seed = OrderSeeds[index];
+            var counterKey = (seed.Type, seed.OrderDate.Year);
+            var sequence = lastSequences.GetValueOrDefault(counterKey) + 1;
+            lastSequences[counterKey] = sequence;
+
             var order = CreateOrder(
                 seed,
+                OrderNumberFormat.Format(seed.Type, seed.OrderDate.Year, sequence),
                 productsBySku,
                 customers,
                 suppliers,
@@ -167,8 +174,19 @@ internal static class DemoDataCatalog
             orders.Add(order);
         }
 
+        var orderNumberCounters = lastSequences
+            .OrderBy(entry => entry.Key.Type)
+            .ThenBy(entry => entry.Key.Year)
+            .Select(entry => new OrderNumberCounter
+            {
+                Type = entry.Key.Type,
+                Year = entry.Key.Year,
+                LastValue = entry.Value
+            })
+            .ToList();
+
         EnsureExpectedShape(categories, products, customers, suppliers, orders);
-        return new DemoDataSet(categories, products, customers, suppliers, orders);
+        return new DemoDataSet(categories, products, customers, suppliers, orders, orderNumberCounters);
     }
 
     internal static IReadOnlyDictionary<string, int> GetOpeningStockQuantities()
@@ -209,6 +227,7 @@ internal static class DemoDataCatalog
 
     private static Order CreateOrder(
         DemoOrderSeed seed,
+        string orderNumber,
         IReadOnlyDictionary<string, Product> productsBySku,
         IReadOnlyList<Customer> customers,
         IReadOnlyList<Supplier> suppliers,
@@ -223,7 +242,7 @@ internal static class DemoDataCatalog
 
         var order = new Order
         {
-            OrderNumber = seed.OrderNumber,
+            OrderNumber = orderNumber,
             Type = seed.Type,
             Status = seed.Status,
             OrderDate = seed.OrderDate,
@@ -336,7 +355,6 @@ internal static class DemoDataCatalog
     }
 
     private static DemoOrderSeed Order(
-        string orderNumber,
         OrderType type,
         OrderStatus status,
         DateTime orderDate,
@@ -345,7 +363,6 @@ internal static class DemoDataCatalog
         params DemoOrderItemSeed[] items)
     {
         return new DemoOrderSeed(
-            orderNumber,
             type,
             status,
             orderDate,
@@ -373,7 +390,6 @@ internal static class DemoDataCatalog
         int MinimumStockQuantity);
 
     private sealed record DemoOrderSeed(
-        string OrderNumber,
         OrderType Type,
         OrderStatus Status,
         DateTime OrderDate,
@@ -389,4 +405,5 @@ internal sealed record DemoDataSet(
     IReadOnlyList<Product> Products,
     IReadOnlyList<Customer> Customers,
     IReadOnlyList<Supplier> Suppliers,
-    IReadOnlyList<Order> Orders);
+    IReadOnlyList<Order> Orders,
+    IReadOnlyList<OrderNumberCounter> OrderNumberCounters);

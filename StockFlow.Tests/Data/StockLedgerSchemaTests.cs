@@ -104,7 +104,7 @@ public sealed class StockLedgerSchemaTests : SqlServerDatabaseTestBase
                    (@purchaseId, @productD, 1, 2, N'Legacy in', '2026-07-01T11:00:00');
             """);
 
-        await MigrateToAsync(null);
+        await MigrateToAsync(LedgerMigration);
 
         await using var verification = CreateDbContext();
         Assert.Equal(LedgerMigration, (await verification.Database.GetAppliedMigrationsAsync()).Last());

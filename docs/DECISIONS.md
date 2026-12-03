@@ -225,3 +225,21 @@ Kayıtlar hafif **ADR (Architecture Decision Record)** formatındadır; bu dosya
   - *Yalnız sipariş taslağı* ve *sipariş + ürün* kapsamları elendi: formlar arasında farklı davranış bırakırdı.
   - *Karışık kategorili sonuç* elendi: HTTP durumu ve görünüm seçimi hataların sırasına bağlı olurdu.
   - Bedel: farklı kategorideki hatalar (ör. biçim hatası ile bulunamayan kategori) aynı yanıtta görünmez.
+
+## DEC-016 · Sipariş numarası: tür + yıl sayacı ve yeniden numaralandırma
+- **Tarih:** 2026-12-03
+- **Durum:** Onaylandı
+- **İlgili DESIGN:** §2.3 Faz 1, §5.4 (FR-ORD-09), §5.6 (FR-QUERY-06), §6, §6.2, AC-17, AC-18, §10.1
+- **Bağlam:** Sipariş numarası 32 karakterlik hex GUID'di; okunamıyor ve konuşulamıyordu (#108). İş tanımı `SO-<yıl>-<5 hane>` / `PO-<yıl>-<5 hane>` biçimini, eşzamanlı oluşturmada benzersiz ve boşluksuza yakın üretimi ve mevcut kayıtlar için bir karar istiyordu; üretim mekanizması, mevcut veri, "arama" kapsamı ve demo verisi açık bırakılmıştı.
+- **Karar (kullanıcı seçimleri):**
+  - Üretim kilitli sayaç tablosuyladır: `OrderNumberCounters (Type, Year, LastValue)`, PK `(Type, Year)`. Draft oluşturma transaction'ı içinde satır `UPDLOCK, HOLDLOCK` ile artırılır; satır yoksa 1 ile eklenir (`HOLDLOCK` anahtar aralığını kilitlediği için yılın ilk eşzamanlı istekleri çakışmaz). Kilit ipuçlu SQL `Data/SqlServerConcurrency.ReserveNextOrderNumberSequenceAsync` içindedir. Rollback sırayı da geri alır; yalnız fiziksel silinen Draft boşluk bırakır.
+  - Yıl, sipariş tarihiyle aynı andaki `TimeProvider` UTC yılıdır; yeni yıl yeni sayaç satırıdır (yıllık sıfırlama). Sıra en az beş hanedir; 99999'dan sonra hane sayısı büyür ve hata verilmez (`nvarchar(32)` yeter). Biçim `Entities/OrderNumberFormat` içindedir.
+  - Mevcut siparişler `SequentialOrderNumbers` migration'ında tür + `YEAR(OrderDate)` içinde `(OrderDate, Id)` sırasıyla yeniden numaralanır; siparişe bağlı hareketlerin açıklamasındaki eski numara yenisiyle değiştirilir; sayaçlar son değerle tohumlanır. `Down` sayaç tablosunu düşürür, eski GUID'leri geri getirmez. Bu, mevcut satırları dönüştüren tek seferlik geçiştir ([DEC-002](#dec-002--development-ortamına-kapılı-runtime-demo-verisi) seed yasağı korunur).
+  - Sipariş listesine sipariş numarasıyla kısmi arama eklenir (FR-QUERY-06).
+  - Demo katalog aynı biçime geçer; demo seeder sayaç satırlarını aynı transaction'da yazar ve sayaç tablosu doluysa da atlar.
+- **Gerekçe ve Alternatifler:**
+  - *SQL `SEQUENCE`* elendi: kilitsizdir, ama rollback numara yakar (boşluk) ve yıllık sıfırlama tür ve yıl başına dinamik sequence ya da zamanlanmış iş gerektirir.
+  - *`MAX(OrderNumber) + 1`* elendi: kilitsiz okumada yarışır; kilitli hâli sipariş tablosunda aralık kilidi gerektirir ve numarayı metinden ayrıştırır.
+  - *GUID'leri korumak* elendi: ekranlarda kalıcı olarak iki biçim kalırdı.
+  - *Demo için `DEMO-` önekini korumak* elendi: demo ekranları üretimden farklı görünürdü.
+  - Bedel: aynı tür ve yıldaki Draft oluşturmaları commit'e kadar birbirini bekler; geçmiş GUID'ler geri alınamaz.

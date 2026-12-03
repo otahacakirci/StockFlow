@@ -322,14 +322,18 @@ public sealed class MvcAcceptanceTests : MvcIntegrationTestBase
             "SortOrder=PriceDescending");
 
         using var ordersResponse = await client.GetAsync(
-            "/Orders?Type=Sale&Status=Draft&SortOrder=DateAscending&Page=1&PageSize=10");
+            "/Orders?SearchTerm=SO-2026-000&Type=Sale&Status=Draft&SortOrder=DateAscending&Page=1&PageSize=10");
         Assert.Equal(HttpStatusCode.OK, ordersResponse.StatusCode);
         var ordersHtml = await ReadHtmlAsync(ordersResponse);
         AssertPagingLink(
             ordersHtml,
+            "SearchTerm=SO-2026-000",
             "Type=Sale",
             "Status=Draft",
             "SortOrder=DateAscending");
+        Assert.Contains("value=\"SO-2026-000\"", ordersHtml, StringComparison.Ordinal);
+        Assert.Contains(">SO-2026-00001</span>", ordersHtml, StringComparison.Ordinal);
+        Assert.DoesNotContain("SO-2026-00013", ordersHtml, StringComparison.Ordinal);
 
         using var movementsResponse = await client.GetAsync(
             $"/StockMovements?ProductId={seededData.MovementProductId}" +
@@ -401,7 +405,7 @@ public sealed class MvcAcceptanceTests : MvcIntegrationTestBase
             {
                 var order = new Order
                 {
-                    OrderNumber = $"MVC-DRAFT-{index:D2}",
+                    OrderNumber = $"SO-2026-{index:D5}",
                     Type = OrderType.Sale,
                     Status = OrderStatus.Draft,
                     OrderDate = new DateTime(2026, 9, index, 8, 0, 0, DateTimeKind.Utc),
@@ -421,7 +425,7 @@ public sealed class MvcAcceptanceTests : MvcIntegrationTestBase
 
         var movementOrder = new Order
         {
-            OrderNumber = "MVC-CONFIRMED-01",
+            OrderNumber = "SO-2026-00013",
             Type = OrderType.Sale,
             Status = OrderStatus.Confirmed,
             OrderDate = new DateTime(2026, 9, 1, 7, 0, 0, DateTimeKind.Utc),

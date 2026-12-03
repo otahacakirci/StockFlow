@@ -11,7 +11,8 @@ namespace StockFlow.Data;
 /// </summary>
 /// <remarks>
 /// Kilit sırası her akışta aynıdır: önce sipariş, sonra ürünler artan <c>Id</c> sırasıyla. Kilitler transaction
-/// sonuna kadar tutulur; ikinci istek kilidi bekler ve kilit alındığında güncel veriyi görür.
+/// sonuna kadar tutulur; ikinci istek kilidi bekler ve kilit alındığında güncel veriyi görür. Draft oluşturma yalnız
+/// sipariş numarası sayacını kilitler (DEC-016); başka açık kilit almadığı için bu sıraya döngü eklemez.
 /// </remarks>
 internal static class SqlServerConcurrency
 {
@@ -85,6 +86,44 @@ internal static class SqlServerConcurrency
         }
 
         return products;
+    }
+
+    /// <summary>
+    /// Verilen sipariş türü ve UTC yıl için sıradaki sipariş numarası sırasını açık transaction içinde ayırır (DEC-016).
+    /// Sayaç satırı <c>UPDLOCK, HOLDLOCK</c> ile transaction sonuna kadar kilitlenir; satır yoksa anahtar aralığı da
+    /// kilitlendiğinden yılın ilk iki eşzamanlı isteği aynı satırı eklemeye çalışmaz. Transaction geri alınırsa sıra da
+    /// geri alınır.
+    /// </summary>
+    internal static async Task<int> ReserveNextOrderNumberSequenceAsync(
+        this ApplicationDbContext dbContext,
+        OrderType type,
+        int year,
+        CancellationToken cancellationToken)
+    {
+        EnsureTransaction(dbContext);
+        var typeValue = (int)type;
+
+        var reserved = await dbContext.Database
+            .SqlQuery<int>(
+                $"""
+                DECLARE @next int;
+
+                UPDATE [OrderNumberCounters] WITH (UPDLOCK, HOLDLOCK)
+                SET @next = [LastValue] = [LastValue] + 1
+                WHERE [Type] = {typeValue} AND [Year] = {year};
+
+                IF @@ROWCOUNT = 0
+                BEGIN
+                    INSERT INTO [OrderNumberCounters] ([Type], [Year], [LastValue])
+                    VALUES ({typeValue}, {year}, 1);
+                    SET @next = 1;
+                END;
+
+                SELECT @next AS [Value];
+                """)
+            .ToListAsync(cancellationToken);
+
+        return reserved.Single();
     }
 
     /// <summary>

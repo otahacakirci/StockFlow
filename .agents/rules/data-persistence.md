@@ -14,7 +14,7 @@ description: "EF Core kalıcılık, migration, seed ve yapılandırma kuralları
 - Kısıt ihlali sınıflandırması yalnız `Data/SqlServerConstraintViolation.cs` içindedir. Bir Service'in yarışabileceği benzersiz indeks veya FK eklenir ya da yeniden adlandırılırsa `Data/DatabaseConstraintNames.cs`, Service eşlemesi ve şema adı testi aynı değişiklikte güncellenir ([DEC-013](../../docs/DECISIONS.md)).
 - Zaman damgaları UTC'dir (`SYSUTCDATETIME()` varsayılanı).
 - Eşzamanlı yazılan entity'ler (`Product`, `Order`) `byte[] RowVersion` taşır ve configuration'da `IsRowVersion()` ile eşlenir (BR-CONC-01).
-- Kilit ipuçlu SQL (`WITH (UPDLOCK, ROWLOCK)`) yalnızca `Data/SqlServerConcurrency.cs` içindedir; Service'ler `LockOrderForUpdateAsync` / `LockProductsForUpdateAsync` kullanır, ham SQL yazmaz. Bu metotlar açık transaction ister ve önceden izlenen varlığı kilit sonrası yeniden yükler ([DEC-008](../../docs/DECISIONS.md)).
+- Kilit ipuçlu SQL (`WITH (UPDLOCK, ROWLOCK)`, sayaçta `UPDLOCK, HOLDLOCK`) yalnızca `Data/SqlServerConcurrency.cs` içindedir; Service'ler `LockOrderForUpdateAsync` / `LockProductsForUpdateAsync` / `ReserveNextOrderNumberSequenceAsync` kullanır, ham SQL yazmaz. Bu metotlar açık transaction ister ve önceden izlenen varlığı kilit sonrası yeniden yükler ([DEC-008](../../docs/DECISIONS.md)).
 
 ## Migration disiplini
 - Uygulanmış migration dosyalarını (`Migrations/2026*.cs`, `*.Designer.cs`) ve model snapshot'ı elle düzenleme. Model değişikliği yeni migration ile yapılır:
@@ -24,9 +24,9 @@ description: "EF Core kalıcılık, migration, seed ve yapılandırma kuralları
 - Şema değiştiğinde `docs/ARCHITECTURE.md` §4 ve gerekiyorsa `docs/DESIGN.md` §6 aynı değişiklikte güncellenir.
 
 ## Seed'ler ([DEC-002](../../docs/DECISIONS.md), SEC-02)
-- `HasData` veya migration içinde seed verisi yok. Identity ve demo verisi runtime seeder'larla yüklenir. Mevcut satırları yeni şemaya dönüştüren tek seferlik backfill SQL'i yalnız onaylı bir DEC ile migration'a yazılır ve eski şemadan veriyle test edilir (ör. [DEC-014](../../docs/DECISIONS.md) açılış farkı).
+- `HasData` veya migration içinde seed verisi yok. Identity ve demo verisi runtime seeder'larla yüklenir. Mevcut satırları yeni şemaya dönüştüren tek seferlik backfill SQL'i yalnız onaylı bir DEC ile migration'a yazılır ve eski şemadan veriyle test edilir (ör. [DEC-014](../../docs/DECISIONS.md) açılış farkı, [DEC-016](../../docs/DECISIONS.md) sipariş numaralarının yeniden numaralandırılması).
 - Seeder'lar idempotenttir: tekrar çalıştırma kopya üretmez, mevcut kaydı silmez/ezmez, parola değiştirmez.
-- Demo seed yalnız `Development` + `DemoData:Enabled=true`; domain tablolarından biri doluysa tamamen atlar; tek transaction ve tek `SaveChangesAsync`. Demo kişi/şirket verileri kurgusal, iletişim değerleri `@example.com`/güvenli örneklerdir.
+- Demo seed yalnız `Development` + `DemoData:Enabled=true`; domain tablolarından biri (sipariş numarası sayaçları dahil) doluysa tamamen atlar; sayaçları siparişlerle birlikte yazar; tek transaction ve tek `SaveChangesAsync`. Demo kişi/şirket verileri kurgusal, iletişim değerleri `@example.com`/güvenli örneklerdir.
 
 ## Yapılandırma ve secret'lar (SEC-04, NFR-OPS-02)
 - `appsettings*.json` içine connection string, e-posta, parola veya anahtar yazma; değerler User Secrets (`dotnet user-secrets`) veya ortam değişkeninden gelir.

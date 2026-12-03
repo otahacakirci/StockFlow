@@ -246,6 +246,88 @@ public sealed class DemoDataSeederTests : SqlServerDatabaseTestBase
         Assert.Equal(beforeStocks.OrderBy(pair => pair.Key), afterStocks.OrderBy(pair => pair.Key));
     }
 
+    // DEC-016: demo numaraları uygulamanın biçimindedir ve sayaçlar son değerle yazılır; seed sonrası ilk Draft sırayı sürdürür.
+    [Fact]
+    public async Task SeedAsync_WritesOrderNumberCountersSoNewDraftsContinueSequence()
+    {
+        var creatorUserIds = await SeedIdentityUsersAsync();
+        Assert.Equal(DemoDataSeedOutcome.Seeded, await RunSeederAsync(enabled: true, Environments.Development));
+
+        int customerId;
+        int supplierId;
+        int productId;
+        await using (var seededContext = CreateDbContext())
+        {
+            var counters = await seededContext.OrderNumberCounters
+                .AsNoTracking()
+                .OrderBy(counter => counter.Type)
+                .Select(counter => new { counter.Type, counter.Year, counter.LastValue })
+                .ToListAsync();
+            Assert.Equal(
+                [new { Type = OrderType.Sale, Year = 2026, LastValue = 14 }, new { Type = OrderType.Purchase, Year = 2026, LastValue = 10 }],
+                counters);
+            Assert.True(await seededContext.Orders.AllAsync(order =>
+                order.OrderNumber.StartsWith("SO-2026-") || order.OrderNumber.StartsWith("PO-2026-")));
+
+            customerId = await seededContext.Customers.Select(customer => customer.Id).FirstAsync();
+            supplierId = await seededContext.Suppliers.Select(supplier => supplier.Id).FirstAsync();
+            productId = await seededContext.Products.Select(product => product.Id).FirstAsync();
+        }
+
+        var numbers = new List<string>();
+        foreach (var (type, customer, supplier) in new[]
+                 {
+                     (OrderType.Sale, (int?)customerId, (int?)null),
+                     (OrderType.Purchase, null, supplierId)
+                 })
+        {
+            await using var orderContext = CreateDbContext();
+            var orderService = new OrderService(
+                orderContext,
+                NullLogger<OrderService>.Instance,
+                new TestTimeProvider(new DateTimeOffset(2026, 9, 1, 9, 0, 0, TimeSpan.Zero)),
+                new OrderStockConfirmationPlanner());
+            var created = AssertSuccess(await orderService.CreateDraftAsync(
+                new OrderDraftInputModel
+                {
+                    Type = type,
+                    CustomerId = customer,
+                    SupplierId = supplier,
+                    Items = [new OrderItemInputModel { ProductId = productId, Quantity = 1 }]
+                },
+                creatorUserIds.First()));
+            numbers.Add(created.OrderNumber);
+        }
+
+        Assert.Equal(["SO-2026-00015", "PO-2026-00011"], numbers);
+    }
+
+    [Fact]
+    public async Task SeedAsync_WhenOnlyOrderNumberCounterExists_SkipsWithoutChangingIt()
+    {
+        await SeedIdentityUsersAsync();
+        await using (var setupContext = CreateDbContext())
+        {
+            setupContext.OrderNumberCounters.Add(new OrderNumberCounter
+            {
+                Type = OrderType.Sale,
+                Year = 2026,
+                LastValue = 3
+            });
+            await setupContext.SaveChangesAsync();
+        }
+
+        Assert.Equal(
+            DemoDataSeedOutcome.ExistingDomainData,
+            await RunSeederAsync(enabled: true, Environments.Development));
+
+        await using var verificationContext = CreateDbContext();
+        Assert.Equal(
+            DemoCounts.Empty with { OrderNumberCounters = 1 },
+            await ReadCountsAsync(verificationContext));
+        Assert.Equal(3, await verificationContext.OrderNumberCounters.Select(counter => counter.LastValue).SingleAsync());
+    }
+
     [Fact]
     public async Task SeedAsync_WhenDomainDataExists_PreservesItAndWritesSafeSkipLog()
     {
@@ -421,7 +503,8 @@ public sealed class DemoDataSeederTests : SqlServerDatabaseTestBase
             await dbContext.Suppliers.CountAsync(),
             await dbContext.Orders.CountAsync(),
             await dbContext.OrderItems.CountAsync(),
-            await dbContext.StockMovements.CountAsync());
+            await dbContext.StockMovements.CountAsync(),
+            await dbContext.OrderNumberCounters.CountAsync());
     }
 
     private static T AssertSuccess<T>(ServiceResult<T> result)
@@ -438,9 +521,10 @@ public sealed class DemoDataSeederTests : SqlServerDatabaseTestBase
         int Suppliers,
         int Orders,
         int OrderItems,
-        int StockMovements)
+        int StockMovements,
+        int OrderNumberCounters)
     {
-        public static DemoCounts Empty { get; } = new(0, 0, 0, 0, 0, 0, 0);
+        public static DemoCounts Empty { get; } = new(0, 0, 0, 0, 0, 0, 0, 0);
     }
 
     private sealed class TestHostEnvironment(string environmentName) : IHostEnvironment

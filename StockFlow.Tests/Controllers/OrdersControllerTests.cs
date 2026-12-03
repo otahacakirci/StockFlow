@@ -31,6 +31,7 @@ public sealed class OrdersControllerTests
     {
         var query = new OrderListQueryModel
         {
+            SearchTerm = "PO-2026",
             Type = OrderType.Purchase,
             Status = OrderStatus.Confirmed,
             SortOrder = OrderSortOrder.DateAscending,
@@ -40,13 +41,14 @@ public sealed class OrdersControllerTests
         var list = new OrderListViewModel(
             [new OrderListItemViewModel(
                 17,
-                "ORDER-17",
+                "PO-2026-00017",
                 OrderType.Purchase,
                 OrderStatus.Confirmed,
                 UtcDate,
                 1250m,
                 "Test Supplier",
                 2)],
+            "PO-2026",
             OrderType.Purchase,
             OrderStatus.Confirmed,
             OrderSortOrder.DateAscending,

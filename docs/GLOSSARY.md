@@ -17,6 +17,8 @@
 | Müşteri | `Customer` | Sale siparişinin tarafı |
 | Tedarikçi | `Supplier` (`CompanyName`) | Purchase siparişinin tarafı |
 | Sipariş | `Order` (`OrderNumber`) | Sale veya Purchase |
+| Sipariş no | `Order.OrderNumber` (`OrderNumberFormat`) | `SO-<UTC yıl>-<en az 5 haneli sıra>` / `PO-…`; UI etiketi "Sipariş no"; listede `SearchTerm` ile aranır |
+| Sipariş numarası sayacı | `OrderNumberCounter` (`OrderNumberCounters`) | Tür + yıl başına `LastValue`; `SqlServerConcurrency.ReserveNextOrderNumberSequenceAsync` ile `UPDLOCK, HOLDLOCK` altında artar |
 | Sipariş kalemi | `OrderItem` | `ProductId`, `Quantity`, `UnitPrice` |
 | Fiyat snapshot'ı | `OrderItem.UnitPrice` | Kalem eklenirken `Product.Price` değerinin sunucu kopyası |
 | Sipariş toplamı | `Order.TotalAmount` | Σ(Quantity × UnitPrice), sunucuda hesaplanır |
@@ -26,7 +28,7 @@
 | Atomik onay | `ConfirmDraftAsync` | Stok + hareket + durum tek transaction'da |
 | Onay planı | `OrderStockConfirmationPlanner` | DB'siz stok hesabı |
 | Satır sürümü | `Product.RowVersion`, `Order.RowVersion` (`rowversion`) | EF Core concurrency token; her yazımda SQL Server değiştirir |
-| Güncelleme kilidi | `SqlServerConcurrency.LockOrderForUpdateAsync` / `LockProductsForUpdateAsync` | `UPDLOCK, ROWLOCK`; sıra Order → Product (artan `Id`) |
+| Güncelleme kilidi | `SqlServerConcurrency.LockOrderForUpdateAsync` / `LockProductsForUpdateAsync` | `UPDLOCK, ROWLOCK`; sıra Order → Product (artan `Id`); Draft oluşturma yalnız sipariş numarası sayacını kilitler |
 | Eşzamanlılık çakışması | `SqlServerConcurrency.IsConcurrencyConflict` | RowVersion uyuşmazlığı veya SQL 1205 (deadlock kurbanı) |
 | Kısıt ihlali | `SqlServerConstraintViolation.FindConstraintName` | SQL 2601/2627 (benzersizlik) ve 547 (kısıt çakışması); adlar `DatabaseConstraintNames` |
 | Beklenen kayıt hataları | `ExpectedSaveFailures` | Kısıt adı → `ServiceError`; isteğe bağlı eşzamanlılık hatası |

@@ -545,7 +545,7 @@ a {
 }
 
 .management-toolbar--orders {
-  grid-template-columns: repeat(4, minmax(9rem, 1fr)) auto;
+  grid-template-columns: minmax(12rem, 1.3fr) repeat(4, minmax(9rem, 1fr)) auto;
 }
 
 .management-toolbar--stock-movements {
