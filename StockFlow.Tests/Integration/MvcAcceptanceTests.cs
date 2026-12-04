@@ -3,7 +3,6 @@ using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
-using StockFlow.Application.Common;
 using StockFlow.Application.Dashboard;
 using StockFlow.Domain.Entities;
 using StockFlow.Infrastructure.Data;
@@ -478,10 +477,10 @@ public sealed class MvcAcceptanceTests : MvcIntegrationTestBase
 
     private sealed class ThrowingDashboardService : IDashboardService
     {
-        public Task<ServiceResult<DashboardResponse>> GetAsync(
+        public Task<DashboardResponse> GetAsync(
             CancellationToken cancellationToken = default)
         {
-            return Task.FromException<ServiceResult<DashboardResponse>>(
+            return Task.FromException<DashboardResponse>(
                 new InvalidOperationException(TechnicalFailureMarker));
         }
     }

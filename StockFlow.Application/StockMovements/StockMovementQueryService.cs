@@ -60,13 +60,8 @@ internal sealed class StockMovementQueryService(IStockMovementQueries stockMovem
     {
         var productId = query?.ProductId > 0 ? query.ProductId : null;
         var orderId = query?.OrderId > 0 ? query.OrderId : null;
-        StockMovementType? type = query?.Type is { } requestedType
-            && Enum.IsDefined(requestedType)
-                ? requestedType
-                : null;
-        var sortOrder = query is not null && Enum.IsDefined(query.SortOrder)
-            ? query.SortOrder
-            : StockMovementSortOrder.DateDescending;
+        var type = ListQueryPolicy.NormalizeFilter(query?.Type);
+        var sortOrder = ListQueryPolicy.NormalizeSortOrder(query?.SortOrder, StockMovementSortOrder.DateDescending);
         var pageRequest = ListPagingPolicy.Normalize(query?.Page, query?.PageSize);
 
         return new NormalizedStockMovementListQuery(

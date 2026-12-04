@@ -1,16 +1,11 @@
-using System.Diagnostics;
 using System.Security.Claims;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using StockFlow.Application.Common;
-using StockFlow.Application.Customers;
 using StockFlow.Application.Orders;
-using StockFlow.Application.Products;
 using StockFlow.Application.Security;
-using StockFlow.Application.Suppliers;
 using StockFlow.Domain.Entities;
 using StockFlow.Web.Mapping;
-using StockFlow.Web.Models;
 using StockFlow.Web.ViewModels.Orders;
 
 namespace StockFlow.Web.Controllers;
@@ -19,23 +14,20 @@ namespace StockFlow.Web.Controllers;
 public sealed class OrdersController(
     IOrderQueryService orderQueryService,
     IOrderService orderService,
-    ICustomerService customerService,
-    ISupplierService supplierService,
-    IProductService productService,
-    ILogger<OrdersController> logger) : Controller
+    ILogger<OrdersController> logger) : AppControllerBase(logger)
 {
-    private const string SuccessMessageKey = "SuccessMessage";
+    private const string FormPrefix = nameof(OrderDraftFormPageViewModel.Input);
+
+    protected override string NotFoundErrorCode => OrderServiceErrorCodes.OrderNotFound;
 
     [HttpGet]
     public async Task<IActionResult> Index(
         OrderListQueryModel query,
         CancellationToken cancellationToken)
     {
-        var result = await orderQueryService.GetListAsync(query.ToRequest(), cancellationToken);
+        var orders = await orderQueryService.GetListAsync(query.ToRequest(), cancellationToken);
 
-        return result.IsSuccess && result.Value is not null
-            ? View(result.Value.ToViewModel())
-            : UnexpectedFailure("list", result.Error);
+        return View(orders.ToViewModel());
     }
 
     [HttpGet]
@@ -43,16 +35,11 @@ public sealed class OrdersController(
         int id,
         CancellationToken cancellationToken)
     {
-        var result = await orderQueryService.GetByIdAsync(id, cancellationToken);
-
-        if (result.IsSuccess && result.Value is not null)
-        {
-            return View(result.Value.ToViewModel());
-        }
-
-        return IsOrderNotFound(result.Error)
-            ? NotFoundView()
-            : UnexpectedFailure("details", result.Error, id);
+        return MapResult(
+            await orderQueryService.GetByIdAsync(id, cancellationToken),
+            order => View(order.ToViewModel()),
+            "details",
+            id);
     }
 
     [HttpGet]
@@ -69,16 +56,7 @@ public sealed class OrdersController(
             Items = [new OrderItemInputModel { Quantity = 1 }]
         };
 
-        return await FormViewAsync(
-            nameof(Create),
-            input,
-            orderId: null,
-            orderNumber: null,
-            currentTotalAmount: null,
-            GetLocalReturnUrl(returnUrl: null, orderId: null),
-            selectAvailableType: true,
-            cancellationToken,
-            "create_options");
+        return await CreateFormViewAsync(input, selectAvailableType: true, cancellationToken);
     }
 
     [HttpPost]
@@ -89,16 +67,7 @@ public sealed class OrdersController(
     {
         if (!ModelState.IsValid)
         {
-            return await FormViewAsync(
-                nameof(Create),
-                input,
-                orderId: null,
-                orderNumber: null,
-                currentTotalAmount: null,
-                GetLocalReturnUrl(returnUrl: null, orderId: null),
-                selectAvailableType: false,
-                cancellationToken,
-                "create_validation_options");
+            return await CreateFormViewAsync(input, selectAvailableType: false, cancellationToken);
         }
 
         var createdByUserId = User.FindFirstValue(ClaimTypes.NameIdentifier) ?? string.Empty;
@@ -113,19 +82,10 @@ public sealed class OrdersController(
             return RedirectToAction(nameof(Details), new { id = result.Value.OrderId });
         }
 
-        if (IsDraftFormError(result.Error))
+        if (IsFormError(result.Error))
         {
-            AddDraftFormErrors(result.Errors, input);
-            return await FormViewAsync(
-                nameof(Create),
-                input,
-                orderId: null,
-                orderNumber: null,
-                currentTotalAmount: null,
-                GetLocalReturnUrl(returnUrl: null, orderId: null),
-                selectAvailableType: false,
-                cancellationToken,
-                "create_error_options");
+            AddFieldErrors(result.Errors, FormPrefix);
+            return await CreateFormViewAsync(input, selectAvailableType: false, cancellationToken);
         }
 
         return UnexpectedFailure("create", result.Error);
@@ -141,26 +101,14 @@ public sealed class OrdersController(
 
         if (!result.IsSuccess || result.Value is null)
         {
-            if (IsOrderNotFound(result.Error))
-            {
-                return NotFoundView();
-            }
-
-            return IsOrderNotDraft(result.Error)
-                ? await DraftConflictAsync(id, result.Error!, cancellationToken, "edit_conflict")
-                : UnexpectedFailure("edit", result.Error, id);
+            return await DraftLoadFailureAsync(id, result.Error, "edit", cancellationToken);
         }
 
-        return await FormViewAsync(
-            nameof(Edit),
+        return await EditFormViewAsync(
+            result.Value,
             result.Value.ToInputModel(),
-            result.Value.Id,
-            result.Value.OrderNumber,
-            result.Value.TotalAmount,
-            GetLocalReturnUrl(returnUrl, result.Value.Id),
-            selectAvailableType: false,
-            cancellationToken,
-            "edit_options");
+            GetDraftReturnUrl(returnUrl, id),
+            cancellationToken);
     }
 
     [HttpPost]
@@ -171,16 +119,11 @@ public sealed class OrdersController(
         [Bind(Prefix = nameof(OrderDraftFormPageViewModel.Input))] OrderDraftInputModel input,
         CancellationToken cancellationToken)
     {
-        var safeReturnUrl = GetLocalReturnUrl(returnUrl, id);
+        var safeReturnUrl = GetDraftReturnUrl(returnUrl, id);
 
         if (!ModelState.IsValid)
         {
-            return await ReloadEditFormAsync(
-                id,
-                input,
-                safeReturnUrl,
-                cancellationToken,
-                "edit_validation");
+            return await ReloadEditFormAsync(id, input, safeReturnUrl, cancellationToken);
         }
 
         var result = await orderService.UpdateDraftAsync(id, input.ToRequest(), cancellationToken);
@@ -191,28 +134,18 @@ public sealed class OrdersController(
             return RedirectToAction(nameof(Details), new { id = result.Value.OrderId });
         }
 
-        if (IsOrderNotFound(result.Error))
+        if (IsOrderNotDraft(result.Error) || result.Error?.Category == ServiceErrorCategory.Conflict)
         {
-            return NotFoundView();
+            return await DraftConflictAsync(id, result.Error!, "update_conflict", cancellationToken);
         }
 
-        if (IsOrderNotDraft(result.Error) || IsConcurrencyConflict(result.Error))
+        if (IsFormError(result.Error))
         {
-            return await DraftConflictAsync(id, result.Error!, cancellationToken, "update_conflict");
+            AddFieldErrors(result.Errors, FormPrefix);
+            return await ReloadEditFormAsync(id, input, safeReturnUrl, cancellationToken);
         }
 
-        if (IsDraftFormError(result.Error))
-        {
-            AddDraftFormErrors(result.Errors, input);
-            return await ReloadEditFormAsync(
-                id,
-                input,
-                safeReturnUrl,
-                cancellationToken,
-                "edit_error");
-        }
-
-        return UnexpectedFailure("update", result.Error, id);
+        return MapFailure(result.Error, "update", id);
     }
 
     [Authorize(Roles = AppRoles.Admin)]
@@ -240,12 +173,7 @@ public sealed class OrdersController(
             return RedirectToAction(nameof(Details), new { id = result.Value.OrderId });
         }
 
-        return await DraftActionFailureAsync(
-            nameof(Confirm),
-            id,
-            result.Errors,
-            cancellationToken,
-            "confirm");
+        return await DraftActionFailureAsync(nameof(Confirm), id, result.Errors, "confirm", cancellationToken);
     }
 
     [Authorize(Roles = AppRoles.Admin)]
@@ -273,12 +201,7 @@ public sealed class OrdersController(
             return RedirectToAction(nameof(Details), new { id = result.Value.OrderId });
         }
 
-        return await DraftActionFailureAsync(
-            nameof(Cancel),
-            id,
-            result.Errors,
-            cancellationToken,
-            "cancel");
+        return await DraftActionFailureAsync(nameof(Cancel), id, result.Errors, "cancel", cancellationToken);
     }
 
     [Authorize(Roles = AppRoles.Admin)]
@@ -306,12 +229,7 @@ public sealed class OrdersController(
             return RedirectToAction(nameof(Index));
         }
 
-        return await DraftActionFailureAsync(
-            nameof(Delete),
-            id,
-            result.Errors,
-            cancellationToken,
-            "delete");
+        return await DraftActionFailureAsync(nameof(Delete), id, result.Errors, "delete", cancellationToken);
     }
 
     private async Task<IActionResult> DraftActionViewAsync(
@@ -319,32 +237,29 @@ public sealed class OrdersController(
         int orderId,
         CancellationToken cancellationToken)
     {
-        var result = await orderQueryService.GetByIdAsync(orderId, cancellationToken);
-        if (!result.IsSuccess || result.Value is null)
-        {
-            return IsOrderNotFound(result.Error)
-                ? NotFoundView()
-                : UnexpectedFailure(viewName.ToLowerInvariant() + "_confirmation", result.Error, orderId);
-        }
+        return MapResult(
+            await orderQueryService.GetByIdAsync(orderId, cancellationToken),
+            order =>
+            {
+                if (order.Status == OrderStatus.Draft)
+                {
+                    return View(viewName, order.ToViewModel());
+                }
 
-        if (result.Value.Status != OrderStatus.Draft)
-        {
-            ModelState.AddModelError(
-                string.Empty,
-                "Bu işlem yalnızca taslak siparişlerde yapılabilir.");
-            Response.StatusCode = StatusCodes.Status409Conflict;
-            return View(nameof(Details), result.Value.ToViewModel());
-        }
-
-        return View(viewName, result.Value.ToViewModel());
+                ModelState.AddModelError(string.Empty, "Bu işlem yalnızca taslak siparişlerde yapılabilir.");
+                Response.StatusCode = StatusCodes.Status409Conflict;
+                return View(nameof(Details), order.ToViewModel());
+            },
+            viewName.ToLowerInvariant() + "_confirmation",
+            orderId);
     }
 
     private async Task<IActionResult> DraftActionFailureAsync(
         string viewName,
         int orderId,
         IReadOnlyList<ServiceError> errors,
-        CancellationToken cancellationToken,
-        string operation)
+        string operation,
+        CancellationToken cancellationToken)
     {
         var error = errors.Count > 0 ? errors[0] : null;
         if (error?.Category == ServiceErrorCategory.NotFound)
@@ -354,7 +269,7 @@ public sealed class OrdersController(
 
         if (IsOrderNotDraft(error))
         {
-            return await DraftConflictAsync(orderId, error!, cancellationToken, operation + "_conflict");
+            return await DraftConflictAsync(orderId, error!, operation + "_conflict", cancellationToken);
         }
 
         if (error?.Category is not (
@@ -365,253 +280,139 @@ public sealed class OrdersController(
             return UnexpectedFailure(operation, error, orderId);
         }
 
-        var detailResult = await orderQueryService.GetByIdAsync(orderId, cancellationToken);
-        if (!detailResult.IsSuccess || detailResult.Value is null)
+        return MapResult(
+            await orderQueryService.GetByIdAsync(orderId, cancellationToken),
+            order =>
+            {
+                AddModelErrors(errors);
+                Response.StatusCode = error.Category == ServiceErrorCategory.Validation
+                    ? StatusCodes.Status400BadRequest
+                    : StatusCodes.Status409Conflict;
+
+                // Çakışmadan sonra sipariş artık Draft değilse eylem sayfası yerine güncel detay gösterilir.
+                var resultViewName = error.Category == ServiceErrorCategory.Conflict
+                    && order.Status != OrderStatus.Draft
+                        ? nameof(Details)
+                        : viewName;
+                return View(resultViewName, order.ToViewModel());
+            },
+            operation + "_reload",
+            orderId);
+    }
+
+    private async Task<IActionResult> CreateFormViewAsync(
+        OrderDraftInputModel input,
+        bool selectAvailableType,
+        CancellationToken cancellationToken)
+    {
+        var options = await orderQueryService.GetDraftFormOptionsAsync(cancellationToken);
+        if (selectAvailableType)
         {
-            return IsOrderNotFound(detailResult.Error)
-                ? NotFoundView()
-                : UnexpectedFailure(operation + "_reload", detailResult.Error, orderId);
+            SelectAvailableType(input, options);
         }
 
-        foreach (var detail in errors)
-        {
-            ModelState.AddModelError(string.Empty, detail.Message);
-        }
+        return DraftFormView(nameof(Create), input, draft: null, GetLocalReturnUrl(returnUrl: null), options);
+    }
 
-        Response.StatusCode = error.Category == ServiceErrorCategory.Validation
-            ? StatusCodes.Status400BadRequest
-            : StatusCodes.Status409Conflict;
+    private async Task<IActionResult> EditFormViewAsync(
+        OrderDraftEditResponse draft,
+        OrderDraftInputModel input,
+        string returnUrl,
+        CancellationToken cancellationToken)
+    {
+        var options = await orderQueryService.GetDraftFormOptionsAsync(cancellationToken);
 
-        // Çakışmadan sonra sipariş artık Draft değilse eylem sayfası yerine güncel detay gösterilir.
-        var resultViewName = error.Category == ServiceErrorCategory.Conflict
-            && detailResult.Value.Status != OrderStatus.Draft
-                ? nameof(Details)
-                : viewName;
-        return View(resultViewName, detailResult.Value.ToViewModel());
+        return DraftFormView(nameof(Edit), input, draft, returnUrl, options);
     }
 
     private async Task<IActionResult> ReloadEditFormAsync(
         int orderId,
         OrderDraftInputModel input,
         string returnUrl,
-        CancellationToken cancellationToken,
-        string operation)
+        CancellationToken cancellationToken)
     {
-        var draftResult = await orderQueryService.GetDraftForEditAsync(orderId, cancellationToken);
-        if (!draftResult.IsSuccess || draftResult.Value is null)
+        var result = await orderQueryService.GetDraftForEditAsync(orderId, cancellationToken);
+        if (!result.IsSuccess || result.Value is null)
         {
-            if (IsOrderNotFound(draftResult.Error))
-            {
-                return NotFoundView();
-            }
-
-            return IsOrderNotDraft(draftResult.Error)
-                ? await DraftConflictAsync(
-                    orderId,
-                    draftResult.Error!,
-                    cancellationToken,
-                    operation + "_conflict")
-                : UnexpectedFailure(operation + "_draft", draftResult.Error, orderId);
+            return await DraftLoadFailureAsync(orderId, result.Error, "edit_reload", cancellationToken);
         }
 
-        return await FormViewAsync(
-            nameof(Edit),
-            input,
-            draftResult.Value.Id,
-            draftResult.Value.OrderNumber,
-            draftResult.Value.TotalAmount,
-            returnUrl,
-            selectAvailableType: false,
-            cancellationToken,
-            operation + "_options");
+        return await EditFormViewAsync(result.Value, input, returnUrl, cancellationToken);
     }
 
-    private async Task<IActionResult> FormViewAsync(
+    private ViewResult DraftFormView(
         string viewName,
         OrderDraftInputModel input,
-        int? orderId,
-        string? orderNumber,
-        decimal? currentTotalAmount,
+        OrderDraftEditResponse? draft,
         string returnUrl,
-        bool selectAvailableType,
-        CancellationToken cancellationToken,
-        string operation)
+        OrderDraftFormOptionsResponse options)
     {
-        var customerResult = await customerService.GetSelectionOptionsAsync(cancellationToken);
-        if (!customerResult.IsSuccess || customerResult.Value is null)
-        {
-            return UnexpectedFailure(operation + "_customers", customerResult.Error, orderId);
-        }
-
-        var supplierResult = await supplierService.GetSelectionOptionsAsync(cancellationToken);
-        if (!supplierResult.IsSuccess || supplierResult.Value is null)
-        {
-            return UnexpectedFailure(operation + "_suppliers", supplierResult.Error, orderId);
-        }
-
-        var productResult = await productService.GetSelectionOptionsAsync(cancellationToken);
-        if (!productResult.IsSuccess || productResult.Value is null)
-        {
-            return UnexpectedFailure(operation + "_products", productResult.Error, orderId);
-        }
-
-        if (selectAvailableType)
-        {
-            if (input.Type == OrderType.Sale
-                && customerResult.Value.Count == 0
-                && supplierResult.Value.Count > 0)
-            {
-                input.Type = OrderType.Purchase;
-            }
-            else if (input.Type == OrderType.Purchase
-                && supplierResult.Value.Count == 0
-                && customerResult.Value.Count > 0)
-            {
-                input.Type = OrderType.Sale;
-            }
-        }
-
         if (input.Items is null || input.Items.Count == 0)
         {
             input.Items = [new OrderItemInputModel { Quantity = 1 }];
         }
 
         return View(viewName, new OrderDraftFormPageViewModel(
-            orderId,
-            orderNumber,
-            currentTotalAmount,
+            draft?.Id,
+            draft?.OrderNumber,
+            draft?.TotalAmount,
             input,
-            customerResult.Value.ToViewModels(),
-            supplierResult.Value.ToViewModels(),
-            productResult.Value.ToViewModels(),
+            options.Customers.ToViewModels(),
+            options.Suppliers.ToViewModels(),
+            options.Products.ToViewModels(),
             returnUrl));
+    }
+
+    private async Task<IActionResult> DraftLoadFailureAsync(
+        int orderId,
+        ServiceError? error,
+        string operation,
+        CancellationToken cancellationToken)
+    {
+        return IsOrderNotDraft(error)
+            ? await DraftConflictAsync(orderId, error!, operation + "_conflict", cancellationToken)
+            : MapFailure(error, operation, orderId);
     }
 
     private async Task<IActionResult> DraftConflictAsync(
         int orderId,
         ServiceError error,
-        CancellationToken cancellationToken,
-        string operation)
+        string operation,
+        CancellationToken cancellationToken)
     {
-        var detailResult = await orderQueryService.GetByIdAsync(orderId, cancellationToken);
-        if (!detailResult.IsSuccess || detailResult.Value is null)
+        return MapResult(
+            await orderQueryService.GetByIdAsync(orderId, cancellationToken),
+            order =>
+            {
+                ModelState.AddModelError(string.Empty, error.Message);
+                Response.StatusCode = StatusCodes.Status409Conflict;
+                return View(nameof(Details), order.ToViewModel());
+            },
+            operation + "_details",
+            orderId);
+    }
+
+    private string GetDraftReturnUrl(string? returnUrl, int orderId)
+    {
+        return GetLocalReturnUrl(returnUrl, Url.Action(nameof(Details), new { id = orderId }));
+    }
+
+    // Seçili türün tarafı hiç yokken diğer türün tarafı varsa yeni form o türle açılır.
+    private static void SelectAvailableType(OrderDraftInputModel input, OrderDraftFormOptionsResponse options)
+    {
+        if (input.Type == OrderType.Sale && options.Customers.Count == 0 && options.Suppliers.Count > 0)
         {
-            return IsOrderNotFound(detailResult.Error)
-                ? NotFoundView()
-                : UnexpectedFailure(operation + "_details", detailResult.Error, orderId);
+            input.Type = OrderType.Purchase;
         }
-
-        ModelState.AddModelError(string.Empty, error.Message);
-        Response.StatusCode = StatusCodes.Status409Conflict;
-        return View(nameof(Details), detailResult.Value.ToViewModel());
-    }
-
-    private string GetLocalReturnUrl(string? returnUrl, int? orderId)
-    {
-        if (!string.IsNullOrWhiteSpace(returnUrl) && Url.IsLocalUrl(returnUrl))
+        else if (input.Type == OrderType.Purchase && options.Suppliers.Count == 0 && options.Customers.Count > 0)
         {
-            return Url.Content(returnUrl);
+            input.Type = OrderType.Sale;
         }
-
-        return orderId.HasValue
-            ? Url.Action(nameof(Details), new { id = orderId.Value }) ?? "/Orders"
-            : Url.Action(nameof(Index)) ?? "/Orders";
-    }
-
-    private void AddDraftFormErrors(IReadOnlyList<ServiceError> errors, OrderDraftInputModel input)
-    {
-        foreach (var error in errors)
-        {
-            AddDraftFormError(error, input);
-        }
-    }
-
-    private void AddDraftFormError(ServiceError error, OrderDraftInputModel input)
-    {
-        var key = error.Field ?? error.Code switch
-        {
-            OrderServiceErrorCodes.InvalidOrderType => nameof(OrderDraftInputModel.Type),
-            OrderServiceErrorCodes.InvalidParty => input.Type == OrderType.Purchase
-                ? nameof(OrderDraftInputModel.SupplierId)
-                : nameof(OrderDraftInputModel.CustomerId),
-            CustomerServiceErrorCodes.CustomerNotFound => nameof(OrderDraftInputModel.CustomerId),
-            SupplierServiceErrorCodes.SupplierNotFound => nameof(OrderDraftInputModel.SupplierId),
-            OrderServiceErrorCodes.ItemsRequired
-                or OrderServiceErrorCodes.InvalidProduct
-                or OrderServiceErrorCodes.InvalidQuantity
-                or OrderServiceErrorCodes.DuplicateProduct
-                or ProductServiceErrorCodes.ProductNotFound
-                or ProductServiceErrorCodes.PriceInvalid
-                or OrderServiceErrorCodes.TotalOutOfRange => nameof(OrderDraftInputModel.Items),
-            _ => string.Empty
-        };
-
-        var modelStateKey = string.IsNullOrEmpty(key)
-            ? string.Empty
-            : $"{nameof(OrderDraftFormPageViewModel.Input)}.{key}";
-        ModelState.AddModelError(modelStateKey, error.Message);
-    }
-
-    private static bool IsDraftFormError(ServiceError? error)
-    {
-        return error?.Code is
-            OrderServiceErrorCodes.InputRequired
-            or OrderServiceErrorCodes.InvalidOrderType
-            or OrderServiceErrorCodes.InvalidParty
-            or CustomerServiceErrorCodes.CustomerNotFound
-            or SupplierServiceErrorCodes.SupplierNotFound
-            or OrderServiceErrorCodes.ItemsRequired
-            or OrderServiceErrorCodes.InvalidProduct
-            or OrderServiceErrorCodes.InvalidQuantity
-            or OrderServiceErrorCodes.DuplicateProduct
-            or ProductServiceErrorCodes.ProductNotFound
-            or ProductServiceErrorCodes.PriceInvalid
-            or OrderServiceErrorCodes.TotalOutOfRange;
-    }
-
-    private static bool IsOrderNotFound(ServiceError? error)
-    {
-        return error?.Category == ServiceErrorCategory.NotFound
-            && error.Code == OrderServiceErrorCodes.OrderNotFound;
     }
 
     private static bool IsOrderNotDraft(ServiceError? error)
     {
         return error?.Category == ServiceErrorCategory.BusinessRule
             && error.Code == OrderServiceErrorCodes.OrderNotDraft;
-    }
-
-    private static bool IsConcurrencyConflict(ServiceError? error)
-    {
-        return error?.Category == ServiceErrorCategory.Conflict;
-    }
-
-    private IActionResult NotFoundView()
-    {
-        Response.StatusCode = StatusCodes.Status404NotFound;
-        return View("NotFound");
-    }
-
-    private IActionResult UnexpectedFailure(
-        string operation,
-        ServiceError? error,
-        int? orderId = null)
-    {
-        logger.LogError(
-            "Order MVC operation {Operation} returned unexpected result {ErrorCode} for order {OrderId}. TraceIdentifier: {TraceIdentifier}",
-            operation,
-            error?.Code ?? "order.unexpected_result",
-            orderId,
-            HttpContext.TraceIdentifier);
-        Response.StatusCode = StatusCodes.Status500InternalServerError;
-        return View("Error", CreateErrorViewModel());
-    }
-
-    private ErrorViewModel CreateErrorViewModel()
-    {
-        return new ErrorViewModel
-        {
-            RequestId = Activity.Current?.Id ?? HttpContext.TraceIdentifier
-        };
     }
 }

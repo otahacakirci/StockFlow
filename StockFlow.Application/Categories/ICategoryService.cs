@@ -10,7 +10,7 @@ public interface ICategoryService
     /// <summary>
     /// Kategorileri ad araması, güvenli sıralama ve normalize edilmiş sunucu taraflı sayfalama ile listeler.
     /// </summary>
-    Task<ServiceResult<CategoryListResponse>> GetListAsync(
+    Task<CategoryListResponse> GetListAsync(
         CategoryListRequest? query = null,
         CancellationToken cancellationToken = default);
 
@@ -24,7 +24,7 @@ public interface ICategoryService
     /// <summary>
     /// Ürün filtreleri ve formları için kategorileri yalnız kimlik ve ad bilgisiyle sıralı olarak döndürür.
     /// </summary>
-    Task<ServiceResult<IReadOnlyList<CategorySelectionOptionResponse>>> GetSelectionOptionsAsync(
+    Task<IReadOnlyList<CategorySelectionOptionResponse>> GetSelectionOptionsAsync(
         CancellationToken cancellationToken = default);
 
     /// <summary>

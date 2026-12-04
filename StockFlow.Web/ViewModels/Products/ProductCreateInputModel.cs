@@ -1,5 +1,6 @@
 using System.ComponentModel.DataAnnotations;
 using Microsoft.AspNetCore.Mvc;
+using StockFlow.Domain.Entities;
 using StockFlow.Web.ModelBinding;
 
 namespace StockFlow.Web.ViewModels.Products;
@@ -8,12 +9,12 @@ public sealed class ProductCreateInputModel
 {
     [Display(Name = "Ürün adı")]
     [Required(ErrorMessage = "Ürün adı zorunludur.")]
-    [StringLength(150, ErrorMessage = "Ürün adı en fazla 150 karakter olabilir.")]
+    [StringLength(Product.MaximumNameLength, ErrorMessage = "Ürün adı en fazla {1} karakter olabilir.")]
     public string Name { get; set; } = string.Empty;
 
     [Display(Name = "SKU")]
     [Required(ErrorMessage = "SKU zorunludur.")]
-    [StringLength(64, ErrorMessage = "SKU en fazla 64 karakter olabilir.")]
+    [StringLength(Product.MaximumSkuLength, ErrorMessage = "SKU en fazla {1} karakter olabilir.")]
     public string Sku { get; set; } = string.Empty;
 
     [Display(Name = "Fiyat")]

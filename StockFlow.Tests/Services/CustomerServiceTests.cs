@@ -26,13 +26,13 @@ public sealed class CustomerServiceTests : SqlServerDatabaseTestBase
         await using var dbContext = CreateDbContext();
         var service = CreateService(dbContext);
 
-        var descending = AssertSuccess(await service.GetListAsync(new CustomerListRequest
+        var descending = await service.GetListAsync(new CustomerListRequest
         {
             SearchTerm = "  office  ",
             SortOrder = CustomerSortOrder.NameDescending,
             Page = 1,
             PageSize = 1
-        }));
+        });
 
         Assert.Equal("office", descending.SearchTerm);
         Assert.Equal(CustomerSortOrder.NameDescending, descending.SortOrder);
@@ -44,19 +44,19 @@ public sealed class CustomerServiceTests : SqlServerDatabaseTestBase
         Assert.Equal("Office Customer", firstItem.Name);
         Assert.Equal(2, firstItem.OrderCount);
 
-        var ascendingSecondPage = AssertSuccess(await service.GetListAsync(new CustomerListRequest
+        var ascendingSecondPage = await service.GetListAsync(new CustomerListRequest
         {
             SearchTerm = "office",
             SortOrder = CustomerSortOrder.NameAscending,
             Page = 2,
             PageSize = 1
-        }));
+        });
         Assert.Equal("Office Customer", Assert.Single(ascendingSecondPage.Items).Name);
 
-        var phoneSearch = AssertSuccess(await service.GetListAsync(new CustomerListRequest
+        var phoneSearch = await service.GetListAsync(new CustomerListRequest
         {
             SearchTerm = "4444"
-        }));
+        });
         Assert.Equal("Office Customer", Assert.Single(phoneSearch.Items).Name);
         Assert.Empty(dbContext.ChangeTracker.Entries());
     }
@@ -70,13 +70,13 @@ public sealed class CustomerServiceTests : SqlServerDatabaseTestBase
         await using var dbContext = CreateDbContext();
         var service = CreateService(dbContext);
 
-        var normalized = AssertSuccess(await service.GetListAsync(new CustomerListRequest
+        var normalized = await service.GetListAsync(new CustomerListRequest
         {
             SearchTerm = "   ",
             SortOrder = (CustomerSortOrder)int.MaxValue,
             Page = int.MaxValue,
             PageSize = int.MaxValue
-        }));
+        });
 
         Assert.Null(normalized.SearchTerm);
         Assert.Equal(CustomerSortOrder.NameAscending, normalized.SortOrder);
@@ -84,34 +84,16 @@ public sealed class CustomerServiceTests : SqlServerDatabaseTestBase
         Assert.Equal(100, normalized.PageSize);
         Assert.Equal(["Alpha", "Beta"], normalized.Items.Select(customer => customer.Name));
 
-        var empty = AssertSuccess(await service.GetListAsync(new CustomerListRequest
+        var empty = await service.GetListAsync(new CustomerListRequest
         {
             SearchTerm = "missing",
             Page = -1,
             PageSize = 0
-        }));
+        });
         Assert.Equal(1, empty.Page);
         Assert.Equal(20, empty.PageSize);
         Assert.Equal(0, empty.TotalPages);
         Assert.Empty(empty.Items);
-        Assert.Empty(dbContext.ChangeTracker.Entries());
-    }
-
-    [Fact]
-    public async Task GetSelectionOptionsAsync_ReturnsOnlySortedIdentityAndNameProjectionWithoutTracking()
-    {
-        var betaId = await SeedCustomerAsync(NewCustomer("Beta", email: "private@example.com", phone: "+90 555 100 0000", address: "Private address"));
-        var alphaId = await SeedCustomerAsync(NewCustomer("Alpha"));
-
-        await using var dbContext = CreateDbContext();
-        var result = await CreateService(dbContext).GetSelectionOptionsAsync();
-        Assert.True(result.IsSuccess);
-        Assert.Null(result.Error);
-        var options = Assert.IsAssignableFrom<IReadOnlyList<CustomerSelectionOptionResponse>>(
-            result.Value);
-
-        Assert.Equal([alphaId, betaId], options.Select(option => option.Id));
-        Assert.Equal(["Alpha", "Beta"], options.Select(option => option.Name));
         Assert.Empty(dbContext.ChangeTracker.Entries());
     }
 

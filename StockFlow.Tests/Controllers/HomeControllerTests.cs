@@ -2,8 +2,6 @@ using System.Reflection;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
-using Microsoft.Extensions.Logging.Abstractions;
-using StockFlow.Application.Common;
 using StockFlow.Application.Dashboard;
 using StockFlow.Application.Security;
 using StockFlow.Domain.Entities;
@@ -19,8 +17,7 @@ public sealed class HomeControllerTests
     public async Task Index_WhenDashboardSucceeds_ReturnsViewModelAndForwardsCancellationToken()
     {
         var dashboard = CreateDashboard();
-        var service = new StubDashboardService(
-            ServiceResult<DashboardResponse>.Success(dashboard));
+        var service = new StubDashboardService(dashboard);
         using var cancellationTokenSource = new CancellationTokenSource();
         var controller = CreateController(service);
 
@@ -33,29 +30,19 @@ public sealed class HomeControllerTests
     }
 
     [Fact]
-    public async Task Index_WhenDashboardFails_ReturnsSafeErrorViewWithServerErrorStatus()
+    public void Error_ReturnsViewModelWithRequestTraceIdentifier()
     {
-        var serviceError = new ServiceError(
-            ServiceErrorCategory.BusinessRule,
-            "Dashboard.Unavailable",
-            "Kullanıcıya taşınmaması gereken teknik ayrıntı.");
-        var service = new StubDashboardService(
-            ServiceResult<DashboardResponse>.Failure(serviceError));
         var httpContext = new DefaultHttpContext
         {
             TraceIdentifier = "dashboard-trace"
         };
-        var controller = CreateController(service, httpContext);
+        var controller = CreateController(new StubDashboardService(CreateDashboard()), httpContext);
 
-        var actionResult = await controller.Index(CancellationToken.None);
+        var actionResult = controller.Error();
 
         var viewResult = Assert.IsType<ViewResult>(actionResult);
-        Assert.Equal("Error", viewResult.ViewName);
         var errorModel = Assert.IsType<ErrorViewModel>(viewResult.Model);
         Assert.Equal(httpContext.TraceIdentifier, errorModel.RequestId);
-        Assert.Equal(
-            StatusCodes.Status500InternalServerError,
-            httpContext.Response.StatusCode);
     }
 
     [Fact]
@@ -78,9 +65,7 @@ public sealed class HomeControllerTests
         IDashboardService dashboardService,
         HttpContext? httpContext = null)
     {
-        return new HomeController(
-            dashboardService,
-            NullLogger<HomeController>.Instance)
+        return new HomeController(dashboardService)
         {
             ControllerContext = new ControllerContext
             {
@@ -111,11 +96,11 @@ public sealed class HomeControllerTests
     }
 
     private sealed class StubDashboardService(
-        ServiceResult<DashboardResponse> result) : IDashboardService
+        DashboardResponse result) : IDashboardService
     {
         public CancellationToken ReceivedCancellationToken { get; private set; }
 
-        public Task<ServiceResult<DashboardResponse>> GetAsync(
+        public Task<DashboardResponse> GetAsync(
             CancellationToken cancellationToken = default)
         {
             ReceivedCancellationToken = cancellationToken;

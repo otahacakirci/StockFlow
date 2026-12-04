@@ -1,41 +1,68 @@
 using Microsoft.Extensions.Logging;
 using StockFlow.Application.Common;
+using StockFlow.Application.Parties;
 using StockFlow.Application.Ports;
 using StockFlow.Domain.Entities;
 
 namespace StockFlow.Application.Customers;
 
 /// <summary>
-/// Customer sorgularını, iletişim alanı doğrulamasını ve sipariş geçmişi korumalı kalıcılaştırma akışını yönetir.
+/// Customer sorgularını yönetir; yazma akışı <see cref="PartyService{TParty, TResponse}"/> ile ortaktır, Customer
+/// kuralları, hataları ve port çağrıları buradadır.
 /// </summary>
 internal sealed class CustomerService(
     ICustomerRepository customers,
     ICustomerQueries customerQueries,
-    ILogger<CustomerService> logger) : ICustomerService
+    ILogger<CustomerService> logger)
+    : PartyService<Customer, CustomerResponse>(Definition, logger), ICustomerService
 {
-    private const int MaximumNameLength = Customer.MaximumNameLength;
-    private static readonly ContactInformationErrorCodes ContactErrorCodes = new(
-        CustomerServiceErrorCodes.EmailTooLong,
-        CustomerServiceErrorCodes.EmailInvalid,
-        CustomerServiceErrorCodes.PhoneTooLong,
-        CustomerServiceErrorCodes.PhoneInvalid,
-        CustomerServiceErrorCodes.AddressTooLong);
+    private static readonly PartyDefinition Definition = new(
+        PartyType: nameof(Customer),
+        IdLogProperty: "CustomerId",
+        NameRule: new PartyNameRule(
+            nameof(CustomerRequest.Name),
+            Customer.MaximumNameLength,
+            CustomerServiceErrorCodes.NameRequired,
+            "Müşteri adı zorunludur.",
+            CustomerServiceErrorCodes.NameTooLong,
+            $"Müşteri adı en fazla {Customer.MaximumNameLength} karakter olabilir."),
+        ContactErrorCodes: new ContactInformationErrorCodes(
+            CustomerServiceErrorCodes.EmailTooLong,
+            CustomerServiceErrorCodes.EmailInvalid,
+            CustomerServiceErrorCodes.PhoneTooLong,
+            CustomerServiceErrorCodes.PhoneInvalid,
+            CustomerServiceErrorCodes.AddressTooLong),
+        InputRequired: new ServiceError(
+            ServiceErrorCategory.Validation,
+            CustomerServiceErrorCodes.InputRequired,
+            "Müşteri bilgileri zorunludur."),
+        NotFound: new ServiceError(
+            ServiceErrorCategory.NotFound,
+            CustomerServiceErrorCodes.CustomerNotFound,
+            "Müşteri bulunamadı."),
+        HasOrders: new ServiceError(
+            ServiceErrorCategory.BusinessRule,
+            CustomerServiceErrorCodes.CustomerHasOrders,
+            "Sipariş geçmişi bulunan müşteri fiziksel olarak silinemez."),
+        OrderReference: PersistenceConstraint.OrderCustomerReference);
 
-    public async Task<ServiceResult<CustomerListResponse>> GetListAsync(
+    protected override ITrackedChanges Changes => customers;
+
+    public async Task<CustomerListResponse> GetListAsync(
         CustomerListRequest? query = null,
         CancellationToken cancellationToken = default)
     {
         var criteria = NormalizeQuery(query);
         var result = await customerQueries.ListAsync(criteria, cancellationToken);
 
-        return ServiceResult<CustomerListResponse>.Success(new CustomerListResponse(
+        return new CustomerListResponse(
             result.Items,
             criteria.SearchTerm,
             criteria.SortOrder,
             result.Page,
             result.PageSize,
             result.TotalCount,
-            result.TotalPages));
+            result.TotalPages);
     }
 
     public async Task<ServiceResult<CustomerResponse>> GetByIdAsync(
@@ -45,270 +72,88 @@ internal sealed class CustomerService(
         var customer = await customerQueries.FindAsync(customerId, cancellationToken);
 
         return customer is null
-            ? CustomerNotFound<CustomerResponse>()
+            ? ServiceResult<CustomerResponse>.Failure(Definition.NotFound)
             : ServiceResult<CustomerResponse>.Success(customer);
     }
 
-    public async Task<ServiceResult<IReadOnlyList<CustomerSelectionOptionResponse>>> GetSelectionOptionsAsync(
-        CancellationToken cancellationToken = default)
-    {
-        var options = await customerQueries.ListSelectionOptionsAsync(cancellationToken);
-
-        return ServiceResult<IReadOnlyList<CustomerSelectionOptionResponse>>.Success(options);
-    }
-
-    public async Task<ServiceResult<CustomerResponse>> CreateAsync(
+    public Task<ServiceResult<CustomerResponse>> CreateAsync(
         CustomerRequest? input,
         CancellationToken cancellationToken = default)
     {
-        var validationErrors = ValidateAndNormalizeInput(input, out var validatedInput);
-        if (validationErrors.Count > 0)
-        {
-            return Rejected<CustomerResponse>("create", validationErrors);
-        }
-
-        var customer = Customer.Create(
-            validatedInput.Name,
-            validatedInput.Email,
-            validatedInput.Phone,
-            validatedInput.Address);
-
-        customers.Add(customer);
-        await PersistChangesAsync("create", customer, cancellationToken);
-
-        logger.LogInformation("Customer {CustomerId} created.", customer.Id);
-        return ServiceResult<CustomerResponse>.Success(ToResponse(customer, orderCount: 0));
+        return CreatePartyAsync(ToPartyInput(input), cancellationToken);
     }
 
-    public async Task<ServiceResult<CustomerResponse>> UpdateAsync(
+    public Task<ServiceResult<CustomerResponse>> UpdateAsync(
         int customerId,
         CustomerRequest? input,
         CancellationToken cancellationToken = default)
     {
-        var customer = await customers.FindAsync(customerId, cancellationToken);
-        if (customer is null)
-        {
-            return CustomerNotFound<CustomerResponse>();
-        }
-
-        var validationErrors = ValidateAndNormalizeInput(input, out var validatedInput);
-        if (validationErrors.Count > 0)
-        {
-            return Rejected<CustomerResponse>("update", validationErrors, customer.Id);
-        }
-
-        var orderCount = await customers.CountOrdersAsync(customer.Id, cancellationToken);
-
-        customer.Update(
-            validatedInput.Name,
-            validatedInput.Email,
-            validatedInput.Phone,
-            validatedInput.Address);
-
-        await PersistChangesAsync("update", customer, cancellationToken);
-
-        logger.LogInformation("Customer {CustomerId} updated.", customer.Id);
-        return ServiceResult<CustomerResponse>.Success(ToResponse(customer, orderCount));
+        return UpdatePartyAsync(customerId, ToPartyInput(input), cancellationToken);
     }
 
-    public async Task<ServiceResult> DeleteAsync(
-        int customerId,
-        CancellationToken cancellationToken = default)
+    protected override Task<Customer?> FindTrackedAsync(int partyId, CancellationToken cancellationToken)
     {
-        var customer = await customers.FindAsync(customerId, cancellationToken);
-        if (customer is null)
-        {
-            return ServiceResult.Failure(CustomerNotFoundError());
-        }
-
-        if (await customers.HasOrdersAsync(customer.Id, cancellationToken))
-        {
-            logger.LogWarning(
-                "Customer {CustomerId} deletion rejected because order history exists.",
-                customer.Id);
-            return ServiceResult.Failure(CustomerHasOrdersError());
-        }
-
-        customers.Remove(customer);
-        var saveError = await TrackedPersistence.TrySaveChangesAsync(
-            customers,
-            new ExpectedSaveFailures(new Dictionary<PersistenceConstraint, ServiceError>
-            {
-                [PersistenceConstraint.OrderCustomerReference] = CustomerHasOrdersError()
-            }),
-            (exception, error) => logger.LogWarning(
-                exception,
-                "Customer {CustomerId} deletion rejected with error code {ErrorCode}.",
-                customerId,
-                error.Code),
-            exception => logger.LogError(
-                exception,
-                "Customer persistence operation {Operation} failed for customer {CustomerId}.",
-                "delete",
-                customerId),
-            cancellationToken);
-        if (saveError is not null)
-        {
-            return ServiceResult.Failure(saveError);
-        }
-
-        logger.LogInformation("Customer {CustomerId} deleted.", customerId);
-        return ServiceResult.Success();
+        return customers.FindAsync(partyId, cancellationToken);
     }
 
-    private async Task PersistChangesAsync(
-        string operation,
-        Customer customer,
-        CancellationToken cancellationToken)
+    protected override Task<int> CountOrdersAsync(int partyId, CancellationToken cancellationToken)
     {
-        await TrackedPersistence.SaveChangesAsync(
-            customers,
-            exception => logger.LogError(
-                exception,
-                "Customer persistence operation {Operation} failed for customer {CustomerId}.",
-                operation,
-                customer.Id),
-            cancellationToken);
+        return customers.CountOrdersAsync(partyId, cancellationToken);
+    }
+
+    protected override Task<bool> HasOrdersAsync(int partyId, CancellationToken cancellationToken)
+    {
+        return customers.HasOrdersAsync(partyId, cancellationToken);
+    }
+
+    protected override void Add(Customer party)
+    {
+        customers.Add(party);
+    }
+
+    protected override void Remove(Customer party)
+    {
+        customers.Remove(party);
+    }
+
+    protected override int IdOf(Customer party)
+    {
+        return party.Id;
+    }
+
+    protected override Customer CreateEntity(PartyInput input)
+    {
+        return Customer.Create(input.Name!, input.Email, input.Phone, input.Address);
+    }
+
+    protected override void UpdateEntity(Customer party, PartyInput input)
+    {
+        party.Update(input.Name!, input.Email, input.Phone, input.Address);
+    }
+
+    protected override CustomerResponse ToResponse(Customer party, int orderCount)
+    {
+        return new CustomerResponse(
+            party.Id,
+            party.Name,
+            party.Email,
+            party.Phone,
+            party.Address,
+            orderCount);
+    }
+
+    private static PartyInput? ToPartyInput(CustomerRequest? input)
+    {
+        return input is null
+            ? null
+            : new PartyInput(input.Name, input.Email, input.Phone, input.Address);
     }
 
     private static CustomerListCriteria NormalizeQuery(CustomerListRequest? query)
     {
-        var searchTerm = string.IsNullOrWhiteSpace(query?.SearchTerm)
-            ? null
-            : query.SearchTerm.Trim();
-        var sortOrder = query is not null && Enum.IsDefined(query.SortOrder)
-            ? query.SortOrder
-            : CustomerSortOrder.NameAscending;
-        var pageRequest = ListPagingPolicy.Normalize(query?.Page, query?.PageSize);
-
         return new CustomerListCriteria(
-            searchTerm,
-            sortOrder,
-            pageRequest);
-    }
-
-    private static IReadOnlyList<ServiceError> ValidateAndNormalizeInput(
-        CustomerRequest? input,
-        out ValidatedCustomerInput validatedInput)
-    {
-        validatedInput = ValidatedCustomerInput.Empty;
-
-        if (input is null)
-        {
-            return
-            [
-                CreateError(
-                    ServiceErrorCategory.Validation,
-                    CustomerServiceErrorCodes.InputRequired,
-                    "Müşteri bilgileri zorunludur.")
-            ];
-        }
-
-        var errors = new List<ServiceError>();
-        var name = input.Name?.Trim() ?? string.Empty;
-
-        if (name.Length == 0)
-        {
-            errors.Add(CreateError(
-                ServiceErrorCategory.Validation,
-                CustomerServiceErrorCodes.NameRequired,
-                "Müşteri adı zorunludur.",
-                nameof(CustomerRequest.Name)));
-        }
-        else if (name.Length > MaximumNameLength)
-        {
-            errors.Add(CreateError(
-                ServiceErrorCategory.Validation,
-                CustomerServiceErrorCodes.NameTooLong,
-                $"Müşteri adı en fazla {MaximumNameLength} karakter olabilir.",
-                nameof(CustomerRequest.Name)));
-        }
-
-        var contactResult = ContactInformationPolicy.ValidateAndNormalize(
-            input.Email,
-            input.Phone,
-            input.Address,
-            ContactErrorCodes);
-        errors.AddRange(contactResult.Errors);
-        if (errors.Count > 0)
-        {
-            return errors;
-        }
-
-        var contact = contactResult.Value!;
-        validatedInput = new ValidatedCustomerInput(
-            name,
-            contact.Email,
-            contact.Phone,
-            contact.Address);
-
-        return [];
-    }
-
-    private ServiceResult<T> Rejected<T>(
-        string operation,
-        IReadOnlyList<ServiceError> errors,
-        int customerId = 0)
-    {
-        foreach (var error in errors)
-        {
-            logger.LogWarning(
-                "Customer operation {Operation} rejected with error code {ErrorCode} for customer {CustomerId}.",
-                operation,
-                error.Code,
-                customerId);
-        }
-
-        return ServiceResult<T>.Failure(errors);
-    }
-
-    private static CustomerResponse ToResponse(Customer customer, int orderCount)
-    {
-        return new CustomerResponse(
-            customer.Id,
-            customer.Name,
-            customer.Email,
-            customer.Phone,
-            customer.Address,
-            orderCount);
-    }
-
-    private static ServiceError CustomerHasOrdersError()
-    {
-        return CreateError(
-            ServiceErrorCategory.BusinessRule,
-            CustomerServiceErrorCodes.CustomerHasOrders,
-            "Sipariş geçmişi bulunan müşteri fiziksel olarak silinemez.");
-    }
-
-    private static ServiceResult<T> CustomerNotFound<T>()
-    {
-        return ServiceResult<T>.Failure(CustomerNotFoundError());
-    }
-
-    private static ServiceError CustomerNotFoundError()
-    {
-        return CreateError(
-            ServiceErrorCategory.NotFound,
-            CustomerServiceErrorCodes.CustomerNotFound,
-            "Müşteri bulunamadı.");
-    }
-
-    private static ServiceError CreateError(
-        ServiceErrorCategory category,
-        string code,
-        string message,
-        string? field = null)
-    {
-        return new ServiceError(category, code, message, field);
-    }
-
-    private sealed record ValidatedCustomerInput(
-        string Name,
-        string? Email,
-        string? Phone,
-        string? Address)
-    {
-        public static ValidatedCustomerInput Empty { get; } = new(string.Empty, null, null, null);
+            ListQueryPolicy.NormalizeSearchTerm(query?.SearchTerm),
+            ListQueryPolicy.NormalizeSortOrder(query?.SortOrder, CustomerSortOrder.NameAscending),
+            ListPagingPolicy.Normalize(query?.Page, query?.PageSize));
     }
 }

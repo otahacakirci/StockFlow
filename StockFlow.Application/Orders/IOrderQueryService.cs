@@ -11,7 +11,7 @@ public interface IOrderQueryService
     /// <summary>
     /// Siparişleri tür/durum filtresi, güvenli tarih sıralaması ve normalize sayfalama ile listeler.
     /// </summary>
-    Task<ServiceResult<OrderListResponse>> GetListAsync(
+    Task<OrderListResponse> GetListAsync(
         OrderListRequest? query = null,
         CancellationToken cancellationToken = default);
 
@@ -27,5 +27,11 @@ public interface IOrderQueryService
     /// </summary>
     Task<ServiceResult<OrderDraftEditResponse>> GetDraftForEditAsync(
         int orderId,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Draft formunun müşteri, tedarikçi ve ürün seçeneklerini birlikte döndürür; her liste ada göre sıralıdır.
+    /// </summary>
+    Task<OrderDraftFormOptionsResponse> GetDraftFormOptionsAsync(
         CancellationToken cancellationToken = default);
 }

@@ -1,5 +1,6 @@
 using System.Reflection;
 using System.Runtime.CompilerServices;
+using Microsoft.AspNetCore.Mvc;
 using NetArchTest.Rules;
 using StockFlow.Application.Common;
 using StockFlow.Application.Orders;
@@ -183,6 +184,45 @@ public sealed class ArchitectureTests
         Assert.DoesNotContain(
             types,
             type => type.Namespace?.StartsWith($"{WebNamespace}.Services", StringComparison.Ordinal) == true);
+    }
+
+    [Fact]
+    public void RecordControllers_ShareHelpersAndResultMappingThroughTheBaseController()
+    {
+        // NFR-ERR-07: ortak 404/500/dönüş URL yardımcıları ve sonuç eşlemesi yalnız tabanda tanımlanır. Home yalnız
+        // dashboard ve hata sayfası, Account ise Identity akışıdır; kayıt controller'ı değildirler.
+        var controllers = WebAssembly.GetTypes()
+            .Where(type => !type.IsAbstract && typeof(ControllerBase).IsAssignableFrom(type))
+            .ToList();
+        var recordControllers = controllers
+            .Except([typeof(HomeController), typeof(AccountController)])
+            .ToList();
+        Assert.Contains(typeof(OrdersController), recordControllers);
+        Assert.Contains(typeof(CustomersController), recordControllers);
+
+        Assert.All(recordControllers, controller => Assert.True(
+            controller.IsSubclassOf(typeof(AppControllerBase)),
+            controller.Name));
+
+        string[] sharedHelpers =
+        [
+            "NotFoundView",
+            "UnexpectedFailure",
+            "CreateErrorViewModel",
+            "GetLocalReturnUrl",
+            "MapResult",
+            "MapFailure",
+            "AddFieldErrors"
+        ];
+        const BindingFlags declared = BindingFlags.DeclaredOnly | BindingFlags.Instance | BindingFlags.Static
+            | BindingFlags.Public | BindingFlags.NonPublic;
+        var copies = recordControllers.Append(typeof(HomeController))
+            .SelectMany(controller => controller.GetMethods(declared)
+                .Where(method => sharedHelpers.Contains(method.Name))
+                .Select(method => $"{controller.Name}.{method.Name}"))
+            .ToList();
+
+        Assert.Empty(copies);
     }
 
     [Fact]

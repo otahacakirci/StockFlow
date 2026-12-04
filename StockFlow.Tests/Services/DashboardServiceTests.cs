@@ -1,5 +1,4 @@
 using Microsoft.EntityFrameworkCore;
-using StockFlow.Application.Common;
 using StockFlow.Application.Dashboard;
 using StockFlow.Domain.Entities;
 using StockFlow.Tests.Infrastructure;
@@ -14,7 +13,7 @@ public sealed class DashboardServiceTests : SqlServerDatabaseTestBase
     {
         await using var dbContext = CreateDbContext();
 
-        var dashboard = AssertSuccess(await TestServices.CreateDashboardService(dbContext).GetAsync());
+        var dashboard = await TestServices.CreateDashboardService(dbContext).GetAsync();
 
         Assert.Equal(0, dashboard.TotalProductCount);
         Assert.Equal(0, dashboard.LowStockProductCount);
@@ -32,7 +31,7 @@ public sealed class DashboardServiceTests : SqlServerDatabaseTestBase
         await SeedAsync();
 
         await using var dbContext = CreateDbContext();
-        var dashboard = AssertSuccess(await TestServices.CreateDashboardService(dbContext).GetAsync());
+        var dashboard = await TestServices.CreateDashboardService(dbContext).GetAsync();
 
         Assert.Equal(3, dashboard.TotalProductCount);
         Assert.Equal(2, dashboard.LowStockProductCount);
@@ -49,7 +48,7 @@ public sealed class DashboardServiceTests : SqlServerDatabaseTestBase
         var seed = await SeedAsync();
 
         await using var dbContext = CreateDbContext();
-        var dashboard = AssertSuccess(await TestServices.CreateDashboardService(dbContext).GetAsync());
+        var dashboard = await TestServices.CreateDashboardService(dbContext).GetAsync();
 
         var tiedOrderIds = new[] { seed.FirstTiedSaleOrderId, seed.SecondTiedSaleOrderId }
             .OrderByDescending(id => id);
@@ -93,7 +92,7 @@ public sealed class DashboardServiceTests : SqlServerDatabaseTestBase
 
         await using (var queryContext = CreateDbContext())
         {
-            Assert.True((await TestServices.CreateDashboardService(queryContext).GetAsync()).IsSuccess);
+            Assert.NotEmpty((await TestServices.CreateDashboardService(queryContext).GetAsync()).RecentOrders);
             Assert.Empty(queryContext.ChangeTracker.Entries());
         }
 
@@ -211,13 +210,6 @@ public sealed class DashboardServiceTests : SqlServerDatabaseTestBase
     private static DateTime UtcDate(int day)
     {
         return new DateTime(2026, 8, day, 12, 0, 0, DateTimeKind.Utc);
-    }
-
-    private static T AssertSuccess<T>(ServiceResult<T> result)
-    {
-        Assert.True(result.IsSuccess);
-        Assert.Null(result.Error);
-        return Assert.IsType<T>(result.Value);
     }
 
     private sealed record SeedData(

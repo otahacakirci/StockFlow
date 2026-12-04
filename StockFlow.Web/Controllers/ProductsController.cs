@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using StockFlow.Application.Categories;
@@ -6,7 +5,6 @@ using StockFlow.Application.Common;
 using StockFlow.Application.Products;
 using StockFlow.Application.Security;
 using StockFlow.Web.Mapping;
-using StockFlow.Web.Models;
 using StockFlow.Web.ViewModels.Products;
 
 namespace StockFlow.Web.Controllers;
@@ -15,30 +13,21 @@ namespace StockFlow.Web.Controllers;
 public sealed class ProductsController(
     IProductService productService,
     ICategoryService categoryService,
-    ILogger<ProductsController> logger) : Controller
+    ILogger<ProductsController> logger) : AppControllerBase(logger)
 {
-    private const string SuccessMessageKey = "SuccessMessage";
+    protected override string NotFoundErrorCode => ProductServiceErrorCodes.ProductNotFound;
 
     [HttpGet]
     public async Task<IActionResult> Index(
         ProductListQueryModel query,
         CancellationToken cancellationToken)
     {
-        var productResult = await productService.GetListAsync(query.ToRequest(), cancellationToken);
-        if (!productResult.IsSuccess || productResult.Value is null)
-        {
-            return UnexpectedFailure("list", productResult.Error);
-        }
-
-        var categoryResult = await categoryService.GetSelectionOptionsAsync(cancellationToken);
-        if (!categoryResult.IsSuccess || categoryResult.Value is null)
-        {
-            return UnexpectedFailure("list_categories", categoryResult.Error);
-        }
+        var products = await productService.GetListAsync(query.ToRequest(), cancellationToken);
+        var categories = await categoryService.GetSelectionOptionsAsync(cancellationToken);
 
         return View(new ProductListPageViewModel(
-            productResult.Value.ToViewModel(),
-            categoryResult.Value.ToViewModels()));
+            products.ToViewModel(),
+            categories.ToViewModels()));
     }
 
     [HttpGet]
@@ -46,26 +35,18 @@ public sealed class ProductsController(
         int id,
         CancellationToken cancellationToken)
     {
-        var result = await productService.GetByIdAsync(id, cancellationToken);
-
-        if (result.IsSuccess && result.Value is not null)
-        {
-            return View(result.Value.ToViewModel());
-        }
-
-        return IsProductNotFound(result.Error)
-            ? NotFoundView()
-            : UnexpectedFailure("details", result.Error, id);
+        return MapResult(
+            await productService.GetByIdAsync(id, cancellationToken),
+            product => View(product.ToViewModel()),
+            "details",
+            id);
     }
 
     [Authorize(Roles = AppRoles.Admin)]
     [HttpGet]
     public async Task<IActionResult> Create(CancellationToken cancellationToken)
     {
-        return await CreateFormViewAsync(
-            new ProductCreateInputModel(),
-            cancellationToken,
-            "create_categories");
+        return await CreateFormViewAsync(new ProductCreateInputModel(), cancellationToken);
     }
 
     [Authorize(Roles = AppRoles.Admin)]
@@ -77,10 +58,7 @@ public sealed class ProductsController(
     {
         if (!ModelState.IsValid)
         {
-            return await CreateFormViewAsync(
-                input,
-                cancellationToken,
-                "create_validation_categories");
+            return await CreateFormViewAsync(input, cancellationToken);
         }
 
         var result = await productService.CreateAsync(input.ToRequest(), cancellationToken);
@@ -93,12 +71,9 @@ public sealed class ProductsController(
 
         if (IsFormError(result.Error))
         {
-            AddValidationErrors(result.Errors);
+            AddFieldErrors(result.Errors, nameof(ProductCreatePageViewModel.Input));
             Response.StatusCode = StatusCodes.Status400BadRequest;
-            return await CreateFormViewAsync(
-                input,
-                cancellationToken,
-                "create_error_categories");
+            return await CreateFormViewAsync(input, cancellationToken);
         }
 
         return UnexpectedFailure("create", result.Error);
@@ -115,17 +90,14 @@ public sealed class ProductsController(
 
         if (!result.IsSuccess || result.Value is null)
         {
-            return IsProductNotFound(result.Error)
-                ? NotFoundView()
-                : UnexpectedFailure("edit", result.Error, id);
+            return MapFailure(result.Error, "edit", id);
         }
 
         return await EditFormViewAsync(
             result.Value,
             result.Value.ToInputModel(),
             GetLocalReturnUrl(returnUrl),
-            cancellationToken,
-            "edit_categories");
+            cancellationToken);
     }
 
     [Authorize(Roles = AppRoles.Admin)]
@@ -141,53 +113,33 @@ public sealed class ProductsController(
 
         if (!ModelState.IsValid)
         {
-            return await ReloadEditFormAsync(
-                id,
-                input,
-                safeReturnUrl,
-                cancellationToken,
-                "edit_validation");
+            return await ReloadEditFormAsync(id, input, safeReturnUrl, cancellationToken);
         }
 
         var result = await productService.UpdateAsync(id, input.ToRequest(), cancellationToken);
 
-        if (result.IsSuccess && result.Value is not null)
+        if (result.IsSuccess)
         {
             TempData[SuccessMessageKey] = "Ürün başarıyla güncellendi.";
-            return RedirectToAction(nameof(Details), new { id = result.Value.Id });
-        }
-
-        if (IsProductNotFound(result.Error))
-        {
-            return NotFoundView();
+            return RedirectToAction(nameof(Details), new { id });
         }
 
         if (IsFormError(result.Error))
         {
-            AddValidationErrors(result.Errors);
+            AddFieldErrors(result.Errors, nameof(ProductEditPageViewModel.Input));
             Response.StatusCode = StatusCodes.Status400BadRequest;
-            return await ReloadEditFormAsync(
-                id,
-                input,
-                safeReturnUrl,
-                cancellationToken,
-                "edit_error");
+            return await ReloadEditFormAsync(id, input, safeReturnUrl, cancellationToken);
         }
 
         if (result.Error?.Category == ServiceErrorCategory.Conflict)
         {
             // Girilen değerler korunur; ürün özeti güncel veriyle yeniden yüklenir.
-            ModelState.AddModelError(string.Empty, result.Error.Message);
+            AddModelErrors(result.Errors);
             Response.StatusCode = StatusCodes.Status409Conflict;
-            return await ReloadEditFormAsync(
-                id,
-                input,
-                safeReturnUrl,
-                cancellationToken,
-                "edit_conflict");
+            return await ReloadEditFormAsync(id, input, safeReturnUrl, cancellationToken);
         }
 
-        return UnexpectedFailure("update", result.Error, id);
+        return MapFailure(result.Error, "update", id);
     }
 
     [Authorize(Roles = AppRoles.Admin)]
@@ -196,16 +148,11 @@ public sealed class ProductsController(
         int id,
         CancellationToken cancellationToken)
     {
-        var result = await productService.GetByIdAsync(id, cancellationToken);
-
-        if (result.IsSuccess && result.Value is not null)
-        {
-            return View(result.Value.ToViewModel());
-        }
-
-        return IsProductNotFound(result.Error)
-            ? NotFoundView()
-            : UnexpectedFailure("delete_confirmation", result.Error, id);
+        return MapResult(
+            await productService.GetByIdAsync(id, cancellationToken),
+            product => View(product.ToViewModel()),
+            "delete_confirmation",
+            id);
     }
 
     [Authorize(Roles = AppRoles.Admin)]
@@ -224,166 +171,50 @@ public sealed class ProductsController(
             return RedirectToAction(nameof(Index));
         }
 
-        if (IsProductNotFound(result.Error))
-        {
-            return NotFoundView();
-        }
-
-        if (result.Error?.Category is ServiceErrorCategory.BusinessRule or ServiceErrorCategory.Conflict)
-        {
-            ModelState.AddModelError(string.Empty, result.Error.Message);
-            var productResult = await productService.GetByIdAsync(id, cancellationToken);
-
-            if (productResult.IsSuccess && productResult.Value is not null)
-            {
-                Response.StatusCode = StatusCodes.Status409Conflict;
-                return View(nameof(Delete), productResult.Value.ToViewModel());
-            }
-
-            return IsProductNotFound(productResult.Error)
-                ? NotFoundView()
-                : UnexpectedFailure("delete_reload", productResult.Error, id);
-        }
-
-        return UnexpectedFailure("delete", result.Error, id);
+        return await DeletionFailureAsync(
+            result,
+            id,
+            () => productService.GetByIdAsync(id, cancellationToken),
+            product => product.ToViewModel());
     }
 
     private async Task<IActionResult> CreateFormViewAsync(
         ProductCreateInputModel input,
-        CancellationToken cancellationToken,
-        string operation)
+        CancellationToken cancellationToken)
     {
-        var categoryResult = await categoryService.GetSelectionOptionsAsync(cancellationToken);
+        var categories = await categoryService.GetSelectionOptionsAsync(cancellationToken);
 
-        return categoryResult.IsSuccess && categoryResult.Value is not null
-            ? View(nameof(Create), new ProductCreatePageViewModel(input, categoryResult.Value.ToViewModels()))
-            : UnexpectedFailure(operation, categoryResult.Error);
+        return View(nameof(Create), new ProductCreatePageViewModel(input, categories.ToViewModels()));
     }
 
     private async Task<IActionResult> ReloadEditFormAsync(
         int productId,
         ProductUpdateInputModel input,
         string returnUrl,
-        CancellationToken cancellationToken,
-        string operation)
+        CancellationToken cancellationToken)
     {
-        var productResult = await productService.GetByIdAsync(productId, cancellationToken);
-        if (!productResult.IsSuccess || productResult.Value is null)
+        var result = await productService.GetByIdAsync(productId, cancellationToken);
+        if (!result.IsSuccess || result.Value is null)
         {
-            return IsProductNotFound(productResult.Error)
-                ? NotFoundView()
-                : UnexpectedFailure(operation + "_product", productResult.Error, productId);
+            return MapFailure(result.Error, "edit_reload", productId);
         }
 
-        return await EditFormViewAsync(
-            productResult.Value,
-            input,
-            returnUrl,
-            cancellationToken,
-            operation + "_categories");
+        return await EditFormViewAsync(result.Value, input, returnUrl, cancellationToken);
     }
 
     private async Task<IActionResult> EditFormViewAsync(
         ProductResponse product,
         ProductUpdateInputModel input,
         string returnUrl,
-        CancellationToken cancellationToken,
-        string operation)
+        CancellationToken cancellationToken)
     {
-        var categoryResult = await categoryService.GetSelectionOptionsAsync(cancellationToken);
-        if (!categoryResult.IsSuccess || categoryResult.Value is null)
-        {
-            return UnexpectedFailure(operation, categoryResult.Error, product.Id);
-        }
+        var categories = await categoryService.GetSelectionOptionsAsync(cancellationToken);
 
         return View(nameof(Edit), new ProductEditPageViewModel(
             product.Id,
             product.StockQuantity,
             input,
-            categoryResult.Value.ToViewModels(),
+            categories.ToViewModels(),
             returnUrl));
-    }
-
-    private string GetLocalReturnUrl(string? returnUrl)
-    {
-        if (!string.IsNullOrWhiteSpace(returnUrl) && Url.IsLocalUrl(returnUrl))
-        {
-            return Url.Content(returnUrl);
-        }
-
-        return Url.Action(nameof(Index)) ?? "/Products";
-    }
-
-    private void AddValidationErrors(IReadOnlyList<ServiceError> errors)
-    {
-        foreach (var error in errors)
-        {
-            AddValidationError(error);
-        }
-    }
-
-    private void AddValidationError(ServiceError error)
-    {
-        var key = error.Field ?? error.Code switch
-        {
-            ProductServiceErrorCodes.NameRequired or ProductServiceErrorCodes.NameTooLong =>
-                nameof(ProductCreateInputModel.Name),
-            ProductServiceErrorCodes.SkuRequired
-                or ProductServiceErrorCodes.SkuTooLong
-                or ProductServiceErrorCodes.SkuDuplicate => nameof(ProductCreateInputModel.Sku),
-            ProductServiceErrorCodes.PriceInvalid => nameof(ProductCreateInputModel.Price),
-            ProductServiceErrorCodes.StockQuantityInvalid => nameof(ProductCreateInputModel.StockQuantity),
-            ProductServiceErrorCodes.MinimumStockQuantityInvalid =>
-                nameof(ProductCreateInputModel.MinimumStockQuantity),
-            ProductServiceErrorCodes.CategoryInvalid or CategoryServiceErrorCodes.CategoryNotFound =>
-                nameof(ProductCreateInputModel.CategoryId),
-            _ => string.Empty
-        };
-
-        var modelStateKey = string.IsNullOrEmpty(key)
-            ? string.Empty
-            : $"{nameof(ProductCreatePageViewModel.Input)}.{key}";
-        ModelState.AddModelError(modelStateKey, error.Message);
-    }
-
-    private static bool IsFormError(ServiceError? error)
-    {
-        return error?.Category == ServiceErrorCategory.Validation
-            || error?.Code == CategoryServiceErrorCodes.CategoryNotFound;
-    }
-
-    private static bool IsProductNotFound(ServiceError? error)
-    {
-        return error?.Category == ServiceErrorCategory.NotFound
-            && error.Code == ProductServiceErrorCodes.ProductNotFound;
-    }
-
-    private IActionResult NotFoundView()
-    {
-        Response.StatusCode = StatusCodes.Status404NotFound;
-        return View("NotFound");
-    }
-
-    private IActionResult UnexpectedFailure(
-        string operation,
-        ServiceError? error,
-        int? productId = null)
-    {
-        logger.LogError(
-            "Product MVC operation {Operation} returned unexpected result {ErrorCode} for product {ProductId}. TraceIdentifier: {TraceIdentifier}",
-            operation,
-            error?.Code ?? "product.unexpected_result",
-            productId,
-            HttpContext.TraceIdentifier);
-        Response.StatusCode = StatusCodes.Status500InternalServerError;
-        return View("Error", CreateErrorViewModel());
-    }
-
-    private ErrorViewModel CreateErrorViewModel()
-    {
-        return new ErrorViewModel
-        {
-            RequestId = Activity.Current?.Id ?? HttpContext.TraceIdentifier
-        };
     }
 }

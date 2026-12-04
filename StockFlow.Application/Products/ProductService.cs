@@ -19,14 +19,14 @@ internal sealed class ProductService(
     private const int MaximumNameLength = Product.MaximumNameLength;
     private const int MaximumSkuLength = Product.MaximumSkuLength;
 
-    public async Task<ServiceResult<ProductListResponse>> GetListAsync(
+    public async Task<ProductListResponse> GetListAsync(
         ProductListRequest? query = null,
         CancellationToken cancellationToken = default)
     {
         var criteria = NormalizeQuery(query);
         var result = await productQueries.ListAsync(criteria, cancellationToken);
 
-        return ServiceResult<ProductListResponse>.Success(new ProductListResponse(
+        return new ProductListResponse(
             result.Items,
             criteria.SearchTerm,
             criteria.CategoryId,
@@ -35,7 +35,7 @@ internal sealed class ProductService(
             result.Page,
             result.PageSize,
             result.TotalCount,
-            result.TotalPages));
+            result.TotalPages);
     }
 
     public async Task<ServiceResult<ProductResponse>> GetByIdAsync(
@@ -47,14 +47,6 @@ internal sealed class ProductService(
         return product is null
             ? ProductNotFound<ProductResponse>()
             : ServiceResult<ProductResponse>.Success(product);
-    }
-
-    public async Task<ServiceResult<IReadOnlyList<ProductSelectionOptionResponse>>> GetSelectionOptionsAsync(
-        CancellationToken cancellationToken = default)
-    {
-        var options = await productQueries.ListSelectionOptionsAsync(cancellationToken);
-
-        return ServiceResult<IReadOnlyList<ProductSelectionOptionResponse>>.Success(options);
     }
 
     public async Task<ServiceResult<ProductResponse>> CreateAsync(
@@ -97,12 +89,10 @@ internal sealed class ProductService(
             return Rejected<ProductResponse>("create", validationErrors);
         }
 
-        var categoryNameResult = await GetCategoryNameAsync(
-            validatedInput.CategoryId,
-            cancellationToken);
-        if (!categoryNameResult.IsSuccess)
+        var categoryName = await categories.FindNameAsync(validatedInput.CategoryId, cancellationToken);
+        if (categoryName is null)
         {
-            return ServiceResult<ProductResponse>.Failure(categoryNameResult.Error!);
+            return ServiceResult<ProductResponse>.Failure(CategoryNotFoundError());
         }
 
         // Açılış stoğu defterin ilk kaydıdır; Product.Create onu ürünle birlikte ekler ve ikisi aynı SaveChangesAsync
@@ -134,11 +124,11 @@ internal sealed class ProductService(
             input.StockQuantity);
         return ServiceResult<ProductResponse>.Success(ToResponse(
             product,
-            categoryNameResult.Value!,
+            categoryName,
             canDelete: !hasOpeningBalance));
     }
 
-    public async Task<ServiceResult<ProductResponse>> UpdateAsync(
+    public async Task<ServiceResult> UpdateAsync(
         int productId,
         UpdateProductRequest? input,
         CancellationToken cancellationToken = default)
@@ -146,18 +136,20 @@ internal sealed class ProductService(
         var product = await products.FindAsync(productId, cancellationToken);
         if (product is null)
         {
-            return ProductNotFound<ProductResponse>();
+            return ServiceResult.Failure(ProductNotFoundError());
         }
 
         if (input is null)
         {
-            return Rejected<ProductResponse>(
+            return ServiceResult.Failure(LogRejections(
                 "update",
-                CreateError(
-                    ServiceErrorCategory.Validation,
-                    ProductServiceErrorCodes.InputRequired,
-                    "Ürün bilgileri zorunludur."),
-                product.Id);
+                [
+                    CreateError(
+                        ServiceErrorCategory.Validation,
+                        ProductServiceErrorCodes.InputRequired,
+                        "Ürün bilgileri zorunludur.")
+                ],
+                product.Id));
         }
 
         var validationErrors = ValidateAndNormalizeInput(
@@ -170,15 +162,12 @@ internal sealed class ProductService(
         await AddDuplicateSkuErrorAsync(validationErrors, validatedInput.Sku, product.Id, cancellationToken);
         if (validationErrors.Count > 0)
         {
-            return Rejected<ProductResponse>("update", validationErrors, product.Id);
+            return ServiceResult.Failure(LogRejections("update", validationErrors, product.Id));
         }
 
-        var categoryNameResult = await GetCategoryNameAsync(
-            validatedInput.CategoryId,
-            cancellationToken);
-        if (!categoryNameResult.IsSuccess)
+        if (await categories.FindNameAsync(validatedInput.CategoryId, cancellationToken) is null)
         {
-            return ServiceResult<ProductResponse>.Failure(categoryNameResult.Error!);
+            return ServiceResult.Failure(CategoryNotFoundError());
         }
 
         product.UpdateDetails(
@@ -195,17 +184,11 @@ internal sealed class ProductService(
             cancellationToken);
         if (saveError is not null)
         {
-            return ServiceResult<ProductResponse>.Failure(saveError);
+            return ServiceResult.Failure(saveError);
         }
 
-        var canDelete = !await products.HasOrderItemsAsync(product.Id, cancellationToken)
-            && !await products.HasStockMovementsAsync(product.Id, cancellationToken);
-
         logger.LogInformation("Product {ProductId} updated.", product.Id);
-        return ServiceResult<ProductResponse>.Success(ToResponse(
-            product,
-            categoryNameResult.Value!,
-            canDelete));
+        return ServiceResult.Success();
     }
 
     public async Task<ServiceResult> DeleteAsync(
@@ -252,17 +235,6 @@ internal sealed class ProductService(
         return ServiceResult.Success();
     }
 
-    private async Task<ServiceResult<string>> GetCategoryNameAsync(
-        int categoryId,
-        CancellationToken cancellationToken)
-    {
-        var categoryName = await categories.FindNameAsync(categoryId, cancellationToken);
-
-        return categoryName is null
-            ? ServiceResult<string>.Failure(CategoryNotFoundError())
-            : ServiceResult<string>.Success(categoryName);
-    }
-
     // Beklenen kısıt ihlali veya eşzamanlılık çakışmasında tipli hatayı döner; diğer hatalar yeniden fırlar.
     private Task<ServiceError?> TryPersistChangesAsync(
         string operation,
@@ -303,7 +275,8 @@ internal sealed class ProductService(
         return CreateError(
             ServiceErrorCategory.NotFound,
             CategoryServiceErrorCodes.CategoryNotFound,
-            "Kategori bulunamadı.");
+            "Kategori bulunamadı.",
+            nameof(CreateProductRequest.CategoryId));
     }
 
     private static ServiceError ProductHasHistoryError()
@@ -324,21 +297,12 @@ internal sealed class ProductService(
 
     private static ProductListCriteria NormalizeQuery(ProductListRequest? query)
     {
-        var searchTerm = string.IsNullOrWhiteSpace(query?.SearchTerm)
-            ? null
-            : query.SearchTerm.Trim();
-        var categoryId = query?.CategoryId > 0 ? query.CategoryId : null;
-        var sortOrder = query is not null && Enum.IsDefined(query.SortOrder)
-            ? query.SortOrder
-            : ProductSortOrder.NameAscending;
-        var pageRequest = ListPagingPolicy.Normalize(query?.Page, query?.PageSize);
-
         return new ProductListCriteria(
-            searchTerm,
-            categoryId,
+            ListQueryPolicy.NormalizeSearchTerm(query?.SearchTerm),
+            query?.CategoryId > 0 ? query.CategoryId : null,
             query?.LowStockOnly ?? false,
-            sortOrder,
-            pageRequest);
+            ListQueryPolicy.NormalizeSortOrder(query?.SortOrder, ProductSortOrder.NameAscending),
+            ListPagingPolicy.Normalize(query?.Page, query?.PageSize));
     }
 
     private static List<ServiceError> ValidateAndNormalizeInput(
@@ -450,6 +414,14 @@ internal sealed class ProductService(
         IReadOnlyList<ServiceError> errors,
         int productId = 0)
     {
+        return ServiceResult<T>.Failure(LogRejections(operation, errors, productId));
+    }
+
+    private IReadOnlyList<ServiceError> LogRejections(
+        string operation,
+        IReadOnlyList<ServiceError> errors,
+        int productId)
+    {
         foreach (var error in errors)
         {
             logger.LogWarning(
@@ -459,13 +431,13 @@ internal sealed class ProductService(
                 productId);
         }
 
-        return ServiceResult<T>.Failure(errors);
+        return errors;
     }
 
     private static ProductResponse ToResponse(
         Product product,
         string categoryName,
-        bool canDelete = true)
+        bool canDelete)
     {
         return new ProductResponse(
             product.Id,

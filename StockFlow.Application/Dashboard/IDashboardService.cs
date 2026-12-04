@@ -1,5 +1,3 @@
-using StockFlow.Application.Common;
-
 namespace StockFlow.Application.Dashboard;
 
 /// <summary>
@@ -8,8 +6,8 @@ namespace StockFlow.Application.Dashboard;
 public interface IDashboardService
 {
     /// <summary>
-    /// Temel kayıt/stok/satış metriklerini ve son sipariş özetlerini güvenli bir sonuç modeliyle döndürür.
+    /// Temel kayıt/stok/satış metriklerini ve son sipariş özetlerini güvenli bir çıktı modeliyle döndürür.
     /// </summary>
-    Task<ServiceResult<DashboardResponse>> GetAsync(
+    Task<DashboardResponse> GetAsync(
         CancellationToken cancellationToken = default);
 }

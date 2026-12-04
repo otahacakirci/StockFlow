@@ -73,6 +73,7 @@ public sealed class ConstraintViolationRaceTests : SqlServerDatabaseTestBase
 
         Assert.True(race.HasFired);
         AssertError(result.Error, ServiceErrorCategory.NotFound, CategoryServiceErrorCodes.CategoryNotFound);
+        Assert.Equal(nameof(CreateProductRequest.CategoryId), result.Error!.Field);
         Assert.Empty(dbContext.ChangeTracker.Entries());
         await using var verification = CreateDbContext();
         Assert.Equal(0, await verification.Products.CountAsync());
@@ -93,6 +94,7 @@ public sealed class ConstraintViolationRaceTests : SqlServerDatabaseTestBase
 
         Assert.True(race.HasFired);
         AssertError(result.Error, ServiceErrorCategory.NotFound, CategoryServiceErrorCodes.CategoryNotFound);
+        Assert.Equal(nameof(CreateProductRequest.CategoryId), result.Error!.Field);
         await using var verification = CreateDbContext();
         var persisted = await verification.Products.SingleAsync(product => product.Id == productId);
         Assert.Equal(originalCategoryId, persisted.CategoryId);

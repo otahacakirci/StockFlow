@@ -34,8 +34,7 @@ public sealed class CategoriesControllerTests
             2);
         var service = new StubCategoryService
         {
-            GetListHandler = (_, _) => Task.FromResult(
-                ServiceResult<CategoryListResponse>.Success(list))
+            GetListHandler = (_, _) => Task.FromResult(list)
         };
         using var cancellationTokenSource = new CancellationTokenSource();
         var controller = CreateController(service);
@@ -90,7 +89,8 @@ public sealed class CategoriesControllerTests
                 ServiceResult<CategoryResponse>.Failure(new ServiceError(
                     ServiceErrorCategory.Validation,
                     CategoryServiceErrorCodes.NameRequired,
-                    "Kategori adı zorunludur.")))
+                    "Kategori adı zorunludur.",
+                    nameof(CategoryRequest.Name))))
         };
         var controller = CreateController(service);
 
@@ -222,7 +222,8 @@ public sealed class CategoriesControllerTests
                 ServiceResult<CategoryResponse>.Failure(new ServiceError(
                     ServiceErrorCategory.Validation,
                     CategoryServiceErrorCodes.NameTooLong,
-                    "Kategori adı en fazla 100 karakter olabilir.")))
+                    "Kategori adı en fazla 100 karakter olabilir.",
+                    nameof(CategoryRequest.Name))))
         };
         var controller = CreateController(service);
 
@@ -416,7 +417,7 @@ public sealed class CategoriesControllerTests
 
     private sealed class StubCategoryService : ICategoryService
     {
-        public Func<CategoryListRequest?, CancellationToken, Task<ServiceResult<CategoryListResponse>>>?
+        public Func<CategoryListRequest?, CancellationToken, Task<CategoryListResponse>>?
             GetListHandler
         { get; init; }
 
@@ -448,7 +449,7 @@ public sealed class CategoriesControllerTests
 
         public CancellationToken ReceivedCancellationToken { get; private set; }
 
-        public Task<ServiceResult<CategoryListResponse>> GetListAsync(
+        public Task<CategoryListResponse> GetListAsync(
             CategoryListRequest? query = null,
             CancellationToken cancellationToken = default)
         {
@@ -470,7 +471,7 @@ public sealed class CategoriesControllerTests
                 : throw MissingHandlerException();
         }
 
-        public Task<ServiceResult<IReadOnlyList<CategorySelectionOptionResponse>>> GetSelectionOptionsAsync(
+        public Task<IReadOnlyList<CategorySelectionOptionResponse>> GetSelectionOptionsAsync(
             CancellationToken cancellationToken = default)
         {
             throw MissingHandlerException();

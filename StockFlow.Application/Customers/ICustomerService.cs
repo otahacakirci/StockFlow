@@ -10,7 +10,7 @@ public interface ICustomerService
     /// <summary>
     /// Müşterileri iletişim alanı araması, güvenli sıralama ve normalize sayfalama ile listeler.
     /// </summary>
-    Task<ServiceResult<CustomerListResponse>> GetListAsync(
+    Task<CustomerListResponse> GetListAsync(
         CustomerListRequest? query = null,
         CancellationToken cancellationToken = default);
 
@@ -19,12 +19,6 @@ public interface ICustomerService
     /// </summary>
     Task<ServiceResult<CustomerResponse>> GetByIdAsync(
         int customerId,
-        CancellationToken cancellationToken = default);
-
-    /// <summary>
-    /// Sipariş formları için müşterileri yalnız kimlik ve ad bilgisiyle sıralı olarak döndürür.
-    /// </summary>
-    Task<ServiceResult<IReadOnlyList<CustomerSelectionOptionResponse>>> GetSelectionOptionsAsync(
         CancellationToken cancellationToken = default);
 
     /// <summary>

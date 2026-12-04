@@ -1,4 +1,3 @@
-using StockFlow.Application.Common;
 using StockFlow.Application.Ports;
 using StockFlow.Domain.Entities;
 
@@ -11,11 +10,9 @@ internal sealed class DashboardService(IDashboardQueries dashboardQueries) : IDa
 {
     private const int RecentOrderCount = 5;
 
-    public async Task<ServiceResult<DashboardResponse>> GetAsync(
+    public Task<DashboardResponse> GetAsync(
         CancellationToken cancellationToken = default)
     {
-        var dashboard = await dashboardQueries.GetAsync(RecentOrderCount, cancellationToken);
-
-        return ServiceResult<DashboardResponse>.Success(dashboard);
+        return dashboardQueries.GetAsync(RecentOrderCount, cancellationToken);
     }
 }

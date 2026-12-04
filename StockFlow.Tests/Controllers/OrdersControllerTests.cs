@@ -17,10 +17,7 @@ using StockFlow.Domain.Entities;
 using StockFlow.Infrastructure.Data;
 using StockFlow.Web.Controllers;
 using StockFlow.Web.Models;
-using StockFlow.Web.ViewModels.Customers;
 using StockFlow.Web.ViewModels.Orders;
-using StockFlow.Web.ViewModels.Products;
-using StockFlow.Web.ViewModels.Suppliers;
 
 namespace StockFlow.Tests.Controllers;
 
@@ -58,8 +55,7 @@ public sealed class OrdersControllerTests
             2);
         var service = new StubOrderQueryService
         {
-            GetListHandler = (_, _) => Task.FromResult(
-                ServiceResult<OrderListResponse>.Success(list))
+            GetListHandler = (_, _) => Task.FromResult(list)
         };
         using var cancellationTokenSource = new CancellationTokenSource();
         var controller = CreateController(service);
@@ -70,34 +66,6 @@ public sealed class OrdersControllerTests
         ViewModelAssert.Mapped(list, viewResult.Model);
         Assert.Equivalent(query, service.ReceivedListQuery, strict: true);
         Assert.Equal(cancellationTokenSource.Token, service.ReceivedCancellationToken);
-    }
-
-    [Theory]
-    [InlineData(ServiceErrorCategory.Validation, OrderServiceErrorCodes.InvalidOrderType)]
-    [InlineData(ServiceErrorCategory.BusinessRule, OrderServiceErrorCodes.OrderNotDraft)]
-    [InlineData(ServiceErrorCategory.NotFound, OrderServiceErrorCodes.OrderNotFound)]
-    public async Task Index_WhenServiceReturnsUnexpectedFailure_ReturnsSafeErrorView(
-        ServiceErrorCategory category,
-        string errorCode)
-    {
-        var service = new StubOrderQueryService
-        {
-            GetListHandler = (_, _) => Task.FromResult(
-                ServiceResult<OrderListResponse>.Failure(new ServiceError(
-                    category,
-                    errorCode,
-                    "Kullanıcıya taşınmaması gereken ayrıntı.")))
-        };
-        var controller = CreateController(service);
-
-        var actionResult = await controller.Index(
-            new OrderListQueryModel(),
-            CancellationToken.None);
-
-        var viewResult = Assert.IsType<ViewResult>(actionResult);
-        Assert.Equal("Error", viewResult.ViewName);
-        Assert.IsType<ErrorViewModel>(viewResult.Model);
-        Assert.Equal(StatusCodes.Status500InternalServerError, controller.Response.StatusCode);
     }
 
     [Fact]
@@ -198,6 +166,31 @@ public sealed class OrdersControllerTests
         Assert.Null(page.OrderId);
     }
 
+    [Theory]
+    [InlineData(OrderType.Sale, false, true, OrderType.Purchase)]
+    [InlineData(OrderType.Purchase, true, false, OrderType.Sale)]
+    [InlineData(OrderType.Sale, false, false, OrderType.Sale)]
+    public async Task CreateGet_WhenRequestedTypeHasNoParty_OpensTheTypeThatHasOne(
+        OrderType requested,
+        bool hasCustomers,
+        bool hasSuppliers,
+        OrderType expected)
+    {
+        var options = new OrderDraftFormOptionsResponse(
+            hasCustomers ? [new CustomerSelectionOptionResponse(7, "Test Customer")] : [],
+            hasSuppliers ? [new SupplierSelectionOptionResponse(8, "Test Supplier")] : [],
+            []);
+        var controller = CreateController(new StubOrderQueryService
+        {
+            FormOptionsHandler = _ => Task.FromResult(options)
+        });
+
+        var actionResult = await controller.Create(requested, CancellationToken.None);
+
+        var page = Assert.IsType<OrderDraftFormPageViewModel>(Assert.IsType<ViewResult>(actionResult).Model);
+        Assert.Equal(expected, page.Input.Type);
+    }
+
     [Fact]
     public async Task CreatePost_ForwardsSafeInputUserAndTokenAndRedirectsToDetails()
     {
@@ -256,7 +249,8 @@ public sealed class OrdersControllerTests
                 ServiceResult<OrderMutationResult>.Failure(new ServiceError(
                     ServiceErrorCategory.NotFound,
                     ProductServiceErrorCodes.ProductNotFound,
-                    "Sipariş kalemlerinden en az birine ait ürün bulunamadı.")))
+                    "Sipariş kalemlerinden en az birine ait ürün bulunamadı.",
+                    nameof(OrderDraftRequest.Items))))
         };
         var controller = CreateController(new StubOrderQueryService(), orderService);
 
@@ -582,11 +576,11 @@ public sealed class OrdersControllerTests
                         OrderServiceErrorCodes.InvalidQuantity,
                         "Miktar hatası.",
                         "Items[0].Quantity"),
-                    // Alan adı taşımayan hata, hata kodundan alana eşlenir.
+                    // Alan adı taşımayan hata model düzeyinde gösterilir (NFR-ERR-07).
                     new ServiceError(
                         ServiceErrorCategory.Validation,
-                        OrderServiceErrorCodes.DuplicateProduct,
-                        "Yinelenen ürün.")
+                        OrderServiceErrorCodes.InputRequired,
+                        "Girdi geçersiz.")
                 ]))
         };
         var controller = CreateController(new StubOrderQueryService(), orderService);
@@ -596,7 +590,7 @@ public sealed class OrdersControllerTests
         Assert.IsType<ViewResult>(actionResult);
         Assert.Equal("Taraf hatası.", Assert.Single(controller.ModelState["Input.CustomerId"]!.Errors).ErrorMessage);
         Assert.Equal("Miktar hatası.", Assert.Single(controller.ModelState["Input.Items[0].Quantity"]!.Errors).ErrorMessage);
-        Assert.Equal("Yinelenen ürün.", Assert.Single(controller.ModelState["Input.Items"]!.Errors).ErrorMessage);
+        Assert.Equal("Girdi geçersiz.", Assert.Single(controller.ModelState[string.Empty]!.Errors).ErrorMessage);
     }
 
     [Fact]
@@ -796,9 +790,6 @@ public sealed class OrdersControllerTests
             [
                 typeof(IOrderQueryService),
                 typeof(IOrderService),
-                typeof(ICustomerService),
-                typeof(ISupplierService),
-                typeof(IProductService),
                 typeof(ILogger<OrdersController>)
             ],
             constructor.GetParameters().Select(parameter => parameter.ParameterType));
@@ -877,10 +868,7 @@ public sealed class OrdersControllerTests
 
     private static OrdersController CreateController(
         IOrderQueryService orderQueryService,
-        IOrderService? orderService = null,
-        ICustomerService? customerService = null,
-        ISupplierService? supplierService = null,
-        IProductService? productService = null)
+        IOrderService? orderService = null)
     {
         var httpContext = new DefaultHttpContext
         {
@@ -890,9 +878,6 @@ public sealed class OrdersControllerTests
         var controller = new OrdersController(
             orderQueryService,
             orderService ?? new StubOrderService(),
-            customerService ?? new StubCustomerService(),
-            supplierService ?? new StubSupplierService(),
-            productService ?? new StubProductService(),
             NullLogger<OrdersController>.Instance)
         {
             ControllerContext = new ControllerContext { HttpContext = httpContext },
@@ -967,7 +952,7 @@ public sealed class OrdersControllerTests
 
     private sealed class StubOrderQueryService : IOrderQueryService
     {
-        public Func<OrderListRequest?, CancellationToken, Task<ServiceResult<OrderListResponse>>>?
+        public Func<OrderListRequest?, CancellationToken, Task<OrderListResponse>>?
             GetListHandler
         { get; init; }
 
@@ -979,13 +964,17 @@ public sealed class OrdersControllerTests
             GetDraftForEditHandler
         { get; init; }
 
+        public Func<CancellationToken, Task<OrderDraftFormOptionsResponse>>?
+            FormOptionsHandler
+        { get; init; }
+
         public OrderListRequest? ReceivedListQuery { get; private set; }
 
         public int? ReceivedOrderId { get; private set; }
 
         public CancellationToken ReceivedCancellationToken { get; private set; }
 
-        public Task<ServiceResult<OrderListResponse>> GetListAsync(
+        public Task<OrderListResponse> GetListAsync(
             OrderListRequest? query = null,
             CancellationToken cancellationToken = default)
         {
@@ -1016,6 +1005,17 @@ public sealed class OrdersControllerTests
             return GetDraftForEditHandler is not null
                 ? GetDraftForEditHandler(orderId, cancellationToken)
                 : throw MissingHandlerException();
+        }
+
+        public Task<OrderDraftFormOptionsResponse> GetDraftFormOptionsAsync(
+            CancellationToken cancellationToken = default)
+        {
+            return FormOptionsHandler is not null
+                ? FormOptionsHandler(cancellationToken)
+                : Task.FromResult(new OrderDraftFormOptionsResponse(
+                    [new CustomerSelectionOptionResponse(7, "Test Customer")],
+                    [new SupplierSelectionOptionResponse(8, "Test Supplier")],
+                    [new ProductSelectionOptionResponse(9, "Test Product", "TEST-SKU")]));
         }
 
         private static InvalidOperationException MissingHandlerException()
@@ -1118,57 +1118,6 @@ public sealed class OrdersControllerTests
                 ? DeleteHandler(orderId, cancellationToken)
                 : throw MissingHandlerException();
         }
-    }
-
-    private sealed class StubCustomerService : ICustomerService
-    {
-        public Task<ServiceResult<IReadOnlyList<CustomerSelectionOptionResponse>>> GetSelectionOptionsAsync(
-            CancellationToken cancellationToken = default)
-        {
-            IReadOnlyList<CustomerSelectionOptionResponse> options =
-                [new CustomerSelectionOptionResponse(7, "Test Customer")];
-            return Task.FromResult(ServiceResult<IReadOnlyList<CustomerSelectionOptionResponse>>.Success(options));
-        }
-
-        public Task<ServiceResult<CustomerListResponse>> GetListAsync(CustomerListRequest? query = null, CancellationToken cancellationToken = default) => throw MissingHandlerException();
-        public Task<ServiceResult<CustomerResponse>> GetByIdAsync(int customerId, CancellationToken cancellationToken = default) => throw MissingHandlerException();
-        public Task<ServiceResult<CustomerResponse>> CreateAsync(CustomerRequest? input, CancellationToken cancellationToken = default) => throw MissingHandlerException();
-        public Task<ServiceResult<CustomerResponse>> UpdateAsync(int customerId, CustomerRequest? input, CancellationToken cancellationToken = default) => throw MissingHandlerException();
-        public Task<ServiceResult> DeleteAsync(int customerId, CancellationToken cancellationToken = default) => throw MissingHandlerException();
-    }
-
-    private sealed class StubSupplierService : ISupplierService
-    {
-        public Task<ServiceResult<IReadOnlyList<SupplierSelectionOptionResponse>>> GetSelectionOptionsAsync(
-            CancellationToken cancellationToken = default)
-        {
-            IReadOnlyList<SupplierSelectionOptionResponse> options =
-                [new SupplierSelectionOptionResponse(8, "Test Supplier")];
-            return Task.FromResult(ServiceResult<IReadOnlyList<SupplierSelectionOptionResponse>>.Success(options));
-        }
-
-        public Task<ServiceResult<SupplierListResponse>> GetListAsync(SupplierListRequest? query = null, CancellationToken cancellationToken = default) => throw MissingHandlerException();
-        public Task<ServiceResult<SupplierResponse>> GetByIdAsync(int supplierId, CancellationToken cancellationToken = default) => throw MissingHandlerException();
-        public Task<ServiceResult<SupplierResponse>> CreateAsync(SupplierRequest? input, CancellationToken cancellationToken = default) => throw MissingHandlerException();
-        public Task<ServiceResult<SupplierResponse>> UpdateAsync(int supplierId, SupplierRequest? input, CancellationToken cancellationToken = default) => throw MissingHandlerException();
-        public Task<ServiceResult> DeleteAsync(int supplierId, CancellationToken cancellationToken = default) => throw MissingHandlerException();
-    }
-
-    private sealed class StubProductService : IProductService
-    {
-        public Task<ServiceResult<IReadOnlyList<ProductSelectionOptionResponse>>> GetSelectionOptionsAsync(
-            CancellationToken cancellationToken = default)
-        {
-            IReadOnlyList<ProductSelectionOptionResponse> options =
-                [new ProductSelectionOptionResponse(9, "Test Product", "TEST-SKU")];
-            return Task.FromResult(ServiceResult<IReadOnlyList<ProductSelectionOptionResponse>>.Success(options));
-        }
-
-        public Task<ServiceResult<ProductListResponse>> GetListAsync(ProductListRequest? query = null, CancellationToken cancellationToken = default) => throw MissingHandlerException();
-        public Task<ServiceResult<ProductResponse>> GetByIdAsync(int productId, CancellationToken cancellationToken = default) => throw MissingHandlerException();
-        public Task<ServiceResult<ProductResponse>> CreateAsync(CreateProductRequest? input, CancellationToken cancellationToken = default) => throw MissingHandlerException();
-        public Task<ServiceResult<ProductResponse>> UpdateAsync(int productId, UpdateProductRequest? input, CancellationToken cancellationToken = default) => throw MissingHandlerException();
-        public Task<ServiceResult> DeleteAsync(int productId, CancellationToken cancellationToken = default) => throw MissingHandlerException();
     }
 
     private sealed class StubTempDataProvider : ITempDataProvider
