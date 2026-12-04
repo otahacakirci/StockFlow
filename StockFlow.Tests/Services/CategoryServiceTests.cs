@@ -21,13 +21,13 @@ public sealed class CategoryServiceTests : SqlServerDatabaseTestBase
         await using var dbContext = CreateDbContext();
         var service = CreateService(dbContext);
 
-        var descending = AssertSuccess(await service.GetListAsync(new CategoryListRequest
+        var descending = await service.GetListAsync(new CategoryListRequest
         {
             SearchTerm = "  office  ",
             SortOrder = CategorySortOrder.NameDescending,
             Page = 1,
             PageSize = 1
-        }));
+        });
 
         Assert.Equal("office", descending.SearchTerm);
         Assert.Equal(CategorySortOrder.NameDescending, descending.SortOrder);
@@ -39,13 +39,13 @@ public sealed class CategoryServiceTests : SqlServerDatabaseTestBase
         Assert.Equal("Office Supplies", firstItem.Name);
         Assert.Equal(2, firstItem.ProductCount);
 
-        var ascendingSecondPage = AssertSuccess(await service.GetListAsync(new CategoryListRequest
+        var ascendingSecondPage = await service.GetListAsync(new CategoryListRequest
         {
             SearchTerm = "office",
             SortOrder = CategorySortOrder.NameAscending,
             Page = 2,
             PageSize = 1
-        }));
+        });
 
         Assert.Equal("Office Supplies", Assert.Single(ascendingSecondPage.Items).Name);
         Assert.Empty(dbContext.ChangeTracker.Entries());
@@ -60,13 +60,13 @@ public sealed class CategoryServiceTests : SqlServerDatabaseTestBase
         await using var dbContext = CreateDbContext();
         var service = CreateService(dbContext);
 
-        var capped = AssertSuccess(await service.GetListAsync(new CategoryListRequest
+        var capped = await service.GetListAsync(new CategoryListRequest
         {
             SearchTerm = "   ",
             SortOrder = (CategorySortOrder)int.MaxValue,
             Page = int.MaxValue,
             PageSize = int.MaxValue
-        }));
+        });
 
         Assert.Null(capped.SearchTerm);
         Assert.Equal(CategorySortOrder.NameAscending, capped.SortOrder);
@@ -75,11 +75,11 @@ public sealed class CategoryServiceTests : SqlServerDatabaseTestBase
         Assert.Equal(1, capped.TotalPages);
         Assert.Equal(["Alpha", "Beta"], capped.Items.Select(item => item.Name));
 
-        var defaults = AssertSuccess(await service.GetListAsync(new CategoryListRequest
+        var defaults = await service.GetListAsync(new CategoryListRequest
         {
             Page = -1,
             PageSize = 0
-        }));
+        });
 
         Assert.Equal(1, defaults.Page);
         Assert.Equal(20, defaults.PageSize);
@@ -113,11 +113,7 @@ public sealed class CategoryServiceTests : SqlServerDatabaseTestBase
         var alphaId = await SeedCategoryAsync("Alpha");
 
         await using var dbContext = CreateDbContext();
-        var result = await CreateService(dbContext).GetSelectionOptionsAsync();
-        Assert.True(result.IsSuccess);
-        Assert.Null(result.Error);
-        var options = Assert.IsAssignableFrom<IReadOnlyList<CategorySelectionOptionResponse>>(
-            result.Value);
+        var options = await CreateService(dbContext).GetSelectionOptionsAsync();
 
         Assert.Equal([alphaId, betaId], options.Select(option => option.Id));
         Assert.Equal(["Alpha", "Beta"], options.Select(option => option.Name));

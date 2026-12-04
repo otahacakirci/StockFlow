@@ -37,8 +37,7 @@ public sealed class SuppliersControllerTests
             2);
         var service = new StubSupplierService
         {
-            GetListHandler = (_, _) => Task.FromResult(
-                ServiceResult<SupplierListResponse>.Success(list))
+            GetListHandler = (_, _) => Task.FromResult(list)
         };
         using var cancellationTokenSource = new CancellationTokenSource();
         var controller = CreateController(service);
@@ -49,29 +48,6 @@ public sealed class SuppliersControllerTests
         ViewModelAssert.Mapped(list, viewResult.Model);
         Assert.Equivalent(query, service.ReceivedListQuery, strict: true);
         Assert.Equal(cancellationTokenSource.Token, service.ReceivedCancellationToken);
-    }
-
-    [Fact]
-    public async Task Index_WhenServiceReturnsUnexpectedFailure_ReturnsSafeErrorView()
-    {
-        var service = new StubSupplierService
-        {
-            GetListHandler = (_, _) => Task.FromResult(
-                ServiceResult<SupplierListResponse>.Failure(new ServiceError(
-                    ServiceErrorCategory.Validation,
-                    SupplierServiceErrorCodes.InputRequired,
-                    "Beklenmeyen sonuç.")))
-        };
-        var controller = CreateController(service);
-
-        var actionResult = await controller.Index(
-            new SupplierListQueryModel(),
-            CancellationToken.None);
-
-        var viewResult = Assert.IsType<ViewResult>(actionResult);
-        Assert.Equal("Error", viewResult.ViewName);
-        Assert.IsType<ErrorViewModel>(viewResult.Model);
-        Assert.Equal(StatusCodes.Status500InternalServerError, controller.Response.StatusCode);
     }
 
     [Fact]
@@ -120,58 +96,6 @@ public sealed class SuppliersControllerTests
         Assert.Equal(0, service.CreateCallCount);
     }
 
-    [Theory]
-    [InlineData(SupplierServiceErrorCodes.InputRequired, "")]
-    [InlineData(SupplierServiceErrorCodes.CompanyNameRequired, nameof(SupplierInputModel.CompanyName))]
-    [InlineData(SupplierServiceErrorCodes.CompanyNameTooLong, nameof(SupplierInputModel.CompanyName))]
-    [InlineData(SupplierServiceErrorCodes.EmailTooLong, nameof(SupplierInputModel.Email))]
-    [InlineData(SupplierServiceErrorCodes.EmailInvalid, nameof(SupplierInputModel.Email))]
-    [InlineData(SupplierServiceErrorCodes.PhoneTooLong, nameof(SupplierInputModel.Phone))]
-    [InlineData(SupplierServiceErrorCodes.PhoneInvalid, nameof(SupplierInputModel.Phone))]
-    [InlineData(SupplierServiceErrorCodes.AddressTooLong, nameof(SupplierInputModel.Address))]
-    public async Task CreateAndEdit_WhenServiceRejectsField_AddErrorsToCorrectKeys(
-        string errorCode,
-        string expectedKey)
-    {
-        var error = new ServiceError(
-            ServiceErrorCategory.Validation,
-            errorCode,
-            "Alan geçersiz.");
-        var service = new StubSupplierService
-        {
-            CreateHandler = (_, _) => Task.FromResult(
-                ServiceResult<SupplierResponse>.Failure(error)),
-            UpdateHandler = (_, _, _) => Task.FromResult(
-                ServiceResult<SupplierResponse>.Failure(error))
-        };
-        var createController = CreateController(service);
-        var editController = CreateController(service);
-        var createInput = ValidInput();
-        var editInput = ValidInput();
-
-        var createResult = await createController.Create(createInput, CancellationToken.None);
-        var editResult = await editController.Edit(
-            5,
-            "/Suppliers",
-            editInput,
-            CancellationToken.None);
-
-        var createView = Assert.IsType<ViewResult>(createResult);
-        Assert.Same(createInput, createView.Model);
-        var createState = Assert.Contains(expectedKey, createController.ModelState);
-        Assert.NotNull(createState);
-        Assert.Equal("Alan geçersiz.", Assert.Single(createState.Errors).ErrorMessage);
-
-        var editView = Assert.IsType<ViewResult>(editResult);
-        var page = Assert.IsType<SupplierEditPageViewModel>(editView.Model);
-        Assert.Same(editInput, page.Input);
-        var editState = Assert.Contains(
-            string.IsNullOrEmpty(expectedKey) ? string.Empty : $"Input.{expectedKey}",
-            editController.ModelState);
-        Assert.NotNull(editState);
-        Assert.Equal("Alan geçersiz.", Assert.Single(editState.Errors).ErrorMessage);
-    }
-
     [Fact]
     public async Task CreateAndEdit_WhenServiceRejectsSeveralFields_AddsEveryErrorInOneResponse()
     {
@@ -179,8 +103,8 @@ public sealed class SuppliersControllerTests
         [
             new(ServiceErrorCategory.Validation, SupplierServiceErrorCodes.CompanyNameRequired, "Ad geçersiz.", "CompanyName"),
             new(ServiceErrorCategory.Validation, SupplierServiceErrorCodes.EmailInvalid, "E-posta geçersiz.", "Email"),
-            // Alan adı taşımayan hata, hata kodundan alana eşlenir.
-            new(ServiceErrorCategory.Validation, SupplierServiceErrorCodes.PhoneInvalid, "Telefon geçersiz.")
+            // Alan adı taşımayan hata model düzeyinde gösterilir (NFR-ERR-07).
+            new(ServiceErrorCategory.Validation, SupplierServiceErrorCodes.InputRequired, "Girdi geçersiz.")
         ];
         var service = new StubSupplierService
         {
@@ -198,7 +122,7 @@ public sealed class SuppliersControllerTests
             Assert.Equal(3, controller.ModelState.ErrorCount);
             Assert.Equal("Ad geçersiz.", Assert.Single(controller.ModelState[prefix + "CompanyName"]!.Errors).ErrorMessage);
             Assert.Equal("E-posta geçersiz.", Assert.Single(controller.ModelState[prefix + "Email"]!.Errors).ErrorMessage);
-            Assert.Equal("Telefon geçersiz.", Assert.Single(controller.ModelState[prefix + "Phone"]!.Errors).ErrorMessage);
+            Assert.Equal("Girdi geçersiz.", Assert.Single(controller.ModelState[string.Empty]!.Errors).ErrorMessage);
         }
     }
 
@@ -517,7 +441,7 @@ public sealed class SuppliersControllerTests
 
     private sealed class StubSupplierService : ISupplierService
     {
-        public Func<SupplierListRequest?, CancellationToken, Task<ServiceResult<SupplierListResponse>>>?
+        public Func<SupplierListRequest?, CancellationToken, Task<SupplierListResponse>>?
             GetListHandler
         { get; init; }
 
@@ -549,7 +473,7 @@ public sealed class SuppliersControllerTests
 
         public CancellationToken ReceivedCancellationToken { get; private set; }
 
-        public Task<ServiceResult<SupplierListResponse>> GetListAsync(
+        public Task<SupplierListResponse> GetListAsync(
             SupplierListRequest? query = null,
             CancellationToken cancellationToken = default)
         {
@@ -569,12 +493,6 @@ public sealed class SuppliersControllerTests
             return GetByIdHandler is not null
                 ? GetByIdHandler(supplierId, cancellationToken)
                 : throw MissingHandlerException();
-        }
-
-        public Task<ServiceResult<IReadOnlyList<SupplierSelectionOptionResponse>>> GetSelectionOptionsAsync(
-            CancellationToken cancellationToken = default)
-        {
-            throw MissingHandlerException();
         }
 
         public Task<ServiceResult<SupplierResponse>> CreateAsync(

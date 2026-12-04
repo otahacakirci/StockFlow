@@ -11,7 +11,7 @@ public interface IProductService
     /// <summary>
     /// Ürünleri arama, kategori/düşük stok filtresi, güvenli sıralama ve normalize sayfalama ile listeler.
     /// </summary>
-    Task<ServiceResult<ProductListResponse>> GetListAsync(
+    Task<ProductListResponse> GetListAsync(
         ProductListRequest? query = null,
         CancellationToken cancellationToken = default);
 
@@ -20,12 +20,6 @@ public interface IProductService
     /// </summary>
     Task<ServiceResult<ProductResponse>> GetByIdAsync(
         int productId,
-        CancellationToken cancellationToken = default);
-
-    /// <summary>
-    /// Sipariş formları için ürünleri yalnız kimlik, ad ve SKU bilgisiyle sıralı olarak döndürür.
-    /// </summary>
-    Task<ServiceResult<IReadOnlyList<ProductSelectionOptionResponse>>> GetSelectionOptionsAsync(
         CancellationToken cancellationToken = default);
 
     /// <summary>
@@ -38,7 +32,7 @@ public interface IProductService
     /// <summary>
     /// Ürünün düzenlenebilir alanlarını mevcut StockQuantity değerini değiştirmeden günceller.
     /// </summary>
-    Task<ServiceResult<ProductResponse>> UpdateAsync(
+    Task<ServiceResult> UpdateAsync(
         int productId,
         UpdateProductRequest? input,
         CancellationToken cancellationToken = default);

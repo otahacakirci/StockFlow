@@ -114,12 +114,11 @@ public sealed partial class OrderServiceTests
 
         await using (var dbContext = CreateDbContext())
         {
-            AssertFailure(
-                await CreateService(dbContext).CreateDraftAsync(
-                    SaleInput(seed, (expensiveProductId, 2)),
-                    CreatorUserId),
-                ServiceErrorCategory.Validation,
-                OrderServiceErrorCodes.TotalOutOfRange);
+            var result = await CreateService(dbContext).CreateDraftAsync(
+                SaleInput(seed, (expensiveProductId, 2)),
+                CreatorUserId);
+            AssertFailure(result, ServiceErrorCategory.Validation, OrderServiceErrorCodes.TotalOutOfRange);
+            Assert.Equal(nameof(OrderDraftRequest.Items), result.Error!.Field);
         }
 
         await using var verificationContext = CreateDbContext();
@@ -142,12 +141,11 @@ public sealed partial class OrderServiceTests
 
         await using (var dbContext = CreateDbContext())
         {
-            AssertFailure(
-                await CreateService(dbContext).UpdateDraftAsync(
-                    orderId,
-                    SaleInput(seed, (seed.FirstProductId, 1), (expensiveProductId, 1))),
-                ServiceErrorCategory.Validation,
-                OrderServiceErrorCodes.TotalOutOfRange);
+            var result = await CreateService(dbContext).UpdateDraftAsync(
+                orderId,
+                SaleInput(seed, (seed.FirstProductId, 1), (expensiveProductId, 1)));
+            AssertFailure(result, ServiceErrorCategory.Validation, OrderServiceErrorCodes.TotalOutOfRange);
+            Assert.Equal(nameof(OrderDraftRequest.Items), result.Error!.Field);
         }
 
         AssertStateUnchanged(before, await ReadStateAsync(orderId));

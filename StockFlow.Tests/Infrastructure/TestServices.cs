@@ -76,7 +76,11 @@ internal static class TestServices
 
     public static OrderQueryService CreateOrderQueryService(ApplicationDbContext dbContext)
     {
-        return new OrderQueryService(new OrderQueries(dbContext));
+        return new OrderQueryService(
+            new OrderQueries(dbContext),
+            new CustomerQueries(dbContext),
+            new SupplierQueries(dbContext),
+            new ProductQueries(dbContext));
     }
 
     public static StockMovementQueryService CreateStockMovementQueryService(ApplicationDbContext dbContext)

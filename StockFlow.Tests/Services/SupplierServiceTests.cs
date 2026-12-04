@@ -26,13 +26,13 @@ public sealed class SupplierServiceTests : SqlServerDatabaseTestBase
         await using var dbContext = CreateDbContext();
         var service = CreateService(dbContext);
 
-        var descending = AssertSuccess(await service.GetListAsync(new SupplierListRequest
+        var descending = await service.GetListAsync(new SupplierListRequest
         {
             SearchTerm = "  office  ",
             SortOrder = SupplierSortOrder.CompanyNameDescending,
             Page = 1,
             PageSize = 1
-        }));
+        });
 
         Assert.Equal("office", descending.SearchTerm);
         Assert.Equal(SupplierSortOrder.CompanyNameDescending, descending.SortOrder);
@@ -44,19 +44,19 @@ public sealed class SupplierServiceTests : SqlServerDatabaseTestBase
         Assert.Equal("Office Supplier", firstItem.CompanyName);
         Assert.Equal(2, firstItem.OrderCount);
 
-        var ascendingSecondPage = AssertSuccess(await service.GetListAsync(new SupplierListRequest
+        var ascendingSecondPage = await service.GetListAsync(new SupplierListRequest
         {
             SearchTerm = "office",
             SortOrder = SupplierSortOrder.CompanyNameAscending,
             Page = 2,
             PageSize = 1
-        }));
+        });
         Assert.Equal("Office Supplier", Assert.Single(ascendingSecondPage.Items).CompanyName);
 
-        var phoneSearch = AssertSuccess(await service.GetListAsync(new SupplierListRequest
+        var phoneSearch = await service.GetListAsync(new SupplierListRequest
         {
             SearchTerm = "4444"
-        }));
+        });
         Assert.Equal("Office Supplier", Assert.Single(phoneSearch.Items).CompanyName);
         Assert.Empty(dbContext.ChangeTracker.Entries());
     }
@@ -70,13 +70,13 @@ public sealed class SupplierServiceTests : SqlServerDatabaseTestBase
         await using var dbContext = CreateDbContext();
         var service = CreateService(dbContext);
 
-        var normalized = AssertSuccess(await service.GetListAsync(new SupplierListRequest
+        var normalized = await service.GetListAsync(new SupplierListRequest
         {
             SearchTerm = "   ",
             SortOrder = (SupplierSortOrder)int.MaxValue,
             Page = int.MaxValue,
             PageSize = int.MaxValue
-        }));
+        });
 
         Assert.Null(normalized.SearchTerm);
         Assert.Equal(SupplierSortOrder.CompanyNameAscending, normalized.SortOrder);
@@ -86,36 +86,16 @@ public sealed class SupplierServiceTests : SqlServerDatabaseTestBase
             ["Alpha Supply", "Beta Supply"],
             normalized.Items.Select(supplier => supplier.CompanyName));
 
-        var empty = AssertSuccess(await service.GetListAsync(new SupplierListRequest
+        var empty = await service.GetListAsync(new SupplierListRequest
         {
             SearchTerm = "missing",
             Page = -1,
             PageSize = 0
-        }));
+        });
         Assert.Equal(1, empty.Page);
         Assert.Equal(20, empty.PageSize);
         Assert.Equal(0, empty.TotalPages);
         Assert.Empty(empty.Items);
-        Assert.Empty(dbContext.ChangeTracker.Entries());
-    }
-
-    [Fact]
-    public async Task GetSelectionOptionsAsync_ReturnsOnlySortedIdentityAndCompanyNameProjectionWithoutTracking()
-    {
-        var betaId = await SeedSupplierAsync(NewSupplier("Beta Supply", email: "private@example.com", phone: "+90 555 100 0000", address: "Private address"));
-        var alphaId = await SeedSupplierAsync(NewSupplier("Alpha Supply"));
-
-        await using var dbContext = CreateDbContext();
-        var result = await CreateService(dbContext).GetSelectionOptionsAsync();
-        Assert.True(result.IsSuccess);
-        Assert.Null(result.Error);
-        var options = Assert.IsAssignableFrom<IReadOnlyList<SupplierSelectionOptionResponse>>(
-            result.Value);
-
-        Assert.Equal([alphaId, betaId], options.Select(option => option.Id));
-        Assert.Equal(
-            ["Alpha Supply", "Beta Supply"],
-            options.Select(option => option.CompanyName));
         Assert.Empty(dbContext.ChangeTracker.Entries());
     }
 

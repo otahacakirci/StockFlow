@@ -27,7 +27,7 @@ public sealed class ProductServiceTests : SqlServerDatabaseTestBase
         await using var dbContext = CreateDbContext();
         var service = CreateService(dbContext);
 
-        var result = AssertSuccess(await service.GetListAsync(new ProductListRequest
+        var result = await service.GetListAsync(new ProductListRequest
         {
             SearchTerm = "  off  ",
             CategoryId = categories.FirstId,
@@ -35,7 +35,7 @@ public sealed class ProductServiceTests : SqlServerDatabaseTestBase
             SortOrder = ProductSortOrder.PriceDescending,
             Page = 1,
             PageSize = 1
-        }));
+        });
 
         Assert.Equal("off", result.SearchTerm);
         Assert.Equal(categories.FirstId, result.CategoryId);
@@ -49,10 +49,10 @@ public sealed class ProductServiceTests : SqlServerDatabaseTestBase
         Assert.True(item.IsLowStock);
         Assert.True(item.CanDelete);
 
-        var nameSearch = AssertSuccess(await service.GetListAsync(new ProductListRequest
+        var nameSearch = await service.GetListAsync(new ProductListRequest
         {
             SearchTerm = "shelf"
-        }));
+        });
         Assert.Equal("Shelf", Assert.Single(nameSearch.Items).Name);
         Assert.Empty(dbContext.ChangeTracker.Entries());
     }
@@ -67,14 +67,14 @@ public sealed class ProductServiceTests : SqlServerDatabaseTestBase
         await using var dbContext = CreateDbContext();
         var service = CreateService(dbContext);
 
-        var normalized = AssertSuccess(await service.GetListAsync(new ProductListRequest
+        var normalized = await service.GetListAsync(new ProductListRequest
         {
             SearchTerm = "   ",
             CategoryId = 0,
             SortOrder = (ProductSortOrder)int.MaxValue,
             Page = int.MaxValue,
             PageSize = int.MaxValue
-        }));
+        });
 
         Assert.Null(normalized.SearchTerm);
         Assert.Null(normalized.CategoryId);
@@ -83,12 +83,12 @@ public sealed class ProductServiceTests : SqlServerDatabaseTestBase
         Assert.Equal(100, normalized.PageSize);
         Assert.Equal(["Alpha", "Beta"], normalized.Items.Select(item => item.Name));
 
-        var empty = AssertSuccess(await service.GetListAsync(new ProductListRequest
+        var empty = await service.GetListAsync(new ProductListRequest
         {
             SearchTerm = "missing",
             Page = -1,
             PageSize = 0
-        }));
+        });
         Assert.Equal(1, empty.Page);
         Assert.Equal(20, empty.PageSize);
         Assert.Equal(0, empty.TotalPages);
@@ -120,30 +120,6 @@ public sealed class ProductServiceTests : SqlServerDatabaseTestBase
             await service.GetByIdAsync(int.MaxValue),
             ServiceErrorCategory.NotFound,
             ProductServiceErrorCodes.ProductNotFound);
-    }
-
-    [Fact]
-    public async Task GetSelectionOptionsAsync_ReturnsUnpagedNameSkuProjectionWithoutTracking()
-    {
-        var categories = await SeedCategoriesAsync();
-        var betaId = await SeedProductAsync(categories.FirstId, "Beta", "SKU-B", 2.00m, 4, 1);
-        var alphaSecondId = await SeedProductAsync(categories.FirstId, "Alpha", "SKU-2", 3.00m, 5, 1);
-        var alphaFirstId = await SeedProductAsync(categories.SecondId, "Alpha", "SKU-1", 4.00m, 6, 1);
-
-        await using var dbContext = CreateDbContext();
-        var serviceResult = await CreateService(dbContext).GetSelectionOptionsAsync();
-        Assert.True(serviceResult.IsSuccess);
-        Assert.Null(serviceResult.Error);
-        var result = Assert.IsAssignableFrom<IReadOnlyList<ProductSelectionOptionResponse>>(
-            serviceResult.Value);
-
-        Assert.Equal(3, result.Count);
-        Assert.Equal(
-            [alphaFirstId, alphaSecondId, betaId],
-            result.Select(option => option.Id));
-        Assert.Equal(["Alpha", "Alpha", "Beta"], result.Select(option => option.Name));
-        Assert.Equal(["SKU-1", "SKU-2", "SKU-B"], result.Select(option => option.Sku));
-        Assert.Empty(dbContext.ChangeTracker.Entries());
     }
 
     [Fact]
@@ -327,7 +303,8 @@ public sealed class ProductServiceTests : SqlServerDatabaseTestBase
 
         await using (var updateContext = CreateDbContext())
         {
-            var updated = AssertSuccess(await CreateService(updateContext).UpdateAsync(
+            var service = CreateService(updateContext);
+            var result = await service.UpdateAsync(
                 productId,
                 new UpdateProductRequest
                 {
@@ -336,8 +313,10 @@ public sealed class ProductServiceTests : SqlServerDatabaseTestBase
                     Price = 19.34m,
                     MinimumStockQuantity = 8,
                     CategoryId = categories.SecondId
-                }));
+                });
 
+            Assert.True(result.IsSuccess);
+            var updated = AssertSuccess(await service.GetByIdAsync(productId));
             Assert.Equal(7, updated.StockQuantity);
             Assert.Equal(19.34m, updated.Price);
             Assert.Equal("Secondary", updated.CategoryName);
@@ -363,6 +342,26 @@ public sealed class ProductServiceTests : SqlServerDatabaseTestBase
     }
 
     [Fact]
+    public async Task UpdateAsync_DoesNotQueryProductHistory()
+    {
+        var categories = await SeedCategoriesAsync();
+        var productId = await SeedProductAsync(categories.FirstId, "Original", "ORIGINAL", 5.00m, 7, 1);
+        var commands = new CommandTextRecorder();
+
+        await using (var updateContext = CreateDbContext(commands))
+        {
+            Assert.True((await CreateService(updateContext).UpdateAsync(productId, ValidUpdate(categories.SecondId)))
+                .IsSuccess);
+        }
+
+        Assert.Contains(commands.Texts, text => text.Contains("[Products]", StringComparison.Ordinal));
+        Assert.DoesNotContain(
+            commands.Texts,
+            text => text.Contains("[OrderItems]", StringComparison.Ordinal)
+                || text.Contains("[StockMovements]", StringComparison.Ordinal));
+    }
+
+    [Fact]
     public async Task UpdateAsync_SeparatesMissingProductCategoryAndDuplicateSku()
     {
         var categories = await SeedCategoriesAsync();
@@ -380,10 +379,9 @@ public sealed class ProductServiceTests : SqlServerDatabaseTestBase
             await service.UpdateAsync(firstProductId, null),
             ServiceErrorCategory.Validation,
             ProductServiceErrorCodes.InputRequired);
-        AssertFailure(
-            await service.UpdateAsync(firstProductId, ValidUpdate(int.MaxValue)),
-            ServiceErrorCategory.NotFound,
-            CategoryServiceErrorCodes.CategoryNotFound);
+        var missingCategory = await service.UpdateAsync(firstProductId, ValidUpdate(int.MaxValue));
+        AssertFailure(missingCategory, ServiceErrorCategory.NotFound, CategoryServiceErrorCodes.CategoryNotFound);
+        Assert.Equal(nameof(UpdateProductRequest.CategoryId), missingCategory.Error!.Field);
         AssertFailure(
             await service.UpdateAsync(firstProductId, ValidUpdate(categories.FirstId, sku: "second")),
             ServiceErrorCategory.Validation,
@@ -651,6 +649,21 @@ public sealed class ProductServiceTests : SqlServerDatabaseTestBase
     }
 
     private sealed record CategorySeed(int FirstId, int SecondId);
+
+    private sealed class CommandTextRecorder : DbCommandInterceptor
+    {
+        public List<string> Texts { get; } = [];
+
+        public override ValueTask<InterceptionResult<DbDataReader>> ReaderExecutingAsync(
+            DbCommand command,
+            CommandEventData eventData,
+            InterceptionResult<DbDataReader> result,
+            CancellationToken cancellationToken = default)
+        {
+            Texts.Add(command.CommandText);
+            return base.ReaderExecutingAsync(command, eventData, result, cancellationToken);
+        }
+    }
 
     private sealed class ThrowBeforeSaveChangesInterceptor : SaveChangesInterceptor
     {

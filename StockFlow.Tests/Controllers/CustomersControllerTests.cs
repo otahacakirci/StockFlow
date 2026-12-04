@@ -35,8 +35,7 @@ public sealed class CustomersControllerTests
             2);
         var service = new StubCustomerService
         {
-            GetListHandler = (_, _) => Task.FromResult(
-                ServiceResult<CustomerListResponse>.Success(list))
+            GetListHandler = (_, _) => Task.FromResult(list)
         };
         using var cancellationTokenSource = new CancellationTokenSource();
         var controller = CreateController(service);
@@ -47,29 +46,6 @@ public sealed class CustomersControllerTests
         ViewModelAssert.Mapped(list, viewResult.Model);
         Assert.Equivalent(query, service.ReceivedListQuery, strict: true);
         Assert.Equal(cancellationTokenSource.Token, service.ReceivedCancellationToken);
-    }
-
-    [Fact]
-    public async Task Index_WhenServiceReturnsUnexpectedFailure_ReturnsSafeErrorView()
-    {
-        var service = new StubCustomerService
-        {
-            GetListHandler = (_, _) => Task.FromResult(
-                ServiceResult<CustomerListResponse>.Failure(new ServiceError(
-                    ServiceErrorCategory.Validation,
-                    CustomerServiceErrorCodes.InputRequired,
-                    "Beklenmeyen sonuç.")))
-        };
-        var controller = CreateController(service);
-
-        var actionResult = await controller.Index(
-            new CustomerListQueryModel(),
-            CancellationToken.None);
-
-        var viewResult = Assert.IsType<ViewResult>(actionResult);
-        Assert.Equal("Error", viewResult.ViewName);
-        Assert.IsType<ErrorViewModel>(viewResult.Model);
-        Assert.Equal(StatusCodes.Status500InternalServerError, controller.Response.StatusCode);
     }
 
     [Fact]
@@ -118,58 +94,6 @@ public sealed class CustomersControllerTests
         Assert.Equal(0, service.CreateCallCount);
     }
 
-    [Theory]
-    [InlineData(CustomerServiceErrorCodes.InputRequired, "")]
-    [InlineData(CustomerServiceErrorCodes.NameRequired, nameof(CustomerInputModel.Name))]
-    [InlineData(CustomerServiceErrorCodes.NameTooLong, nameof(CustomerInputModel.Name))]
-    [InlineData(CustomerServiceErrorCodes.EmailTooLong, nameof(CustomerInputModel.Email))]
-    [InlineData(CustomerServiceErrorCodes.EmailInvalid, nameof(CustomerInputModel.Email))]
-    [InlineData(CustomerServiceErrorCodes.PhoneTooLong, nameof(CustomerInputModel.Phone))]
-    [InlineData(CustomerServiceErrorCodes.PhoneInvalid, nameof(CustomerInputModel.Phone))]
-    [InlineData(CustomerServiceErrorCodes.AddressTooLong, nameof(CustomerInputModel.Address))]
-    public async Task CreateAndEdit_WhenServiceRejectsField_AddErrorsToCorrectKeys(
-        string errorCode,
-        string expectedKey)
-    {
-        var error = new ServiceError(
-            ServiceErrorCategory.Validation,
-            errorCode,
-            "Alan geçersiz.");
-        var service = new StubCustomerService
-        {
-            CreateHandler = (_, _) => Task.FromResult(
-                ServiceResult<CustomerResponse>.Failure(error)),
-            UpdateHandler = (_, _, _) => Task.FromResult(
-                ServiceResult<CustomerResponse>.Failure(error))
-        };
-        var createController = CreateController(service);
-        var editController = CreateController(service);
-        var createInput = ValidInput();
-        var editInput = ValidInput();
-
-        var createResult = await createController.Create(createInput, CancellationToken.None);
-        var editResult = await editController.Edit(
-            5,
-            "/Customers",
-            editInput,
-            CancellationToken.None);
-
-        var createView = Assert.IsType<ViewResult>(createResult);
-        Assert.Same(createInput, createView.Model);
-        var createState = Assert.Contains(expectedKey, createController.ModelState);
-        Assert.NotNull(createState);
-        Assert.Equal("Alan geçersiz.", Assert.Single(createState.Errors).ErrorMessage);
-
-        var editView = Assert.IsType<ViewResult>(editResult);
-        var page = Assert.IsType<CustomerEditPageViewModel>(editView.Model);
-        Assert.Same(editInput, page.Input);
-        var editState = Assert.Contains(
-            string.IsNullOrEmpty(expectedKey) ? string.Empty : $"Input.{expectedKey}",
-            editController.ModelState);
-        Assert.NotNull(editState);
-        Assert.Equal("Alan geçersiz.", Assert.Single(editState.Errors).ErrorMessage);
-    }
-
     [Fact]
     public async Task CreateAndEdit_WhenServiceRejectsSeveralFields_AddsEveryErrorInOneResponse()
     {
@@ -177,8 +101,8 @@ public sealed class CustomersControllerTests
         [
             new(ServiceErrorCategory.Validation, CustomerServiceErrorCodes.NameRequired, "Ad geçersiz.", "Name"),
             new(ServiceErrorCategory.Validation, CustomerServiceErrorCodes.EmailInvalid, "E-posta geçersiz.", "Email"),
-            // Alan adı taşımayan hata, hata kodundan alana eşlenir.
-            new(ServiceErrorCategory.Validation, CustomerServiceErrorCodes.PhoneInvalid, "Telefon geçersiz.")
+            // Alan adı taşımayan hata model düzeyinde gösterilir (NFR-ERR-07).
+            new(ServiceErrorCategory.Validation, CustomerServiceErrorCodes.InputRequired, "Girdi geçersiz.")
         ];
         var service = new StubCustomerService
         {
@@ -196,7 +120,7 @@ public sealed class CustomersControllerTests
             Assert.Equal(3, controller.ModelState.ErrorCount);
             Assert.Equal("Ad geçersiz.", Assert.Single(controller.ModelState[prefix + "Name"]!.Errors).ErrorMessage);
             Assert.Equal("E-posta geçersiz.", Assert.Single(controller.ModelState[prefix + "Email"]!.Errors).ErrorMessage);
-            Assert.Equal("Telefon geçersiz.", Assert.Single(controller.ModelState[prefix + "Phone"]!.Errors).ErrorMessage);
+            Assert.Equal("Girdi geçersiz.", Assert.Single(controller.ModelState[string.Empty]!.Errors).ErrorMessage);
         }
     }
 
@@ -492,7 +416,7 @@ public sealed class CustomersControllerTests
 
     private sealed class StubCustomerService : ICustomerService
     {
-        public Func<CustomerListRequest?, CancellationToken, Task<ServiceResult<CustomerListResponse>>>?
+        public Func<CustomerListRequest?, CancellationToken, Task<CustomerListResponse>>?
             GetListHandler
         { get; init; }
 
@@ -524,7 +448,7 @@ public sealed class CustomersControllerTests
 
         public CancellationToken ReceivedCancellationToken { get; private set; }
 
-        public Task<ServiceResult<CustomerListResponse>> GetListAsync(
+        public Task<CustomerListResponse> GetListAsync(
             CustomerListRequest? query = null,
             CancellationToken cancellationToken = default)
         {
@@ -544,12 +468,6 @@ public sealed class CustomersControllerTests
             return GetByIdHandler is not null
                 ? GetByIdHandler(customerId, cancellationToken)
                 : throw MissingHandlerException();
-        }
-
-        public Task<ServiceResult<IReadOnlyList<CustomerSelectionOptionResponse>>> GetSelectionOptionsAsync(
-            CancellationToken cancellationToken = default)
-        {
-            throw MissingHandlerException();
         }
 
         public Task<ServiceResult<CustomerResponse>> CreateAsync(

@@ -10,7 +10,7 @@ public interface ISupplierService
     /// <summary>
     /// Tedarikçileri iletişim alanı araması, güvenli sıralama ve normalize sayfalama ile listeler.
     /// </summary>
-    Task<ServiceResult<SupplierListResponse>> GetListAsync(
+    Task<SupplierListResponse> GetListAsync(
         SupplierListRequest? query = null,
         CancellationToken cancellationToken = default);
 
@@ -19,12 +19,6 @@ public interface ISupplierService
     /// </summary>
     Task<ServiceResult<SupplierResponse>> GetByIdAsync(
         int supplierId,
-        CancellationToken cancellationToken = default);
-
-    /// <summary>
-    /// Sipariş formları için tedarikçileri yalnız kimlik ve şirket adı bilgisiyle sıralı olarak döndürür.
-    /// </summary>
-    Task<ServiceResult<IReadOnlyList<SupplierSelectionOptionResponse>>> GetSelectionOptionsAsync(
         CancellationToken cancellationToken = default);
 
     /// <summary>

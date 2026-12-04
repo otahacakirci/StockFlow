@@ -359,7 +359,7 @@ public sealed class DemoDataSeederTests : SqlServerDatabaseTestBase
             await RunSeederAsync(enabled: true, Environments.Development));
 
         await using var dbContext = CreateDbContext();
-        var dashboard = AssertSuccess(await TestServices.CreateDashboardService(dbContext).GetAsync());
+        var dashboard = await TestServices.CreateDashboardService(dbContext).GetAsync();
         Assert.Equal(DemoDataCatalog.ExpectedProductCount, dashboard.TotalProductCount);
         Assert.Equal(DemoDataCatalog.ExpectedLowStockProductCount, dashboard.LowStockProductCount);
         Assert.Equal(DemoDataCatalog.ExpectedCustomerCount, dashboard.TotalCustomerCount);
@@ -372,26 +372,26 @@ public sealed class DemoDataSeederTests : SqlServerDatabaseTestBase
             dbContext,
             TimeProvider.System,
             NullLogger<ProductService>.Instance);
-        var products = AssertSuccess(await productService.GetListAsync());
+        var products = await productService.GetListAsync();
         Assert.Equal(2, products.TotalPages);
         Assert.Equal(DemoDataCatalog.ExpectedProductCount, products.TotalCount);
-        var technologyProducts = AssertSuccess(await productService.GetListAsync(
-            new ProductListRequest { SearchTerm = "DEMO-TEC" }));
+        var technologyProducts = await productService.GetListAsync(
+            new ProductListRequest { SearchTerm = "DEMO-TEC" });
         Assert.Equal(5, technologyProducts.TotalCount);
-        var lowStockProducts = AssertSuccess(await productService.GetListAsync(
-            new ProductListRequest { LowStockOnly = true }));
+        var lowStockProducts = await productService.GetListAsync(
+            new ProductListRequest { LowStockOnly = true });
         Assert.Equal(DemoDataCatalog.ExpectedLowStockProductCount, lowStockProducts.TotalCount);
 
         var orderService = TestServices.CreateOrderQueryService(dbContext);
-        var orders = AssertSuccess(await orderService.GetListAsync());
+        var orders = await orderService.GetListAsync();
         Assert.Equal(2, orders.TotalPages);
         Assert.Equal(DemoDataCatalog.ExpectedOrderCount, orders.TotalCount);
-        var draftPurchases = AssertSuccess(await orderService.GetListAsync(
+        var draftPurchases = await orderService.GetListAsync(
             new OrderListRequest
             {
                 Type = OrderType.Purchase,
                 Status = OrderStatus.Draft
-            }));
+            });
         Assert.Equal(3, draftPurchases.TotalCount);
 
         var movementService = TestServices.CreateStockMovementQueryService(dbContext);

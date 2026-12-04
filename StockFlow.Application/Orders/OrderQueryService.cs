@@ -7,16 +7,20 @@ namespace StockFlow.Application.Orders;
 /// <summary>
 /// Sipariş ekranlarının salt-okunur sorgularını normalize eder ve düzenlenebilirlik kuralını uygular.
 /// </summary>
-internal sealed class OrderQueryService(IOrderQueries orderQueries) : IOrderQueryService
+internal sealed class OrderQueryService(
+    IOrderQueries orderQueries,
+    ICustomerQueries customerQueries,
+    ISupplierQueries supplierQueries,
+    IProductQueries productQueries) : IOrderQueryService
 {
-    public async Task<ServiceResult<OrderListResponse>> GetListAsync(
+    public async Task<OrderListResponse> GetListAsync(
         OrderListRequest? query = null,
         CancellationToken cancellationToken = default)
     {
         var criteria = NormalizeQuery(query);
         var result = await orderQueries.ListAsync(criteria, cancellationToken);
 
-        return ServiceResult<OrderListResponse>.Success(new OrderListResponse(
+        return new OrderListResponse(
             result.Items,
             criteria.SearchTerm,
             criteria.Type,
@@ -25,7 +29,7 @@ internal sealed class OrderQueryService(IOrderQueries orderQueries) : IOrderQuer
             result.Page,
             result.PageSize,
             result.TotalCount,
-            result.TotalPages));
+            result.TotalPages);
     }
 
     public async Task<ServiceResult<OrderDetailResponse>> GetByIdAsync(
@@ -61,23 +65,25 @@ internal sealed class OrderQueryService(IOrderQueries orderQueries) : IOrderQuer
         return ServiceResult<OrderDraftEditResponse>.Success(order.Draft);
     }
 
+    // Sorgular aynı değişiklik izleyicisini paylaştığı için sırayla çalışır.
+    public async Task<OrderDraftFormOptionsResponse> GetDraftFormOptionsAsync(
+        CancellationToken cancellationToken = default)
+    {
+        var customers = await customerQueries.ListSelectionOptionsAsync(cancellationToken);
+        var suppliers = await supplierQueries.ListSelectionOptionsAsync(cancellationToken);
+        var products = await productQueries.ListSelectionOptionsAsync(cancellationToken);
+
+        return new OrderDraftFormOptionsResponse(customers, suppliers, products);
+    }
+
     private static OrderListCriteria NormalizeQuery(OrderListRequest? query)
     {
-        var searchTerm = string.IsNullOrWhiteSpace(query?.SearchTerm)
-            ? null
-            : query.SearchTerm.Trim();
-        OrderType? type = query?.Type is { } requestedType && Enum.IsDefined(requestedType)
-            ? requestedType
-            : null;
-        OrderStatus? status = query?.Status is { } requestedStatus && Enum.IsDefined(requestedStatus)
-            ? requestedStatus
-            : null;
-        var sortOrder = query is not null && Enum.IsDefined(query.SortOrder)
-            ? query.SortOrder
-            : OrderSortOrder.DateDescending;
-        var pageRequest = ListPagingPolicy.Normalize(query?.Page, query?.PageSize);
-
-        return new OrderListCriteria(searchTerm, type, status, sortOrder, pageRequest);
+        return new OrderListCriteria(
+            ListQueryPolicy.NormalizeSearchTerm(query?.SearchTerm),
+            ListQueryPolicy.NormalizeFilter(query?.Type),
+            ListQueryPolicy.NormalizeFilter(query?.Status),
+            ListQueryPolicy.NormalizeSortOrder(query?.SortOrder, OrderSortOrder.DateDescending),
+            ListPagingPolicy.Normalize(query?.Page, query?.PageSize));
     }
 
     private static ServiceResult<T> OrderNotFound<T>()

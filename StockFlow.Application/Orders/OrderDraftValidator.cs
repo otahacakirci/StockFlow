@@ -101,11 +101,13 @@ internal sealed class OrderDraftValidator(
             DomainRule.OrderTotalOutOfRange => ServiceResult<ValidatedOrderDraft>.Failure(Error(
                 ServiceErrorCategory.Validation,
                 OrderServiceErrorCodes.TotalOutOfRange,
-                "Sipariş toplamı desteklenen tutar aralığını aşıyor.")),
+                "Sipariş toplamı desteklenen tutar aralığını aşıyor.",
+                nameof(OrderDraftRequest.Items))),
             DomainRule.OrderItemPriceInvalid => ServiceResult<ValidatedOrderDraft>.Failure(Error(
                 ServiceErrorCategory.BusinessRule,
                 ProductServiceErrorCodes.PriceInvalid,
-                "Sipariş kalemlerinden en az birinin geçerli bir fiyatı bulunmuyor.")),
+                "Sipariş kalemlerinden en az birinin geçerli bir fiyatı bulunmuyor.",
+                nameof(OrderDraftRequest.Items))),
             _ => ServiceResult<ValidatedOrderDraft>.Success(new ValidatedOrderDraft(party!, lines))
         };
     }

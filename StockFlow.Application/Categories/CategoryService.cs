@@ -15,21 +15,21 @@ internal sealed class CategoryService(
 {
     private const int MaximumNameLength = Category.MaximumNameLength;
 
-    public async Task<ServiceResult<CategoryListResponse>> GetListAsync(
+    public async Task<CategoryListResponse> GetListAsync(
         CategoryListRequest? query = null,
         CancellationToken cancellationToken = default)
     {
         var criteria = NormalizeQuery(query);
         var result = await categoryQueries.ListAsync(criteria, cancellationToken);
 
-        return ServiceResult<CategoryListResponse>.Success(new CategoryListResponse(
+        return new CategoryListResponse(
             result.Items,
             criteria.SearchTerm,
             criteria.SortOrder,
             result.Page,
             result.PageSize,
             result.TotalCount,
-            result.TotalPages));
+            result.TotalPages);
     }
 
     public async Task<ServiceResult<CategoryResponse>> GetByIdAsync(
@@ -43,12 +43,10 @@ internal sealed class CategoryService(
             : ServiceResult<CategoryResponse>.Success(category);
     }
 
-    public async Task<ServiceResult<IReadOnlyList<CategorySelectionOptionResponse>>> GetSelectionOptionsAsync(
+    public Task<IReadOnlyList<CategorySelectionOptionResponse>> GetSelectionOptionsAsync(
         CancellationToken cancellationToken = default)
     {
-        var options = await categoryQueries.ListSelectionOptionsAsync(cancellationToken);
-
-        return ServiceResult<IReadOnlyList<CategorySelectionOptionResponse>>.Success(options);
+        return categoryQueries.ListSelectionOptionsAsync(cancellationToken);
     }
 
     public async Task<ServiceResult<CategoryResponse>> CreateAsync(
@@ -169,15 +167,10 @@ internal sealed class CategoryService(
 
     private static CategoryListCriteria NormalizeQuery(CategoryListRequest? query)
     {
-        var searchTerm = string.IsNullOrWhiteSpace(query?.SearchTerm)
-            ? null
-            : query.SearchTerm.Trim();
-        var sortOrder = query is not null && Enum.IsDefined(query.SortOrder)
-            ? query.SortOrder
-            : CategorySortOrder.NameAscending;
-        var pageRequest = ListPagingPolicy.Normalize(query?.Page, query?.PageSize);
-
-        return new CategoryListCriteria(searchTerm, sortOrder, pageRequest);
+        return new CategoryListCriteria(
+            ListQueryPolicy.NormalizeSearchTerm(query?.SearchTerm),
+            ListQueryPolicy.NormalizeSortOrder(query?.SortOrder, CategorySortOrder.NameAscending),
+            ListPagingPolicy.Normalize(query?.Page, query?.PageSize));
     }
 
     private static ServiceError? ValidateAndNormalizeName(

@@ -36,11 +36,11 @@ public sealed class OrderQueryServiceTests : SqlServerDatabaseTestBase
         await using var dbContext = CreateDbContext();
         var service = TestServices.CreateOrderQueryService(dbContext);
 
-        var saleResult = AssertSuccess(await service.GetListAsync(new OrderListRequest
+        var saleResult = await service.GetListAsync(new OrderListRequest
         {
             Type = OrderType.Sale,
             Status = OrderStatus.Confirmed
-        }));
+        });
 
         Assert.Equal(OrderType.Sale, saleResult.Type);
         Assert.Equal(OrderStatus.Confirmed, saleResult.Status);
@@ -51,11 +51,11 @@ public sealed class OrderQueryServiceTests : SqlServerDatabaseTestBase
         Assert.Equal(32, sale.OrderNumber.Length);
         Assert.Equal(32.25m, sale.TotalAmount);
 
-        var purchaseResult = AssertSuccess(await service.GetListAsync(new OrderListRequest
+        var purchaseResult = await service.GetListAsync(new OrderListRequest
         {
             Type = OrderType.Purchase,
             Status = OrderStatus.Draft
-        }));
+        });
         var purchase = Assert.Single(purchaseResult.Items);
         Assert.Equal(purchaseId, purchase.Id);
         Assert.Equal(seed.SupplierCompanyName, purchase.PartyName);
@@ -80,36 +80,36 @@ public sealed class OrderQueryServiceTests : SqlServerDatabaseTestBase
         await using var dbContext = CreateDbContext();
         var service = TestServices.CreateOrderQueryService(dbContext);
 
-        var exact = AssertSuccess(await service.GetListAsync(new OrderListRequest { SearchTerm = "  PO-2026-00001  " }));
+        var exact = await service.GetListAsync(new OrderListRequest { SearchTerm = "  PO-2026-00001  " });
         Assert.Equal("PO-2026-00001", exact.SearchTerm);
         Assert.Equal(purchaseId, Assert.Single(exact.Items).Id);
 
-        var caseInsensitivePartial = AssertSuccess(await service.GetListAsync(new OrderListRequest { SearchTerm = "so-2026" }));
+        var caseInsensitivePartial = await service.GetListAsync(new OrderListRequest { SearchTerm = "so-2026" });
         Assert.Equal([secondSaleId, firstSaleId], caseInsensitivePartial.Items.Select(order => order.Id));
 
-        var withStatus = AssertSuccess(await service.GetListAsync(new OrderListRequest
+        var withStatus = await service.GetListAsync(new OrderListRequest
         {
             SearchTerm = "2026-0000",
             Status = OrderStatus.Draft
-        }));
+        });
         Assert.Equal([purchaseId, firstSaleId], withStatus.Items.Select(order => order.Id));
 
-        var paged = AssertSuccess(await service.GetListAsync(new OrderListRequest
+        var paged = await service.GetListAsync(new OrderListRequest
         {
             SearchTerm = "2026",
             SortOrder = OrderSortOrder.DateAscending,
             Page = 2,
             PageSize = 2
-        }));
+        });
         Assert.Equal(3, paged.TotalCount);
         Assert.Equal(2, paged.TotalPages);
         Assert.Equal(purchaseId, Assert.Single(paged.Items).Id);
 
-        var blank = AssertSuccess(await service.GetListAsync(new OrderListRequest { SearchTerm = "   " }));
+        var blank = await service.GetListAsync(new OrderListRequest { SearchTerm = "   " });
         Assert.Null(blank.SearchTerm);
         Assert.Equal(4, blank.TotalCount);
 
-        var none = AssertSuccess(await service.GetListAsync(new OrderListRequest { SearchTerm = "SO-2027" }));
+        var none = await service.GetListAsync(new OrderListRequest { SearchTerm = "SO-2027" });
         Assert.Empty(none.Items);
         Assert.Equal(0, none.TotalCount);
         Assert.Empty(dbContext.ChangeTracker.Entries());
@@ -141,23 +141,23 @@ public sealed class OrderQueryServiceTests : SqlServerDatabaseTestBase
         await using var dbContext = CreateDbContext();
         var service = TestServices.CreateOrderQueryService(dbContext);
 
-        var descending = AssertSuccess(await service.GetListAsync(new OrderListRequest
+        var descending = await service.GetListAsync(new OrderListRequest
         {
             Page = 1,
             PageSize = 2
-        }));
+        });
 
         Assert.Equal(OrderSortOrder.DateDescending, descending.SortOrder);
         Assert.Equal(3, descending.TotalCount);
         Assert.Equal(2, descending.TotalPages);
         Assert.Equal([secondTiedId, firstTiedId], descending.Items.Select(order => order.Id));
 
-        var ascendingSecondPage = AssertSuccess(await service.GetListAsync(new OrderListRequest
+        var ascendingSecondPage = await service.GetListAsync(new OrderListRequest
         {
             SortOrder = OrderSortOrder.DateAscending,
             Page = 2,
             PageSize = 2
-        }));
+        });
 
         Assert.Equal(OrderSortOrder.DateAscending, ascendingSecondPage.SortOrder);
         Assert.Equal(2, ascendingSecondPage.Page);
@@ -166,7 +166,7 @@ public sealed class OrderQueryServiceTests : SqlServerDatabaseTestBase
         {
             SortOrder = OrderSortOrder.DateAscending,
             PageSize = 1
-        })).Value!.Items.Single().Id);
+        })).Items.Single().Id);
         Assert.Empty(dbContext.ChangeTracker.Entries());
     }
 
@@ -190,14 +190,14 @@ public sealed class OrderQueryServiceTests : SqlServerDatabaseTestBase
         await using var dbContext = CreateDbContext();
         var service = TestServices.CreateOrderQueryService(dbContext);
 
-        var normalized = AssertSuccess(await service.GetListAsync(new OrderListRequest
+        var normalized = await service.GetListAsync(new OrderListRequest
         {
             Type = (OrderType)int.MaxValue,
             Status = (OrderStatus)int.MaxValue,
             SortOrder = (OrderSortOrder)int.MaxValue,
             Page = int.MaxValue,
             PageSize = int.MaxValue
-        }));
+        });
 
         Assert.Null(normalized.Type);
         Assert.Null(normalized.Status);
@@ -206,13 +206,13 @@ public sealed class OrderQueryServiceTests : SqlServerDatabaseTestBase
         Assert.Equal(100, normalized.PageSize);
         Assert.Equal([newerId, olderId], normalized.Items.Select(order => order.Id));
 
-        var empty = AssertSuccess(await service.GetListAsync(new OrderListRequest
+        var empty = await service.GetListAsync(new OrderListRequest
         {
             Type = OrderType.Purchase,
             Status = OrderStatus.Cancelled,
             Page = -1,
             PageSize = 0
-        }));
+        });
 
         Assert.Equal(OrderType.Purchase, empty.Type);
         Assert.Equal(OrderStatus.Cancelled, empty.Status);
@@ -347,7 +347,7 @@ public sealed class OrderQueryServiceTests : SqlServerDatabaseTestBase
 
         await using var dbContext = CreateDbContext();
         var service = TestServices.CreateOrderQueryService(dbContext);
-        var listed = Assert.Single(AssertSuccess(await service.GetListAsync()).Items);
+        var listed = Assert.Single((await service.GetListAsync()).Items);
         var detail = AssertSuccess(await service.GetByIdAsync(orderId));
         var editModel = AssertSuccess(await service.GetDraftForEditAsync(orderId));
 
@@ -358,6 +358,36 @@ public sealed class OrderQueryServiceTests : SqlServerDatabaseTestBase
                 Assert.Equal(TimeSpan.Zero, orderDate.Offset);
                 Assert.Equal(lastTickOfDay.Ticks, orderDate.Ticks);
             });
+    }
+
+    [Fact]
+    public async Task GetDraftFormOptionsAsync_ReturnsSortedUnpagedProjectionsWithoutTracking()
+    {
+        await using (var seedContext = CreateDbContext())
+        {
+            var category = NewCategory("Options");
+            seedContext.AddRange(
+                NewCustomer("Beta", email: "private@example.com", phone: "+90 555 100 0000", address: "Private address"),
+                NewCustomer("Alpha"),
+                NewSupplier("Beta Supply", email: "private@example.com", phone: "+90 555 100 0000", address: "Private address"),
+                NewSupplier("Alpha Supply"),
+                NewProduct(category, name: "Beta", sku: "SKU-B"),
+                NewProduct(category, name: "Alpha", sku: "SKU-2"),
+                NewProduct(category, name: "Alpha", sku: "SKU-1"));
+            await seedContext.SaveChangesAsync();
+        }
+
+        await using var dbContext = CreateDbContext();
+        var options = await TestServices.CreateOrderQueryService(dbContext).GetDraftFormOptionsAsync();
+
+        Assert.Equal(["Alpha", "Beta"], options.Customers.Select(option => option.Name));
+        Assert.Equal(["Alpha Supply", "Beta Supply"], options.Suppliers.Select(option => option.CompanyName));
+        Assert.Equal(["Alpha", "Alpha", "Beta"], options.Products.Select(option => option.Name));
+        Assert.Equal(["SKU-1", "SKU-2", "SKU-B"], options.Products.Select(option => option.Sku));
+        Assert.All(options.Customers, option => Assert.True(option.Id > 0));
+        Assert.All(options.Suppliers, option => Assert.True(option.Id > 0));
+        Assert.All(options.Products, option => Assert.True(option.Id > 0));
+        Assert.Empty(dbContext.ChangeTracker.Entries());
     }
 
     [Fact]
@@ -380,7 +410,7 @@ public sealed class OrderQueryServiceTests : SqlServerDatabaseTestBase
         await using (var queryContext = CreateDbContext())
         {
             var service = TestServices.CreateOrderQueryService(queryContext);
-            Assert.True((await service.GetListAsync()).IsSuccess);
+            Assert.NotEmpty((await service.GetListAsync()).Items);
             Assert.True((await service.GetByIdAsync(confirmedId)).IsSuccess);
             Assert.True((await service.GetDraftForEditAsync(draftId)).IsSuccess);
             Assert.Empty(queryContext.ChangeTracker.Entries());
