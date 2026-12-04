@@ -16,7 +16,7 @@ namespace StockFlow.Tests.Services;
 /// <summary>
 /// Ön kontrol geçtikten sonra, kayıttan hemen önce başka bir bağlamın çakışan satırı yazdığı yarışlar (AC-13).
 /// </summary>
-public sealed class ConstraintViolationRaceTests : SqlServerDatabaseTestBase
+public sealed partial class ConstraintViolationRaceTests : SqlServerDatabaseTestBase
 {
     private const string RacingSku = "RACE-SKU";
 

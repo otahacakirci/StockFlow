@@ -50,6 +50,19 @@ internal sealed class OrderDraftValidator(
         return ValidateAsync(input, draft, cancellationToken);
     }
 
+    /// <summary>
+    /// Biçimi doğrulanmış isteğin artık bulunamayan taraf ve kalem ürünlerini ön kontrolle aynı hatalarla döner; hepsi
+    /// varsa boş liste döner. Ön kontrolden sonra, kayıttan önce silinen başvurunun ürettiği kısıt yarışını rollback
+    /// sonrasında tipli sonuca çevirmek için kullanılır (DEC-013, NFR-ERR-05).
+    /// </summary>
+    public async Task<IReadOnlyList<ServiceError>> FindMissingReferencesAsync(
+        OrderDraftRequest input,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(input);
+        return (await ResolveReferencesAsync(input, cancellationToken)).Errors;
+    }
+
     private async Task<ServiceResult<ValidatedOrderDraft>> ValidateAsync(
         OrderDraftRequest? input,
         Order? draft,
@@ -62,28 +75,7 @@ internal sealed class OrderDraftValidator(
         }
 
         var request = input!;
-        var referenceErrors = new List<ServiceError>();
-        var party = await FindPartyAsync(request, cancellationToken);
-        if (party is null)
-        {
-            referenceErrors.Add(PartyNotFound(request));
-        }
-
-        var productIds = request.Items.Select(item => item.ProductId).ToList();
-        var foundProducts = (await products.FindManyAsync(productIds, cancellationToken))
-            .ToDictionary(product => product.Id);
-        for (var index = 0; index < productIds.Count; index++)
-        {
-            if (!foundProducts.ContainsKey(productIds[index]))
-            {
-                referenceErrors.Add(Error(
-                    ServiceErrorCategory.NotFound,
-                    ProductServiceErrorCodes.ProductNotFound,
-                    $"{index + 1}. sipariş kalemine ait ürün bulunamadı.",
-                    ItemField(index, nameof(OrderItemRequest.ProductId))));
-            }
-        }
-
+        var (party, foundProducts, referenceErrors) = await ResolveReferencesAsync(request, cancellationToken);
         if (referenceErrors.Count > 0)
         {
             return ServiceResult<ValidatedOrderDraft>.Failure(referenceErrors);
@@ -110,6 +102,36 @@ internal sealed class OrderDraftValidator(
                 nameof(OrderDraftRequest.Items))),
             _ => ServiceResult<ValidatedOrderDraft>.Success(new ValidatedOrderDraft(party!, lines))
         };
+    }
+
+    // Biçimi geçerli isteğin taraf ve ürün kayıtlarını okur; bulunamayan bütün başvuruları birlikte raporlar (NFR-ERR-06).
+    private async Task<ResolvedReferences> ResolveReferencesAsync(
+        OrderDraftRequest request,
+        CancellationToken cancellationToken)
+    {
+        var errors = new List<ServiceError>();
+        var party = await FindPartyAsync(request, cancellationToken);
+        if (party is null)
+        {
+            errors.Add(PartyNotFound(request));
+        }
+
+        var productIds = request.Items.Select(item => item.ProductId).ToList();
+        var foundProducts = (await products.FindManyAsync(productIds, cancellationToken))
+            .ToDictionary(product => product.Id);
+        for (var index = 0; index < productIds.Count; index++)
+        {
+            if (!foundProducts.ContainsKey(productIds[index]))
+            {
+                errors.Add(Error(
+                    ServiceErrorCategory.NotFound,
+                    ProductServiceErrorCodes.ProductNotFound,
+                    $"{index + 1}. sipariş kalemine ait ürün bulunamadı.",
+                    ItemField(index, nameof(OrderItemRequest.ProductId))));
+            }
+        }
+
+        return new ResolvedReferences(party, foundProducts, errors);
     }
 
     // Veritabanına gitmeden belirlenebilen bütün alan hatalarını birlikte toplar (NFR-ERR-06).
@@ -243,6 +265,11 @@ internal sealed class OrderDraftValidator(
     {
         return new ServiceError(category, code, message, field);
     }
+
+    private sealed record ResolvedReferences(
+        OrderParty? Party,
+        IReadOnlyDictionary<int, Product> Products,
+        IReadOnlyList<ServiceError> Errors);
 }
 
 /// <summary>Doğrulanmış Draft girdisi: izlenen tarafla kurulmuş <see cref="OrderParty"/> ve istek sırasıyla satırlar.</summary>

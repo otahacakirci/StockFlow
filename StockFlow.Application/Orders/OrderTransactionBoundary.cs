@@ -8,8 +8,9 @@ namespace StockFlow.Application.Orders;
 /// <summary>
 /// Sipariş yazımlarının transaction sınırı. Draft mutasyonlarında siparişi güncelleme kilidiyle okur ve var/Draft
 /// olduğunu kilit altında doğrular (BR-CONC-05); beklenen hatada rollback, başarıda tek kayıt + commit yapar. Satır
-/// sürümü uyuşmazlığı ve deadlock kurbanı <see cref="ServiceErrorCategory.Conflict"/>'e (BR-CONC-06), diğer hatalar
-/// rollback ve tracker temizliğinden sonra yeniden fırlatmaya eşlenir. Generic unit of work değildir (DEC-007).
+/// sürümü uyuşmazlığı ve deadlock kurbanı <see cref="ServiceErrorCategory.Conflict"/>'e (BR-CONC-06), çağıranın beklediği
+/// kısıt yarışı (<see cref="ExpectedConstraintRace"/>) ön kontrolle aynı tipli hataya (DEC-013), diğer hatalar rollback ve
+/// tracker temizliğinden sonra yeniden fırlatmaya eşlenir. Generic unit of work değildir (DEC-007).
 /// </summary>
 internal sealed class OrderTransactionBoundary(
     IOrderRepository orders,
@@ -18,13 +19,15 @@ internal sealed class OrderTransactionBoundary(
 {
     /// <summary>
     /// Siparişi kilitleyip Draft ise <paramref name="work"/>'ü çalıştırır. İş hata listesi dönerse rollback edilir;
-    /// boş liste dönerse izlenen bütün değişiklikler tek <c>SaveChangesAsync</c> ile yazılıp commit edilir.
+    /// boş liste dönerse izlenen bütün değişiklikler tek <c>SaveChangesAsync</c> ile yazılıp commit edilir. Kayıt
+    /// <paramref name="expectedRace"/> kısıtlarından birini ihlal ederse rollback edilir ve çözümleyicinin hataları döner.
     /// </summary>
     public async Task<LockedDraftOutcome> ExecuteOnLockedDraftAsync(
         int orderId,
         string operation,
         Func<Order, Task<IReadOnlyList<ServiceError>>> work,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        ExpectedConstraintRace? expectedRace = null)
     {
         await using var transaction = await transactions.BeginAsync(cancellationToken);
 
@@ -78,6 +81,20 @@ internal sealed class OrderTransactionBoundary(
                 operation);
             return new LockedDraftOutcome(null, [OrderServiceErrors.ConcurrencyConflict()]);
         }
+        catch (Exception exception) when (FindExpectedConstraint(exception, expectedRace) is { } constraint)
+        {
+            await RollbackQuietlyAsync(transaction, orderId);
+            orders.DiscardChanges();
+            var errors = await ResolveRaceErrorsAsync(expectedRace!, cancellationToken);
+            if (errors.Count == 0)
+            {
+                logger.LogError(exception, "Order {OrderId} operation {Operation} failed.", orderId, operation);
+                throw;
+            }
+
+            LogLostRace(exception, orderId, operation, constraint, errors);
+            return new LockedDraftOutcome(null, errors);
+        }
         catch (Exception exception)
         {
             await RollbackQuietlyAsync(transaction, orderId);
@@ -89,9 +106,15 @@ internal sealed class OrderTransactionBoundary(
 
     /// <summary>
     /// <paramref name="work"/>'ü açık transaction içinde çalıştırıp commit eder (ör. DEC-016 sipariş numarası sayacı ve
-    /// yeni Draft). Herhangi bir hatada rollback eder, tracker'ı temizler ve hatayı yeniden fırlatır.
+    /// yeni Draft). Kayıt <paramref name="expectedRace"/> kısıtlarından birini ihlal ederse rollback edilir ve
+    /// çözümleyicinin hataları başarısız sonuç olarak döner. Diğer hatalarda rollback eder, tracker'ı temizler ve hatayı
+    /// yeniden fırlatır.
     /// </summary>
-    public async Task<T> ExecuteAsync<T>(Func<Task<T>> work, CancellationToken cancellationToken)
+    public async Task<ServiceResult<T>> ExecuteAsync<T>(
+        string operation,
+        Func<Task<T>> work,
+        CancellationToken cancellationToken,
+        ExpectedConstraintRace? expectedRace = null)
     {
         await using var transaction = await transactions.BeginAsync(cancellationToken);
 
@@ -99,13 +122,77 @@ internal sealed class OrderTransactionBoundary(
         {
             var result = await work();
             await transaction.CommitAsync(cancellationToken);
-            return result;
+            return ServiceResult<T>.Success(result);
         }
-        catch
+        catch (OperationCanceledException)
         {
             await RollbackQuietlyAsync(transaction, orderId: 0);
             orders.DiscardChanges();
             throw;
+        }
+        catch (Exception exception) when (FindExpectedConstraint(exception, expectedRace) is { } constraint)
+        {
+            await RollbackQuietlyAsync(transaction, orderId: 0);
+            orders.DiscardChanges();
+            var errors = await ResolveRaceErrorsAsync(expectedRace!, cancellationToken);
+            if (errors.Count == 0)
+            {
+                logger.LogError(exception, "Order operation {Operation} failed.", operation);
+                throw;
+            }
+
+            LogLostRace(exception, orderId: null, operation, constraint, errors);
+            return ServiceResult<T>.Failure(errors);
+        }
+        catch (Exception exception)
+        {
+            await RollbackQuietlyAsync(transaction, orderId: 0);
+            logger.LogError(exception, "Order operation {Operation} failed.", operation);
+            orders.DiscardChanges();
+            throw;
+        }
+    }
+
+    private PersistenceConstraint? FindExpectedConstraint(Exception exception, ExpectedConstraintRace? expectedRace)
+    {
+        return expectedRace is not null
+            && orders.FindViolatedConstraint(exception) is { } constraint
+            && expectedRace.Constraints.Contains(constraint)
+                ? constraint
+                : null;
+    }
+
+    // Çözümleyici rollback sonrasında güncel veriyi okur; okuduğu kayıtlar sonraki kayda taşınmasın diye bırakılır.
+    private async Task<IReadOnlyList<ServiceError>> ResolveRaceErrorsAsync(
+        ExpectedConstraintRace expectedRace,
+        CancellationToken cancellationToken)
+    {
+        try
+        {
+            return await expectedRace.ResolveErrorsAsync(cancellationToken);
+        }
+        finally
+        {
+            orders.DiscardChanges();
+        }
+    }
+
+    private void LogLostRace(
+        Exception exception,
+        int? orderId,
+        string operation,
+        PersistenceConstraint constraint,
+        IReadOnlyList<ServiceError> errors)
+    {
+        foreach (var error in errors)
+        {
+            logger.LogWarning(
+                exception,
+                "Order {OrderId} operation {Operation} rejected with error code {ErrorCode} because constraint {Constraint} was violated after the pre-check.",
+                orderId,
+                operation,
+                error.Code,
+                constraint);
         }
     }
 
