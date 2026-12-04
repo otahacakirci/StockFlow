@@ -1,8 +1,11 @@
+using System.Collections.Concurrent;
 using System.Net;
+using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Logging;
 using StockFlow.Application.Dashboard;
 using StockFlow.Domain.Entities;
 using StockFlow.Infrastructure.Data;
@@ -276,10 +279,12 @@ public sealed class MvcAcceptanceTests : MvcIntegrationTestBase
     }
 
     [Fact]
-    public async Task ProductionException_ReturnsSafeErrorWithoutTechnicalDetails()
+    public async Task ProductionException_ReturnsSafeErrorWithoutTechnicalDetailsAndLogsThem()
     {
+        var errors = new ErrorLog();
         using var throwingFactory = Factory.WithWebHostBuilder(builder =>
         {
+            builder.ConfigureLogging(logging => logging.AddProvider(errors));
             builder.ConfigureTestServices(services =>
             {
                 services.RemoveAll<IDashboardService>();
@@ -300,6 +305,69 @@ public sealed class MvcAcceptanceTests : MvcIntegrationTestBase
         Assert.Contains("Beklenmeyen bir sorun oluştu", html, StringComparison.Ordinal);
         Assert.DoesNotContain(TechnicalFailureMarker, html, StringComparison.Ordinal);
         Assert.DoesNotContain("System.InvalidOperationException", html, StringComparison.Ordinal);
+        // Teknik ayrıntı yalnız logdadır (AC-09).
+        Assert.Contains(errors.Exceptions, exception => exception.Message == TechnicalFailureMarker);
+    }
+
+    [Theory]
+    [InlineData("StartDate=2026-09-03&EndDate=2026-09-01", "Başlangıç tarihi bitiş tarihinden sonra olamaz.", "StartDate", "2026-09-03")]
+    [InlineData("ProductId=9&StartDate=gecersiz", "Filtreler doğrulanamadı", "ProductId", "9")]
+    public async Task StockMovementFilters_WhenRejected_Return400KeepingInput(
+        string query,
+        string message,
+        string field,
+        string value)
+    {
+        using var client = await CreateEmployeeClientAsync();
+
+        var response = await MvcTestClient.ReadAsync(client, $"/StockMovements?{query}");
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.Status);
+        Assert.Contains(message, response.Html, StringComparison.Ordinal);
+        Assert.Equal(value, MvcTestClient.ExtractInputValue(response.Html, field));
+    }
+
+    [Fact]
+    public async Task ListQueries_FilterTogetherAndNormalizeInvalidPagingAndSorting()
+    {
+        using var client = await CreateAdminClientAsync();
+        var seededData = await SeedComplexListDataAsync();
+        var filters = $"SearchTerm=Kalem&CategoryId={seededData.CategoryId}&LowStockOnly=true";
+
+        var searched = await MvcTestClient.ReadAsync(client, "/Products?SearchTerm=Kalem%2007&Page=0&PageSize=-5");
+        var clamped = await MvcTestClient.ReadAsync(client, $"/Products?{filters}&SortOrder=999&Page=99&PageSize=10");
+        var capped = await MvcTestClient.ReadAsync(client, $"/Products?{filters}&PageSize=1000");
+
+        Assert.All(new[] { searched, clamped, capped }, response => Assert.Equal(HttpStatusCode.OK, response.Status));
+        Assert.Contains("1 kayıt", searched.Html, StringComparison.Ordinal);
+        Assert.Contains("MVC-SKU-07", searched.Html, StringComparison.Ordinal);
+        Assert.DoesNotContain("MVC-SKU-08", searched.Html, StringComparison.Ordinal);
+        Assert.Contains("Sayfa <strong>2</strong> / 2", clamped.Html, StringComparison.Ordinal);
+        Assert.Matches("<option value=\"100\" selected[^>]*>100</option>", capped.Html);
+    }
+
+    [Fact]
+    public async Task Dashboard_ShowsLowStockCountAndOnlyConfirmedSaleTotalInTurkishLira()
+    {
+        var category = NewCategory("Dashboard kategorisi");
+        var product = NewProduct(category, sku: "DASH-1", price: 1000m, stockQuantity: 10, minimumStockQuantity: 2);
+        var low = NewProduct(category, sku: "DASH-2", price: 5m, stockQuantity: 1, minimumStockQuantity: 1);
+        var customer = NewCustomer("Dashboard müşterisi");
+        await SaveAsync(
+            category,
+            product,
+            low,
+            NewSaleDraft(customer, (product, 2)).Confirmed(),
+            NewSaleDraft(customer, (product, 3)),
+            NewSaleDraft(customer, (product, 4)).Cancelled(),
+            NewPurchaseDraft(NewSupplier("Dashboard tedarikçisi"), (product, 1)).Confirmed());
+        using var client = await CreateEmployeeClientAsync();
+
+        var html = (await MvcTestClient.ReadAsync(client, "/")).Html;
+
+        Assert.Matches(@"Düşük stok</p>\s*<p class=""metric-card__value"">1</p>", html);
+        Assert.Matches(@"Onaylı satış toplamı</p>\s*<p [^>]*>₺2\.000,00</p>", html);
+        Assert.Matches("datetime=\"[^\"]+Z\"", html);
     }
 
     [Fact]
@@ -474,6 +542,37 @@ public sealed class MvcAcceptanceTests : MvcIntegrationTestBase
         int CategoryId,
         int MovementProductId,
         int MovementOrderId);
+
+    private sealed class ErrorLog : ILoggerProvider, ILogger
+    {
+        private readonly ConcurrentQueue<Exception> exceptions = new();
+
+        public IEnumerable<Exception> Exceptions => exceptions;
+
+        public ILogger CreateLogger(string categoryName) => this;
+
+        public IDisposable? BeginScope<TState>(TState state)
+            where TState : notnull => null;
+
+        public bool IsEnabled(LogLevel logLevel) => logLevel >= LogLevel.Error;
+
+        public void Log<TState>(
+            LogLevel logLevel,
+            EventId eventId,
+            TState state,
+            Exception? exception,
+            Func<TState, Exception?, string> formatter)
+        {
+            if (IsEnabled(logLevel) && exception is not null)
+            {
+                exceptions.Enqueue(exception);
+            }
+        }
+
+        public void Dispose()
+        {
+        }
+    }
 
     private sealed class ThrowingDashboardService : IDashboardService
     {

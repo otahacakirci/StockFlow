@@ -129,14 +129,6 @@ public sealed partial class MvcSharedViewTests : MvcIntegrationTestBase
     [GeneratedRegex("<a [^>]*class=\"nav-link app-nav-link[^>]*>")]
     private static partial Regex NavigationLinkRegex();
 
-    private async Task<HttpClient> CreateAdminClientAsync()
-    {
-        var client = CreateClient();
-        using var response = await MvcTestClient.LoginAsync(client, StockFlowWebApplicationFactory.AdminEmail);
-        Assert.Equal(HttpStatusCode.Redirect, response.StatusCode);
-        return client;
-    }
-
     private static async Task<string> GetHtmlAsync(
         HttpClient client,
         string path,

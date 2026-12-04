@@ -232,14 +232,6 @@ public sealed class MvcFormRejectionTests : MvcIntegrationTestBase
         return ("Input.RowVersion", MvcTestClient.ExtractInputValue(page, "Input.RowVersion"));
     }
 
-    private async Task<HttpClient> CreateAdminClientAsync()
-    {
-        var client = CreateClient();
-        using var login = await MvcTestClient.LoginAsync(client, StockFlowWebApplicationFactory.AdminEmail);
-        Assert.Equal(HttpStatusCode.Redirect, login.StatusCode);
-        return client;
-    }
-
     private static async Task<(HttpStatusCode Status, string Html)> PostAsync(
         HttpClient client,
         string path,

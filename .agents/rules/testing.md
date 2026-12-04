@@ -21,14 +21,21 @@ description: "xUnit test kuralları: Testcontainers SQL Server üzerinde izole t
 | Saf hesap/politika | DB'siz birim testi (`Services/Common/*`) |
 | ViewModel doğrulaması | `ViewModels/<Domain>/*InputModelTests` |
 | Ortak sonuç → HTTP eşlemesi | `Controllers/AppControllerBaseTests` (DB'siz); controller testlerinde ortak eşlemeyi yeniden kanıtlama |
-| Controller'a özgü akış, yetki öznitelikleri | `Controllers/*ControllerTests` (stub Service) |
-| Gerçek pipeline davranışı (auth, antiforgery, routing, 404/500) | `Integration/MvcAcceptanceTests` + `StockFlowWebApplicationFactory` |
+| Yeni controller eylemi, rol veya antiforgery | `Controllers/ControllerAccessMatrix` satırı; `ControllerSecurityTests` (öznitelik) ve `Integration/MvcAuthorizationTests` (gerçek pipeline) aynı tabloyu kullanır. İptal belirteci iletimi ve exception yayılımını `ControllerServiceCallTests` tablodan tarar |
+| Ortak tabanda olmayan, HTTP'den üretilemeyen controller dalı (sonuç → görünüm) | `Controllers/ControllerFailureMappingTests` (DB'siz, parametrik, `ServiceStub`) |
+| Kullanıcı akışı (oluştur/düzenle/sil, sipariş yaşam döngüsü, bildirim, dönüş URL'si) | `Integration/MvcRecordLifecycleTests`, `Integration/MvcOrderLifecycleTests` |
+| Diğer pipeline davranışı (login/logout, 404/500, arama/filtre, dashboard) | `Integration/MvcAcceptanceTests` + `StockFlowWebApplicationFactory` |
 | Form reddi (400, korunan girdi ve seçim listeleri) | `Integration/MvcFormRejectionTests` (gerçek HTTP; yeni kayıt formu buraya eklenir) |
 | Ortak görünüm bileşeni (404, sayfalama, aktif menü, enum etiketi) | `Integration/MvcSharedViewTests` (gerçek Razor çıktısı); etiket eşlemesi `ViewModels/<Domain>/*DisplayTests` (DB'siz) |
 | Seed davranışı | `Data/*SeederTests` |
 | Proje bağımlılık yönü, yeni proje, port veya namespace | `Architecture/ArchitectureTests` (NetArchTest, DB'siz); yeni proje/namespace kuralları ve seçim korumalarını aynı değişiklikte güncelle |
 
-Ağırlığı Service ve gerçek HTTP entegrasyon testlerine ver; yalnızca stub etkileşimini doğrulayan kırılgan controller testlerini çoğaltma.
+Ağırlığı Domain, Service (eşzamanlılık dahil) ve gerçek HTTP entegrasyon testlerine ver.
+
+## Controller ve entegrasyon testleri
+- Controller başına test sınıfı veya elle yazılmış `Stub*Service` ekleme; yalnız çağrı, eşleme veya yönlendirme etkileşimini doğrulayan test yazma. HTTP'den üretilebilen davranış `Integration` testidir.
+- `Integration` testleri `MvcIntegrationTestBase` (`CreateAdminClientAsync` / `CreateEmployeeClientAsync`, `QueryAsync`, `SaveAsync`) ve `MvcTestClient` (`ReadAsync`, `SubmitAsync`, `PostWithTokenAsync`) yardımcılarını kullanır; kopya yardımcı yazma.
+- Her test vakası kendi veritabanını ve hostunu açar: aynı kurulumu paylaşan uç taramaları vaka başına değil tek testte döngüyle yapılır.
 
 ## Fixture'lar ([DEC-018](../../docs/DECISIONS.md))
 - Entity'ler yalnız Domain factory ve davranışlarıyla kurulur: `Infrastructure/TestEntities` (`NewProduct`, `NewSaleDraft`, `WithStatus`, `NewDraftWithSnapshots`, `SetPrice`…). Stoklu ürün açılış hareketi taşır, Confirmed sipariş stok ve hareket üretir; beklentileri buna göre kur (ör. sipariş hareketlerini `OrderId != null` ile ayır).
@@ -39,7 +46,7 @@ Ağırlığı Service ve gerçek HTTP entegrasyon testlerine ver; yalnızca stub
 ## Zorunlu kapsam (DESIGN §9, NFR-TEST-02, NFR-TEST-04)
 - Sipariş/stok davranışını değiştiren her iş AC-01…AC-05, AC-11/AC-12 ve AC-14 senaryolarından etkilenenleri test eder; stok değiştiren akışın testleri `Infrastructure/StockLedgerAssertions` ile her ürün için net hareket = stok değişmezini de doğrular.
 - Başarısızlık testleri yalnızca sonucu değil **kalıcı durumu** doğrular: yeni bir `DbContext` ile sipariş durumu, ürün stokları ve `StockMovement` sayısının değişmediğini kanıtla.
-- Rol değişikliğinde hem öznitelik/policy testi hem gerçek pipeline testi (AC-06).
+- Rol değişikliğinde hem öznitelik/policy testi hem gerçek pipeline testi (AC-06); `ControllerAccessMatrix` satırı ikisini de besler. Admin eylemi gösteren yeni ekran `MvcAuthorizationTests` görünürlük listesine eklenir.
 - Hata sonucu testlerinde kategori ve kararlı hata kodu doğrulanır; mesaj metnine bağlanma.
 - Namespace veya assembly tarayan testler seçtikleri tip kümesinin boş olmadığını doğrular; aksi hâlde taşınan namespace testi sessizce geçirir (`ArchitectureTests`, `ViewModelTimestampTypeTests`).
 
