@@ -105,6 +105,7 @@ Kayıtlar hafif **ADR (Architecture Decision Record)** formatındadır; bu dosya
 - **Durum:** Onaylandı
 - **İlgili DESIGN:** §2.3 Faz 1, §7.1 (BR-ATOM-01…06), §7.2 (BR-CONC-01…06), §8.2 (NFR-ERR-01, NFR-ERR-04), AC-11, AC-12, §10.2
 - **Uygulama notu (2026-12-02, #104):** RowVersion, sıralı kilit ve `Conflict` eşlemesi uygulandı. Kilit ipuçlu sorgular Faz 2'deki Infrastructure ayrımına kadar `StockFlow/Data/SqlServerConcurrency.cs` içindedir. Kullanıcı kararıyla düzenleme ve onay formları bu adımda `RowVersion` taşımaz; formlar arası "son yazan kazanır" sınırı DESIGN §10.2'de bilinen sınır olarak duruyor ve ayrı işe bırakıldı.
+- **Netleştirme (2026-12-04):** Kullanıcı formlar arası sınırı kabul etmek yerine çözmeye karar verdi; kapsam, faz ve çakışma davranışı [DEC-019](#dec-019--form-düzeyi-iyimser-eşzamanlılık-rowversion-tokenı)'dadır. Bu kayıttaki kilit ve `Conflict` kararları değişmez.
 - **Uygulama notu (2026-12-03, #113):** Kilit, transaction ve çakışma eşlemesi `StockFlow.Application/Orders/OrderTransactionBoundary.cs`'e taşındı; kilit sırası ve `Conflict` eşlemesi değişmedi. Kilit altında stok yeterliliği bağımsız planner yerine Domain'in değiştirmeyen sorgusuyla (`Order.FindConfirmationStockViolations`) denetlenir; `OrderStockConfirmationPlanner` kaldırıldı.
 - **Bağlam:** `OrderService.ConfirmDraftAsync` varsayılan `READ COMMITTED` ile stoğu okuyor, bellekte hesaplıyor ve mutlak değer olarak geri yazıyor. `Product` ve `Order` üzerinde concurrency token veya kilit yok. Aynı ürünü içeren eşzamanlı satış onayları kayıp güncellemeye (overselling), aynı taslağın eşzamanlı çift onayı çift stok düşüşüne ve çift harekete yol açabilir. Faz 3'teki transfer, düzeltme, iade ve maliyet güncellemesi de aynı oku-hesapla-yaz kalıbını kullanacak.
 - **Karar:**
@@ -282,3 +283,21 @@ Kayıtlar hafif **ADR (Architecture Decision Record)** formatındadır; bu dosya
   - *Yalnız exception, Service ön kontrolsüz* elendi: exception'ı `ServiceError`'a çevirmek için ek eşleme gerekir ve DEC-015'in çoklu alan hatası davranışı kaybolur.
   - *Fixture'lar için `internal set` + `InternalsVisibleTo`* elendi: kapsülleme testlerde delinir ve uygulamanın üretemeyeceği durumlar fixture'larda yaşamaya devam ederdi.
   - Bedel: aynı kural Service ön kontrolünde ve Domain korumasında iki kez ifade edilir; sınırlar (`MonetaryAmount`, uzunluk sabitleri) Domain'de tek kaynaktır ve Service bunlara başvurur. Sipariş toplamı ve onay stok yeterliliği için bu çift ifade #113'te Domain sorgularıyla kaldırıldı (uygulama notu).
+
+## DEC-019 · Form düzeyi iyimser eşzamanlılık: `RowVersion` token'ı
+- **Tarih:** 2026-12-04
+- **Durum:** Onaylandı
+- **İlgili DESIGN:** §2.3 Faz 1, §7.2 (BR-CONC-01, BR-CONC-06), §8.2 (NFR-ERR-04), §10.2
+- **Bağlam:** [DEC-008](#dec-008--stok-eşzamanlılığı-rowversion-ve-sıralı-pesimistik-kilit) `Product` ve `Order`'a `RowVersion` ekledi, ancak #104'te formlar bu token'ı taşımadı. Satır sürümü yalnız aynı istek içinde doğrulanıyor: iki kullanıcı aynı kaydı farklı zamanlarda açıp kaydederse son kaydeden ilkinin değişikliğini uyarısız eziyor; onay da sayfa açıldığından beri değişmiş kalemleri uyguluyor. Bu durum DESIGN §10.2'de bilinen sınırdı.
+- **Karar (kullanıcı seçimleri):**
+  - Sınır kabul edilmez, çözülür (#163). Kapsam: ürün düzenleme formu, Draft düzenleme formu ve Draft onay / iptal / silme sayfaları. Category, Customer ve Supplier `RowVersion` taşımadığı için kapsam dışıdır; şema değişmez.
+  - GET, kaydın `RowVersion`'ını forma koyar; POST bunu geri getirir ve Service beklenen sürümü `*Request` ile alır. Uyuşmazlık mevcut `Conflict` kategorisidir (`product.concurrency_conflict`, `order.concurrency_conflict`; MVC'de 409). Sipariş akışlarında kilit sırası (Order → Product) değişmez.
+  - Düzenleme formunda çakışma: "kayıt siz açtıktan sonra değişti" uyarısı; girilen değerler korunur, güncel değerler gösterilir ve token güncellenir; ikinci gönderim bilinçli olarak üzerine yazar. Eylem sayfası güncel sipariş verisiyle yeniden gösterilir; sipariş artık Draft değilse Details gösterilir.
+  - Faz: Faz 1'in tamamlayıcısıdır ve Faz 3 kapısı açılmadan kapanır. Faz 4'teki `ETag`/`If-Match` (#131) aynı token'ı kullanır. Ayrıntılı BR/AC maddeleri uygulayan PR'da eklenir (GATE-03).
+- **Gerekçe ve Alternatifler:**
+  - *Bilinen sınır olarak bırakmak* elendi: sessiz veri kaybı ve görülmeden onaylanan sipariş, stok bütünlüğü iddiasıyla çelişir.
+  - *Yalnız düzenleme formları* elendi: onay sayfası, kullanıcının görmediği kalemleri stoğa yansıtabilirdi.
+  - *Bütün kayıtlar (Category/Customer/Supplier dahil)* elendi: bu tablolar eşzamanlı stok etkisi taşımaz; migration ve ek token yükü değer üretmez.
+  - *Faz 4'te #131 ile birlikte* elendi: MVC'deki sınır API fazına kadar sürerdi; token biçimi yine de ortak kalır.
+  - *Çakışmada güncel veriyi yükleyip girdiyi atmak* elendi: kullanıcının emeğini kaybettirir ve mevcut `Conflict` kuralıyla (form girdileri korunur) çelişir.
+  - Bedel: ilgili InputModel'lerde gizli alan, Service isteklerinde beklenen sürüm ve ek ilişkisel/pipeline testleri.
