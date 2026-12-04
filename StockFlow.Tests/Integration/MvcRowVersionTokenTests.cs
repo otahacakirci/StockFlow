@@ -181,23 +181,9 @@ public sealed class MvcRowVersionTokenTests : MvcIntegrationTestBase
         return value.ToString(CultureInfo.InvariantCulture);
     }
 
-    private async Task<HttpClient> CreateAdminClientAsync()
-    {
-        var client = CreateClient();
-        using var login = await MvcTestClient.LoginAsync(client, StockFlowWebApplicationFactory.AdminEmail);
-        Assert.Equal(HttpStatusCode.Redirect, login.StatusCode);
-        return client;
-    }
-
     private Task<Product> ProductAsync(int productId)
     {
         return QueryAsync(dbContext => dbContext.Products.AsNoTracking().SingleAsync(product => product.Id == productId));
-    }
-
-    private async Task<T> QueryAsync<T>(Func<ApplicationDbContext, Task<T>> query)
-    {
-        await using var scope = Factory.Services.CreateAsyncScope();
-        return await query(scope.ServiceProvider.GetRequiredService<ApplicationDbContext>());
     }
 
     private Task<string> ProductVersionAsync(int productId)

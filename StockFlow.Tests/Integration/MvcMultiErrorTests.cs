@@ -79,14 +79,6 @@ public sealed class MvcMultiErrorTests : MvcIntegrationTestBase
             html);
     }
 
-    private async Task<HttpClient> CreateAdminClientAsync()
-    {
-        var client = CreateClient();
-        using var login = await MvcTestClient.LoginAsync(client, StockFlowWebApplicationFactory.AdminEmail);
-        Assert.Equal(HttpStatusCode.Redirect, login.StatusCode);
-        return client;
-    }
-
     private async Task<int> SeedShortSaleDraftAsync()
     {
         await using var scope = Factory.Services.CreateAsyncScope();
