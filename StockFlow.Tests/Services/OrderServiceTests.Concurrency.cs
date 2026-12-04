@@ -4,6 +4,7 @@ using StockFlow.Application.Common;
 using StockFlow.Application.Orders;
 using StockFlow.Domain.Entities;
 using StockFlow.Infrastructure.Data;
+using StockFlow.Tests.Infrastructure;
 
 namespace StockFlow.Tests.Services;
 
@@ -18,6 +19,8 @@ public sealed partial class OrderServiceTests
         var seed = await SeedAsync();
         var firstOrderId = await CreateDraftAsync(SaleInput(seed, (seed.FirstProductId, 7)));
         var secondOrderId = await CreateDraftAsync(SaleInput(seed, (seed.FirstProductId, 7)));
+        var firstAction = await OpenedActionAsync(firstOrderId);
+        var secondAction = await OpenedActionAsync(secondOrderId);
         var rendezvous = new SavingChangesRendezvous(participantCount: 2, RendezvousTimeout);
 
         ServiceResult<OrderMutationResult>[] results;
@@ -25,8 +28,8 @@ public sealed partial class OrderServiceTests
         await using (var secondContext = CreateDbContext(rendezvous.CreateInterceptor()))
         {
             results = await Task.WhenAll(
-                Task.Run(() => CreateService(firstContext).ConfirmDraftAsync(firstOrderId)),
-                Task.Run(() => CreateService(secondContext).ConfirmDraftAsync(secondOrderId)));
+                Task.Run(() => CreateService(firstContext).ConfirmDraftAsync(firstOrderId, firstAction)),
+                Task.Run(() => CreateService(secondContext).ConfirmDraftAsync(secondOrderId, secondAction)));
         }
 
         var winner = AssertSuccess(Assert.Single(results, result => result.IsSuccess));
@@ -56,6 +59,8 @@ public sealed partial class OrderServiceTests
             seed,
             (seed.FirstProductId, 4),
             (seed.SecondProductId, 2)));
+        // İki yönetici onay sayfasını aynı anda açmıştır: iki istek de aynı satır sürümünü taşır.
+        var action = await OpenedActionAsync(orderId);
         var rendezvous = new SavingChangesRendezvous(participantCount: 2, RendezvousTimeout);
 
         ServiceResult<OrderMutationResult>[] results;
@@ -63,8 +68,8 @@ public sealed partial class OrderServiceTests
         await using (var secondContext = CreateDbContext(rendezvous.CreateInterceptor()))
         {
             results = await Task.WhenAll(
-                Task.Run(() => CreateService(firstContext).ConfirmDraftAsync(orderId)),
-                Task.Run(() => CreateService(secondContext).ConfirmDraftAsync(orderId)));
+                Task.Run(() => CreateService(firstContext).ConfirmDraftAsync(orderId, action)),
+                Task.Run(() => CreateService(secondContext).ConfirmDraftAsync(orderId, action)));
         }
 
         Assert.Equal(OrderStatus.Confirmed, AssertSuccess(Assert.Single(results, result => result.IsSuccess)).Status);
@@ -95,6 +100,8 @@ public sealed partial class OrderServiceTests
             seed,
             (seed.SecondProductId, 1),
             (seed.FirstProductId, 2)));
+        var firstAction = await OpenedActionAsync(firstOrderId);
+        var secondAction = await OpenedActionAsync(secondOrderId);
         var rendezvous = new SavingChangesRendezvous(participantCount: 2, RendezvousTimeout);
 
         ServiceResult<OrderMutationResult>[] results;
@@ -102,8 +109,8 @@ public sealed partial class OrderServiceTests
         await using (var secondContext = CreateDbContext(rendezvous.CreateInterceptor()))
         {
             results = await Task.WhenAll(
-                Task.Run(() => CreateService(firstContext).ConfirmDraftAsync(firstOrderId)),
-                Task.Run(() => CreateService(secondContext).ConfirmDraftAsync(secondOrderId)));
+                Task.Run(() => CreateService(firstContext).ConfirmDraftAsync(firstOrderId, firstAction)),
+                Task.Run(() => CreateService(secondContext).ConfirmDraftAsync(secondOrderId, secondAction)));
         }
 
         // Artan Id sırasıyla kilitlendiği için deadlock (ve dolayısıyla Conflict) oluşmaz.
@@ -120,6 +127,7 @@ public sealed partial class OrderServiceTests
     {
         var seed = await SeedAsync();
         var orderId = await CreateDraftAsync(SaleInput(seed, (seed.FirstProductId, 3)));
+        var action = await OpenedActionAsync(orderId);
         var rendezvous = new SavingChangesRendezvous(participantCount: 2, RendezvousTimeout);
 
         ServiceResult<OrderMutationResult> confirmResult;
@@ -127,8 +135,8 @@ public sealed partial class OrderServiceTests
         await using (var confirmContext = CreateDbContext(rendezvous.CreateInterceptor()))
         await using (var cancelContext = CreateDbContext(rendezvous.CreateInterceptor()))
         {
-            var confirmTask = Task.Run(() => CreateService(confirmContext).ConfirmDraftAsync(orderId));
-            var cancelTask = Task.Run(() => CreateService(cancelContext).CancelDraftAsync(orderId));
+            var confirmTask = Task.Run(() => CreateService(confirmContext).ConfirmDraftAsync(orderId, action));
+            var cancelTask = Task.Run(() => CreateService(cancelContext).CancelDraftAsync(orderId, action));
             await Task.WhenAll(confirmTask, cancelTask);
             confirmResult = await confirmTask;
             cancelResult = await cancelTask;
@@ -159,10 +167,13 @@ public sealed partial class OrderServiceTests
     }
 
     [Fact]
-    public async Task UpdateDraftAndConfirm_WhenRunConcurrently_MovementsMatchPersistedItems()
+    public async Task UpdateDraftAndConfirm_WhenRunConcurrently_ConfirmNeverAppliesItemsItDidNotSee()
     {
         var seed = await SeedAsync();
         var orderId = await CreateDraftAsync(SaleInput(seed, (seed.FirstProductId, 2)));
+        // Düzenleme formu ve onay sayfası aynı sürümle açılmıştır (DEC-019).
+        var action = await OpenedActionAsync(orderId);
+        var edit = await OpenedEditAsync(orderId, SaleInput(seed, (seed.ThirdProductId, 3), (seed.SecondProductId, 1)));
         var rendezvous = new SavingChangesRendezvous(participantCount: 2, RendezvousTimeout);
 
         ServiceResult<OrderMutationResult> confirmResult;
@@ -170,27 +181,26 @@ public sealed partial class OrderServiceTests
         await using (var confirmContext = CreateDbContext(rendezvous.CreateInterceptor()))
         await using (var updateContext = CreateDbContext(rendezvous.CreateInterceptor()))
         {
-            var confirmTask = Task.Run(() => CreateService(confirmContext).ConfirmDraftAsync(orderId));
-            var updateTask = Task.Run(() => CreateService(updateContext).UpdateDraftAsync(
-                orderId,
-                SaleInput(seed, (seed.ThirdProductId, 3), (seed.SecondProductId, 1))));
+            var confirmTask = Task.Run(() => CreateService(confirmContext).ConfirmDraftAsync(orderId, action));
+            var updateTask = Task.Run(() => CreateService(updateContext).UpdateDraftAsync(orderId, edit));
             await Task.WhenAll(confirmTask, updateTask);
             confirmResult = await confirmTask;
             updateResult = await updateTask;
         }
 
-        // Güncelleme önce kilitlerse onay yeni kalemlerle yapılır; onay önce kilitlerse güncelleme terminal durum nedeniyle reddedilir.
-        Assert.Equal(OrderStatus.Confirmed, AssertSuccess(confirmResult).Status);
-        if (!updateResult.IsSuccess)
+        // Onay önce kilitlerse güncelleme terminal durumla reddedilir; güncelleme önce kilitlerse onay, görmediği
+        // kalemleri uygulamak yerine bayat sürümle Conflict alır ve sipariş yeni kalemleriyle Draft kalır.
+        Assert.NotEqual(confirmResult.IsSuccess, updateResult.IsSuccess);
+        if (confirmResult.IsSuccess)
         {
-            AssertFailure(
-                updateResult,
-                ServiceErrorCategory.BusinessRule,
-                OrderServiceErrorCodes.OrderNotDraft);
+            AssertFailure(updateResult, ServiceErrorCategory.BusinessRule, OrderServiceErrorCodes.OrderNotDraft);
+        }
+        else
+        {
+            AssertFailure(confirmResult, ServiceErrorCategory.Conflict, OrderServiceErrorCodes.ConcurrencyConflict);
         }
 
         await using var verificationContext = CreateDbContext();
-        Assert.Equal(OrderStatus.Confirmed, await GetStatusAsync(verificationContext, orderId));
         var persistedItems = await verificationContext.OrderItems
             .Where(item => item.OrderId == orderId)
             .OrderBy(item => item.ProductId)
@@ -201,23 +211,37 @@ public sealed partial class OrderServiceTests
             .OrderBy(movement => movement.ProductId)
             .Select(movement => new { movement.ProductId, movement.Quantity })
             .ToListAsync();
-        Assert.Equal(persistedItems, movements);
-
         var expectedStocks = new Dictionary<int, int>
         {
             [seed.FirstProductId] = 10,
             [seed.SecondProductId] = 5,
             [seed.ThirdProductId] = 8
         };
-        foreach (var item in persistedItems)
+        if (confirmResult.IsSuccess)
         {
-            expectedStocks[item.ProductId] -= item.Quantity;
+            Assert.Equal(OrderStatus.Confirmed, await GetStatusAsync(verificationContext, orderId));
+            Assert.Equal([new { ProductId = seed.FirstProductId, Quantity = 2 }], persistedItems);
+            Assert.Equal(persistedItems, movements);
+            expectedStocks[seed.FirstProductId] -= 2;
+        }
+        else
+        {
+            Assert.Equal(OrderStatus.Draft, await GetStatusAsync(verificationContext, orderId));
+            Assert.Equal(
+                [
+                    new { ProductId = seed.SecondProductId, Quantity = 1 },
+                    new { ProductId = seed.ThirdProductId, Quantity = 3 }
+                ],
+                persistedItems);
+            Assert.Empty(movements);
         }
 
         foreach (var (productId, expectedStock) in expectedStocks)
         {
             Assert.Equal(expectedStock, await GetStockAsync(verificationContext, productId));
         }
+
+        await StockLedgerAssertions.AssertLedgerMatchesStockAsync(verificationContext);
     }
 
     [Theory]
@@ -239,12 +263,12 @@ public sealed partial class OrderServiceTests
             var service = CreateService(conflictingContext);
             var error = operation switch
             {
-                "confirm" => (await service.ConfirmDraftAsync(orderId)).Error,
+                "confirm" => (await service.ConfirmDraftAsync(orderId, await OpenedActionAsync(orderId))).Error,
                 "update" => (await service.UpdateDraftAsync(
                     orderId,
-                    PurchaseInput(seed, (seed.ThirdProductId, 4)))).Error,
-                "cancel" => (await service.CancelDraftAsync(orderId)).Error,
-                "delete" => (await service.DeleteDraftAsync(orderId)).Error,
+                    await OpenedEditAsync(orderId, PurchaseInput(seed, (seed.ThirdProductId, 4))))).Error,
+                "cancel" => (await service.CancelDraftAsync(orderId, await OpenedActionAsync(orderId))).Error,
+                "delete" => (await service.DeleteDraftAsync(orderId, await OpenedActionAsync(orderId))).Error,
                 _ => throw new ArgumentOutOfRangeException(nameof(operation))
             };
 

@@ -23,6 +23,7 @@ description: "MVC sunum katmanı: ince controller, ServiceResult→HTTP eşlemes
 - `NotFound` → ilgili domain listesine dönüş bağlantısı veren güvenli 404 görünümü.
 - Alanı olmayan `BusinessRule` → güncel veriyle yeniden oluşturulmuş onay/detay görünümü, HTTP 409.
 - `Conflict` (eşzamanlılık) → model düzeyi hata + güncel veriyle yeniden oluşturulan görünüm, HTTP 409; asla 500 değil. Formda girilen değerler korunur; sipariş artık Draft değilse eylem sayfası yerine Details gösterilir.
+- **Form token'ı (DEC-019, BR-CONC-07):** Ürün düzenleme, Draft düzenleme ve Draft onay/iptal/silme formları kaydın `RowVersion` token'ını gizli alanla geri gönderir (`asp-for="Input.RowVersion"`, eylem sayfasında `name="RowVersion"`); InputModel'de zorunlu doğrulama yoktur, eksik token Service'te `Conflict`'tir. Form reddinde (400) gönderilen token korunur; `Conflict`'te girdi korunur, token `ModelState.Remove` + güncel değerle yenilenir ve kaydın güncel değerleri sayfa modelinin `Conflicting*` alanıyla gösterilir. `RowVersion` taşıyan yeni düzenleme/eylem sayfası aynı kalıba uyar.
 - Beklenmeyen tipli sonuç → güvenli 500 görünümü. Gerçek exception'ları `try/catch` ile yutma; merkezi middleware'e bırak.
 - Belirli bir hataya özel görünüm gerekiyorsa domain'in `*ServiceErrorCodes` sabitiyle karşılaştır; metin karşılaştırma yapma.
 

@@ -33,6 +33,7 @@ Ağırlığı Service ve gerçek HTTP entegrasyon testlerine ver; yalnızca stub
 ## Fixture'lar ([DEC-018](../../docs/DECISIONS.md))
 - Entity'ler yalnız Domain factory ve davranışlarıyla kurulur: `Infrastructure/TestEntities` (`NewProduct`, `NewSaleDraft`, `WithStatus`, `NewDraftWithSnapshots`, `SetPrice`…). Stoklu ürün açılış hareketi taşır, Confirmed sipariş stok ve hareket üretir; beklentileri buna göre kur (ör. sipariş hareketlerini `OrderId != null` ile ayır).
 - Sipariş oluştururken ürün ve tarafı aynı `DbContext`'e yükle veya aynı grafikte ekle; ayrı bağlamdan gelen entity yeniden eklenir.
+- Ürün güncelleme ve Draft düzenle/onayla/iptal/sil çağrıları sayfanın açıldığı andaki token'ı taşır (DEC-019): Service testlerinde güncel token `Infrastructure/RowVersions` ile okunur (eşzamanlı testlerde yarıştan önce), HTTP testlerinde gizli alan GET sayfasından `MvcTestClient.ExtractInputValue` ile geri gönderilir. Bayat token davranışı `Services/OrderServiceTests.FormTokens.cs`, `ProductServiceTests` ve `Integration/MvcRowVersionTokenTests`'tedir (AC-24).
 - Domain'in bilinçli olarak üretmediği durum yalnız o kuralı yalıtan testte ve gerekçe yorumuyla Domain atlanarak kurulur: hareket satırı `Infrastructure/RawStockMovements`, tek alan `ExecuteUpdateAsync` veya EF `Property(...).CurrentValue`. Entity'ye test için setter açma.
 
 ## Zorunlu kapsam (DESIGN §9, NFR-TEST-02, NFR-TEST-04)

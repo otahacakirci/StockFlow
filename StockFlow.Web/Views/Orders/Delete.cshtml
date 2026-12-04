@@ -20,6 +20,7 @@
 
     <p>Bu işlem taslak siparişi ve kalemlerini kalıcı olarak silecektir. Devam etmek istediğinizden emin olun.</p>
     <form asp-action="Delete" asp-route-id="@Model.Id" method="post" class="form-actions">
+        <input type="hidden" name="RowVersion" value="@Model.RowVersion" />
         <button type="submit" class="btn btn-danger">Evet, taslak siparişi sil</button>
         <a asp-action="Details" asp-route-id="@Model.Id" class="btn btn-outline-secondary">Vazgeç</a>
     </form>

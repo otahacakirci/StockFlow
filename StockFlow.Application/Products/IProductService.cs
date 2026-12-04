@@ -30,7 +30,7 @@ public interface IProductService
         CancellationToken cancellationToken = default);
 
     /// <summary>
-    /// Ürünün düzenlenebilir alanlarını mevcut StockQuantity değerini değiştirmeden günceller.
+    /// Ürünün düzenlenebilir alanlarını mevcut StockQuantity değerini değiştirmeden günceller. <see cref="UpdateProductRequest.RowVersion"/> kalıcı sürümle eşleşmezse Conflict döner ve hiçbir alan yazılmaz (DEC-019).
     /// </summary>
     Task<ServiceResult> UpdateAsync(
         int productId,

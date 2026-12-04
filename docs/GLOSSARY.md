@@ -31,6 +31,7 @@
 | Atomik onay | `ConfirmDraftAsync` | Stok + hareket + durum tek transaction'da |
 | Onay stok denetimi | `Order.FindConfirmationStockViolations` → `OrderStockViolation` | Entity değiştirmeden uygulanamayan kalemleri döner |
 | Satır sürümü | `Product.RowVersion`, `Order.RowVersion` (`rowversion`) | EF Core concurrency token; her yazımda SQL Server değiştirir |
+| Satır sürümü token'ı (form token'ı) | `RowVersionToken` (`Format` / `Matches`); `*InputModel.RowVersion`, `*Request.RowVersion`, `*Response.RowVersion` | Sayfanın açıldığı andaki sürümün base64 metni; eksik, bozuk veya bayat token `Conflict` (BR-CONC-07); UI'da gösterilmez, gizli alandır |
 | Güncelleme kilidi | `IOrderRepository.LockForUpdateAsync` / `IProductRepository.LockForUpdateAsync` → `SqlServerConcurrency.LockOrderForUpdateAsync` / `LockProductsForUpdateAsync` | `UPDLOCK, ROWLOCK`; sıra Order → Product (artan `Id`); Draft oluşturma yalnız sipariş numarası sayacını kilitler |
 | Eşzamanlılık çakışması | `SqlServerConcurrency.IsConcurrencyConflict` | RowVersion uyuşmazlığı veya SQL 1205 (deadlock kurbanı) |
 | Kısıt ihlali | `SqlServerConstraintViolation.FindConstraintName` | SQL 2601/2627 (benzersizlik) ve 547 (kısıt çakışması); adlar `DatabaseConstraintNames` |
@@ -107,14 +108,14 @@ Değerler kalıcı sözleşmedir ([DEC-014](DECISIONS.md#dec-014--stok-hareket-d
 
 | Kavram | Kod kalıbı |
 |---|---|
-| Form girdisi | `<Entity>InputModel` (Product'ta `ProductCreateInputModel` / `ProductUpdateInputModel`, siparişte `OrderDraftInputModel` + `OrderItemInputModel`) |
+| Form girdisi | `<Entity>InputModel` (Product'ta `ProductCreateInputModel` / `ProductUpdateInputModel`, siparişte `OrderDraftInputModel` + `OrderItemInputModel`; Draft onay/iptal/silme sayfasında `OrderDraftActionInputModel`) |
 | Liste sorgusu | `<Entity>ListQueryModel` |
 | Liste sonucu | `<Entity>ListViewModel` |
 | Detay/satır çıktısı | `<Entity>ViewModel` |
 | Açılır liste seçeneği | `<Entity>SelectionOptionViewModel` |
 | Sıralama | `<Entity>SortOrder` enum'u (whitelist; `StockFlow.Application`) |
 | Sayfa modeli | `<Entity><Page>PageViewModel` (ör. `ProductEditPageViewModel`) |
-| Application girdisi | `<Entity>Request` (Product'ta `CreateProductRequest` / `UpdateProductRequest`, siparişte `OrderDraftRequest` + `OrderItemRequest`) |
+| Application girdisi | `<Entity>Request` (Product'ta `CreateProductRequest` / `UpdateProductRequest`, siparişte `OrderDraftRequest` + `OrderItemRequest`; Draft eylemlerinde `OrderDraftActionRequest`) |
 | Application liste isteği | `<Entity>ListRequest` |
 | Application çıktısı | `<Entity>Response`, `<Entity>ListResponse`, `<Entity>SelectionOptionResponse`; sipariş formu seçenekleri `OrderDraftFormOptionsResponse` |
 | Eşleme | `StockFlow.Web/Mapping/<Entity>Mappings`: `ToRequest`, `ToViewModel`, `ToViewModels`, `ToInputModel` |

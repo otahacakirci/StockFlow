@@ -152,6 +152,17 @@ internal sealed class ProductService(
                 product.Id));
         }
 
+        // DEC-019: form açıldıktan sonra değişen ürün üzerine yazılmaz. Okuma ile kayıt arasındaki yarışı EF'in satır
+        // sürümü denetimi yakalar; izlenen özgün sürüm burada beklenen sürüme eşittir.
+        if (!RowVersionToken.Matches(product.RowVersion, input.RowVersion))
+        {
+            logger.LogWarning(
+                "Product {ProductId} update rejected because the expected row version is stale.",
+                product.Id);
+            products.DiscardChanges();
+            return ServiceResult.Failure(ProductConcurrencyConflictError());
+        }
+
         var validationErrors = ValidateAndNormalizeInput(
             input.Name,
             input.Sku,
@@ -292,7 +303,7 @@ internal sealed class ProductService(
         return CreateError(
             ServiceErrorCategory.Conflict,
             ProductServiceErrorCodes.ConcurrencyConflict,
-            "Ürün siz işlem yaparken başka bir işlemle değişti. Güncel bilgileri kontrol edip yeniden deneyin.");
+            "Ürün siz açtıktan sonra başka bir işlemle değişti. Güncel bilgileri kontrol edip yeniden deneyin.");
     }
 
     private static ProductListCriteria NormalizeQuery(ProductListRequest? query)
@@ -449,7 +460,8 @@ internal sealed class ProductService(
             product.CategoryId,
             categoryName,
             product.StockQuantity <= product.MinimumStockQuantity,
-            canDelete);
+            canDelete,
+            RowVersionToken.Format(product.RowVersion));
     }
 
     private static ServiceError DuplicateSkuError()

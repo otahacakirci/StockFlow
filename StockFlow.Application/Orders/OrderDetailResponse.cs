@@ -3,7 +3,7 @@ using StockFlow.Domain.Entities;
 namespace StockFlow.Application.Orders;
 
 /// <summary>
-/// Taraf ve kalemleriyle sipariş detayı.
+/// Taraf, kalemler ve satır sürümü token'ıyla (DEC-019) sipariş detayı.
 /// </summary>
 public sealed record OrderDetailResponse(
     int Id,
@@ -16,4 +16,5 @@ public sealed record OrderDetailResponse(
     string? CustomerName,
     int? SupplierId,
     string? SupplierCompanyName,
-    IReadOnlyList<OrderItemResponse> Items);
+    IReadOnlyList<OrderItemResponse> Items,
+    string RowVersion);

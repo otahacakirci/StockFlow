@@ -34,4 +34,10 @@ public sealed class ProductUpdateInputModel
     [Display(Name = "Kategori")]
     [Range(1, int.MaxValue, ErrorMessage = "Geçerli bir kategori seçilmelidir.")]
     public int CategoryId { get; set; }
+
+    /// <summary>
+    /// Formun açıldığı andaki satır sürümü (gizli alan, DEC-019). Eksik veya bayat değer Service'te çakışmadır; bu yüzden
+    /// zorunlu alan doğrulaması taşımaz.
+    /// </summary>
+    public string? RowVersion { get; set; }
 }

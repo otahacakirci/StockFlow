@@ -81,7 +81,8 @@ internal sealed class OrderQueries(ApplicationDbContext dbContext) : IOrderQueri
                         item.Quantity,
                         item.UnitPrice,
                         item.Quantity * item.UnitPrice))
-                    .ToList()))
+                    .ToList(),
+                RowVersionToken.Format(order.RowVersion)))
             .SingleOrDefaultAsync(cancellationToken);
     }
 
@@ -108,7 +109,8 @@ internal sealed class OrderQueries(ApplicationDbContext dbContext) : IOrderQueri
                             item.Product.Sku,
                             item.Quantity,
                             item.UnitPrice))
-                        .ToList())))
+                        .ToList(),
+                    RowVersionToken.Format(order.RowVersion))))
             .SingleOrDefaultAsync(cancellationToken);
     }
 }

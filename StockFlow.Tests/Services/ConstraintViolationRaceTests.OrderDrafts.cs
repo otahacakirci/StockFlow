@@ -105,7 +105,10 @@ public sealed partial class ConstraintViolationRaceTests
 
         var result = await CreateOrderService(dbContext).UpdateDraftAsync(
             draft.Id,
-            DraftInput(type, racingPartyId, seed.KeptProductId));
+            DraftInput(type, racingPartyId, seed.KeptProductId) with
+            {
+                RowVersion = await RowVersions.OfOrderAsync(dbContext, draft.Id)
+            });
 
         Assert.True(race.HasFired);
         var error = Assert.Single(result.Errors);
@@ -124,7 +127,10 @@ public sealed partial class ConstraintViolationRaceTests
 
         var result = await CreateOrderService(dbContext).UpdateDraftAsync(
             draft.Id,
-            DraftInput(OrderType.Sale, seed.CustomerId, seed.KeptProductId, seed.RacingProductId));
+            DraftInput(OrderType.Sale, seed.CustomerId, seed.KeptProductId, seed.RacingProductId) with
+            {
+                RowVersion = await RowVersions.OfOrderAsync(dbContext, draft.Id)
+            });
 
         Assert.True(race.HasFired);
         var error = Assert.Single(result.Errors);

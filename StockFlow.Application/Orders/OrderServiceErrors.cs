@@ -56,7 +56,7 @@ internal static class OrderServiceErrors
         return new ServiceError(
             ServiceErrorCategory.Conflict,
             OrderServiceErrorCodes.ConcurrencyConflict,
-            "Sipariş siz işlem yaparken başka bir işlemle değişti. Güncel bilgileri kontrol edip yeniden deneyin.");
+            "Sipariş siz açtıktan sonra başka bir işlemle değişti. Güncel bilgileri kontrol edip yeniden deneyin.");
     }
 
     /// <summary>

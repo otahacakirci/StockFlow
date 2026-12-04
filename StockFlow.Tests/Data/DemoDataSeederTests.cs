@@ -57,7 +57,11 @@ public sealed class DemoDataSeederTests : SqlServerDatabaseTestBase
                 confirmContext,
                 NullLogger<OrderService>.Instance,
                 TimeProvider.System);
-            var confirmed = AssertSuccess(await orderService.ConfirmDraftAsync(draftOrder.Id));
+            var action = new OrderDraftActionRequest
+            {
+                RowVersion = await RowVersions.OfOrderAsync(confirmContext, draftOrder.Id)
+            };
+            var confirmed = AssertSuccess(await orderService.ConfirmDraftAsync(draftOrder.Id, action));
             Assert.Equal(OrderStatus.Confirmed, confirmed.Status);
         }
 

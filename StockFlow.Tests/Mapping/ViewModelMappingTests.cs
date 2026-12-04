@@ -70,6 +70,7 @@ public sealed class ViewModelMappingTests
     [InlineData(typeof(ProductUpdateInputModel), typeof(UpdateProductRequest))]
     [InlineData(typeof(OrderDraftInputModel), typeof(OrderDraftRequest))]
     [InlineData(typeof(OrderItemInputModel), typeof(OrderItemRequest))]
+    [InlineData(typeof(OrderDraftActionInputModel), typeof(OrderDraftActionRequest))]
     [InlineData(typeof(CategoryListQueryModel), typeof(CategoryListRequest))]
     [InlineData(typeof(CustomerListQueryModel), typeof(CustomerListRequest))]
     [InlineData(typeof(SupplierListQueryModel), typeof(SupplierListRequest))]
@@ -83,9 +84,9 @@ public sealed class ViewModelMappingTests
     }
 
     [Fact]
-    public void ProductResponse_FillsEditFormWithoutStock()
+    public void ProductResponse_FillsEditFormWithVersionAndWithoutStock()
     {
-        var response = new ProductResponse(4, "Kalem", "PEN-1", 19.34m, 8, 2, 3, "Kırtasiye", false, true);
+        var response = new ProductResponse(4, "Kalem", "PEN-1", 19.34m, 8, 2, 3, "Kırtasiye", false, true, "AAAAAAAAB9E=");
 
         var input = response.ToInputModel();
 
@@ -96,14 +97,15 @@ public sealed class ViewModelMappingTests
                 Sku = "PEN-1",
                 Price = 19.34m,
                 MinimumStockQuantity = 2,
-                CategoryId = 3
+                CategoryId = 3,
+                RowVersion = "AAAAAAAAB9E="
             },
             input,
             strict: true);
     }
 
     [Fact]
-    public void OrderDraftEditResponse_FillsFormWithPartyAndItemsInOrder()
+    public void OrderDraftEditResponse_FillsFormWithPartyItemsInOrderAndVersion()
     {
         var response = new OrderDraftEditResponse(
             9,
@@ -116,7 +118,8 @@ public sealed class ViewModelMappingTests
             [
                 new OrderDraftEditItemResponse(11, "Kalem", "PEN-1", 2, 10m),
                 new OrderDraftEditItemResponse(12, "Defter", "NOTE-1", 3, 10m)
-            ]);
+            ],
+            "AAAAAAAAB9E=");
 
         var input = response.ToInputModel();
 
@@ -124,6 +127,7 @@ public sealed class ViewModelMappingTests
         Assert.Equal(5, input.CustomerId);
         Assert.Null(input.SupplierId);
         Assert.Equal([(11, 2), (12, 3)], input.Items.Select(item => (item.ProductId, item.Quantity)));
+        Assert.Equal("AAAAAAAAB9E=", input.RowVersion);
     }
 
     private static IReadOnlyList<MethodInfo> DiscoverCompleteMappers()

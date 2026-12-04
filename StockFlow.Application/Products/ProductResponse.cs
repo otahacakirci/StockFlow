@@ -1,7 +1,7 @@
 namespace StockFlow.Application.Products;
 
 /// <summary>
-/// Kategori adı, düşük stok ve silinebilirlik bilgisiyle ürün çıktısı.
+/// Kategori adı, düşük stok, silinebilirlik ve satır sürümü token'ıyla (DEC-019) ürün çıktısı.
 /// </summary>
 public sealed record ProductResponse(
     int Id,
@@ -13,4 +13,5 @@ public sealed record ProductResponse(
     int CategoryId,
     string CategoryName,
     bool IsLowStock,
-    bool CanDelete);
+    bool CanDelete,
+    string RowVersion);

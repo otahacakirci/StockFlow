@@ -13,4 +13,5 @@ public sealed record OrderDetailViewModel(
     string? CustomerName,
     int? SupplierId,
     string? SupplierCompanyName,
-    IReadOnlyList<OrderItemViewModel> Items);
+    IReadOnlyList<OrderItemViewModel> Items,
+    string RowVersion);

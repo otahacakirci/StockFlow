@@ -29,7 +29,8 @@ internal static class ProductMappings
             Sku = input.Sku,
             Price = input.Price,
             MinimumStockQuantity = input.MinimumStockQuantity,
-            CategoryId = input.CategoryId
+            CategoryId = input.CategoryId,
+            RowVersion = input.RowVersion
         };
     }
 
@@ -46,7 +47,7 @@ internal static class ProductMappings
         };
     }
 
-    /// <summary>Düzenleme formunu mevcut ürün değerleriyle doldurur; stok formda taşınmaz.</summary>
+    /// <summary>Düzenleme formunu mevcut ürün değerleri ve satır sürümüyle doldurur; stok formda taşınmaz.</summary>
     internal static ProductUpdateInputModel ToInputModel(this ProductResponse response)
     {
         return new ProductUpdateInputModel
@@ -55,7 +56,8 @@ internal static class ProductMappings
             Sku = response.Sku,
             Price = response.Price,
             MinimumStockQuantity = response.MinimumStockQuantity,
-            CategoryId = response.CategoryId
+            CategoryId = response.CategoryId,
+            RowVersion = response.RowVersion
         };
     }
 
@@ -71,7 +73,8 @@ internal static class ProductMappings
             response.CategoryId,
             response.CategoryName,
             response.IsLowStock,
-            response.CanDelete);
+            response.CanDelete,
+            response.RowVersion);
     }
 
     internal static ProductListViewModel ToViewModel(this ProductListResponse response)

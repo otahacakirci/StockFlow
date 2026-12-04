@@ -48,4 +48,10 @@ internal sealed class OrderRepository(ApplicationDbContext dbContext)
     {
         DbContext.OrderItems.Remove(item);
     }
+
+    // Değeri aynı kalsa da işaretli sütun UPDATE'e girer; SQL Server rowversion'ı ilerletir ve EF satır sürümünü denetler.
+    public void MarkUpdated(Order order)
+    {
+        DbContext.Entry(order).Property(candidate => candidate.TotalAmount).IsModified = true;
+    }
 }

@@ -6,9 +6,9 @@ using StockFlow.Domain.Entities;
 namespace StockFlow.Application.Orders;
 
 /// <summary>
-/// Sipariş yazımlarının transaction sınırı. Draft mutasyonlarında siparişi güncelleme kilidiyle okur ve var/Draft
-/// olduğunu kilit altında doğrular (BR-CONC-05); beklenen hatada rollback, başarıda tek kayıt + commit yapar. Satır
-/// sürümü uyuşmazlığı ve deadlock kurbanı <see cref="ServiceErrorCategory.Conflict"/>'e (BR-CONC-06), çağıranın beklediği
+/// Sipariş yazımlarının transaction sınırı. Draft mutasyonlarında siparişi güncelleme kilidiyle okur; var/Draft
+/// olduğunu ve formun beklediği satır sürümünü kilit altında doğrular (BR-CONC-05, BR-CONC-07); beklenen hatada
+/// rollback, başarıda tek kayıt + commit yapar. Bayat satır sürümü, kayıttaki satır sürümü uyuşmazlığı ve deadlock kurbanı <see cref="ServiceErrorCategory.Conflict"/>'e (BR-CONC-06), çağıranın beklediği
 /// kısıt yarışı (<see cref="ExpectedConstraintRace"/>) ön kontrolle aynı tipli hataya (DEC-013), diğer hatalar rollback ve
 /// tracker temizliğinden sonra yeniden fırlatmaya eşlenir. Generic unit of work değildir (DEC-007).
 /// </summary>
@@ -18,12 +18,15 @@ internal sealed class OrderTransactionBoundary(
     ILogger<OrderTransactionBoundary> logger)
 {
     /// <summary>
-    /// Siparişi kilitleyip Draft ise <paramref name="work"/>'ü çalıştırır. İş hata listesi dönerse rollback edilir;
+    /// Siparişi kilitleyip Draft ise ve satır sürümü <paramref name="expectedRowVersion"/> ile eşleşiyorsa
+    /// <paramref name="work"/>'ü çalıştırır; eşleşmezse <c>order.concurrency_conflict</c> döner (DEC-019). Terminal
+    /// durum sürümden önce denetlenir ve <c>BusinessRule</c> kalır. İş hata listesi dönerse rollback edilir;
     /// boş liste dönerse izlenen bütün değişiklikler tek <c>SaveChangesAsync</c> ile yazılıp commit edilir. Kayıt
     /// <paramref name="expectedRace"/> kısıtlarından birini ihlal ederse rollback edilir ve çözümleyicinin hataları döner.
     /// </summary>
     public async Task<LockedDraftOutcome> ExecuteOnLockedDraftAsync(
         int orderId,
+        string? expectedRowVersion,
         string operation,
         Func<Order, Task<IReadOnlyList<ServiceError>>> work,
         CancellationToken cancellationToken,
@@ -47,6 +50,14 @@ internal sealed class OrderTransactionBoundary(
                     operation,
                     order.Status);
                 errors = [OrderServiceErrors.OrderNotDraft(operation)];
+            }
+            else if (!RowVersionToken.Matches(order.RowVersion, expectedRowVersion))
+            {
+                logger.LogWarning(
+                    "Order {OrderId} operation {Operation} rejected because the expected row version is stale.",
+                    order.Id,
+                    operation);
+                errors = [OrderServiceErrors.ConcurrencyConflict()];
             }
             else
             {

@@ -105,8 +105,9 @@ public sealed class MvcFormRejectionTests : MvcIntegrationTestBase
         ];
 
         var create = await PostAsync(client, "/Products/Create", [.. fields, ("Input.StockQuantity", "7")]);
-        // Düzenlenen ikinci üründür; FRM-1 birinci ürüne aittir.
-        var edit = await PostAsync(client, $"/Products/Edit/{seed.SecondProductId}", fields);
+        // Düzenlenen ikinci üründür; FRM-1 birinci ürüne aittir. Form güncel satır sürümüyle gönderilir (DEC-019).
+        var editPath = $"/Products/Edit/{seed.SecondProductId}";
+        var edit = await PostAsync(client, editPath, [.. fields, await RowVersionFieldAsync(client, editPath)]);
 
         foreach (var response in new[] { create, edit })
         {
@@ -135,7 +136,8 @@ public sealed class MvcFormRejectionTests : MvcIntegrationTestBase
         ];
 
         var create = await PostAsync(client, "/Orders/Create", fields);
-        var edit = await PostAsync(client, $"/Orders/Edit/{seed.DraftOrderId}", fields);
+        var editPath = $"/Orders/Edit/{seed.DraftOrderId}";
+        var edit = await PostAsync(client, editPath, [.. fields, await RowVersionFieldAsync(client, editPath)]);
 
         foreach (var response in new[] { create, edit })
         {
@@ -165,7 +167,8 @@ public sealed class MvcFormRejectionTests : MvcIntegrationTestBase
         ];
 
         var create = await PostAsync(client, "/Orders/Create", fields);
-        var edit = await PostAsync(client, $"/Orders/Edit/{seed.DraftOrderId}", fields);
+        var editPath = $"/Orders/Edit/{seed.DraftOrderId}";
+        var edit = await PostAsync(client, editPath, [.. fields, await RowVersionFieldAsync(client, editPath)]);
 
         foreach (var response in new[] { create, edit })
         {
@@ -221,6 +224,12 @@ public sealed class MvcFormRejectionTests : MvcIntegrationTestBase
         Assert.Matches(
             $"<option(?=[^>]*\\svalue=\"{Regex.Escape(value)}\")(?=[^>]*\\sselected)[^>]*>{Regex.Escape(text)}",
             html);
+    }
+
+    private static async Task<(string Key, string Value)> RowVersionFieldAsync(HttpClient client, string editPath)
+    {
+        var page = await MvcTestClient.GetPageAsync(client, editPath);
+        return ("Input.RowVersion", MvcTestClient.ExtractInputValue(page, "Input.RowVersion"));
     }
 
     private async Task<HttpClient> CreateAdminClientAsync()

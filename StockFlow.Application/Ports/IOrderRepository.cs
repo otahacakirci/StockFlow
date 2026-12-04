@@ -29,4 +29,10 @@ public interface IOrderRepository : ITrackedChanges
     /// kalem silmesi cascade ile değil açıkça yapılır.
     /// </summary>
     void RemoveItem(OrderItem item);
+
+    /// <summary>
+    /// Siparişin satırını, yalnız kalemleri değişmiş olsa bile güncellenmiş sayar; kayıtta <c>RowVersion</c> ilerler ve
+    /// önceki sürümü taşıyan formlar bayat kalır (DEC-019).
+    /// </summary>
+    void MarkUpdated(Order order);
 }

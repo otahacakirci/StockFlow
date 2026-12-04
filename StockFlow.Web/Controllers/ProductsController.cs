@@ -141,10 +141,11 @@ public sealed class ProductsController(
 
         if (result.Error?.Category == ServiceErrorCategory.Conflict)
         {
-            // Girilen değerler korunur; ürün özeti güncel veriyle yeniden yüklenir.
+            // DEC-019: girilen değerler korunur, güncel değerler gösterilir ve token güncellenir; bilinçli ikinci
+            // gönderim güncel kaydın üzerine yazar.
             AddModelErrors(result.Errors);
             Response.StatusCode = StatusCodes.Status409Conflict;
-            return await ReloadEditFormAsync(id, input, safeReturnUrl, cancellationToken);
+            return await ReloadEditFormAsync(id, input, safeReturnUrl, cancellationToken, showCurrentVersion: true);
         }
 
         return MapFailure(result.Error, "update", id);
@@ -195,11 +196,13 @@ public sealed class ProductsController(
         return View(nameof(Create), new ProductCreatePageViewModel(input, categories.ToViewModels()));
     }
 
+    // Form reddinde gönderilen token korunur; çakışmada güncel token ve güncel değerler forma konur (DEC-019).
     private async Task<IActionResult> ReloadEditFormAsync(
         int productId,
         ProductUpdateInputModel input,
         string returnUrl,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        bool showCurrentVersion = false)
     {
         var result = await productService.GetByIdAsync(productId, cancellationToken);
         if (!result.IsSuccess || result.Value is null)
@@ -207,14 +210,23 @@ public sealed class ProductsController(
             return MapFailure(result.Error, "edit_reload", productId);
         }
 
-        return await EditFormViewAsync(result.Value, input, returnUrl, cancellationToken);
+        ProductViewModel? conflictingProduct = null;
+        if (showCurrentVersion)
+        {
+            input.RowVersion = result.Value.RowVersion;
+            ModelState.Remove(nameof(ProductEditPageViewModel.Input) + "." + nameof(ProductUpdateInputModel.RowVersion));
+            conflictingProduct = result.Value.ToViewModel();
+        }
+
+        return await EditFormViewAsync(result.Value, input, returnUrl, cancellationToken, conflictingProduct);
     }
 
     private async Task<IActionResult> EditFormViewAsync(
         ProductResponse product,
         ProductUpdateInputModel input,
         string returnUrl,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        ProductViewModel? conflictingProduct = null)
     {
         var categories = await categoryService.GetSelectionOptionsAsync(cancellationToken);
 
@@ -223,6 +235,7 @@ public sealed class ProductsController(
             product.StockQuantity,
             input,
             categories.ToViewModels(),
-            returnUrl));
+            returnUrl,
+            conflictingProduct));
     }
 }

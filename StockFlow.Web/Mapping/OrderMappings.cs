@@ -16,7 +16,16 @@ internal static class OrderMappings
             Type = input.Type,
             CustomerId = input.CustomerId,
             SupplierId = input.SupplierId,
-            Items = input.Items?.Select(ToRequest).ToList() ?? []
+            Items = input.Items?.Select(ToRequest).ToList() ?? [],
+            RowVersion = input.RowVersion
+        };
+    }
+
+    internal static OrderDraftActionRequest ToRequest(this OrderDraftActionInputModel input)
+    {
+        return new OrderDraftActionRequest
+        {
+            RowVersion = input.RowVersion
         };
     }
 
@@ -42,7 +51,7 @@ internal static class OrderMappings
         };
     }
 
-    /// <summary>Düzenleme formunu mevcut Draft taraf ve kalemleriyle doldurur.</summary>
+    /// <summary>Düzenleme formunu mevcut Draft taraf, kalemler ve satır sürümüyle doldurur.</summary>
     internal static OrderDraftInputModel ToInputModel(this OrderDraftEditResponse draft)
     {
         return new OrderDraftInputModel
@@ -54,7 +63,8 @@ internal static class OrderMappings
             {
                 ProductId = item.ProductId,
                 Quantity = item.Quantity
-            }).ToList()
+            }).ToList(),
+            RowVersion = draft.RowVersion
         };
     }
 
@@ -110,6 +120,7 @@ internal static class OrderMappings
             response.CustomerName,
             response.SupplierId,
             response.SupplierCompanyName,
-            response.Items.Select(ToViewModel).ToList());
+            response.Items.Select(ToViewModel).ToList(),
+            response.RowVersion);
     }
 }

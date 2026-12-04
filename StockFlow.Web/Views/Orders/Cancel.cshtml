@@ -22,6 +22,7 @@
         Bu işlem stok veya StockMovement kaydı oluşturmaz. Devam etmek istediğinizden emin olun.
     </div>
     <form asp-action="Cancel" asp-route-id="@Model.Id" method="post" class="form-actions">
+        <input type="hidden" name="RowVersion" value="@Model.RowVersion" />
         <button type="submit" class="btn btn-warning">Evet, siparişi iptal et</button>
         <a asp-action="Details" asp-route-id="@Model.Id" class="btn btn-outline-secondary">Vazgeç</a>
     </form>
