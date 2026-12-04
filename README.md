@@ -110,6 +110,8 @@ dotnet run --project StockFlow.Web/StockFlow.Web.csproj --launch-profile https
 
 Varsayılan profil `https://localhost:7141` ve HTTPS'e yönlendirilen `http://localhost:5117` adreslerini kullanır. Güvenli Identity cookie'si nedeniyle tarayıcıda HTTPS adresini açın.
 
+Yeni migration getiren bir branch'e geçtikten veya `git pull` yaptıktan sonra `dotnet ef database update` komutunu yeniden çalıştırın. Bekleyen migration'ları `dotnet ef migrations list` (aynı `--project` / `--startup-project` parametreleriyle) `(Pending)` olarak gösterir. Adım atlanırsa testler geçse bile uygulama yeni sütunu okuyan ilk sorguda `Invalid column name '…'` (SQL 207) hatası verir; testler her koşuda migration zincirini sıfırdan uyguladığı için bunu yakalamaz.
+
 ## Development demo verileri
 
 Demo veriler varsayılan olarak kapalıdır. Yalnız `Development` ortamında ve `DemoData:Enabled=true` olduğunda, Identity seed tamamlandıktan sonra yüklenir:
@@ -126,12 +128,12 @@ Ortam değişkeni kullanılıyorsa eşdeğer anahtar şudur:
 $env:DemoData__Enabled = "true"
 ```
 
-Demo kümesi 6 kategori, 30 ürün, 10 müşteri, 6 tedarikçi, 24 sipariş, 54 sipariş kalemi ve 30 stok hareketi oluşturur. Sabit UTC tarihler, farklı fiyat/stok seviyeleri, Draft/Confirmed/Cancelled durumları ve çok kalemli Sale/Purchase siparişleri dashboard, filtreleme, sıralama ve sayfalama akışlarını görünür kılar. Bütün kişi/şirket adları kurgusal; iletişim bilgileri güvenli örnek değerleridir.
+Demo kümesi 6 kategori, 30 ürün, 10 müşteri, 6 tedarikçi, 24 sipariş, 54 sipariş kalemi ve 60 stok hareketi (30 açılış bakiyesi + 30 onaylı sipariş hareketi) oluşturur. Sabit UTC tarihler, farklı fiyat/stok seviyeleri, Draft/Confirmed/Cancelled durumları ve çok kalemli Sale/Purchase siparişleri dashboard, filtreleme, sıralama ve sayfalama akışlarını görünür kılar. Bütün kişi/şirket adları kurgusal; iletişim bilgileri güvenli örnek değerleridir.
 
 Güvenlik davranışı:
 
 - Production ortamında anahtar açık olsa bile demo seed çalışmaz.
-- Yedi domain tablosundan herhangi birinde kayıt varsa seed bütünüyle atlanır; mevcut kayıt silinmez, sıfırlanmaz veya güncellenmez.
+- Sekiz domain tablosundan (sipariş numarası sayaçları dahil) herhangi birinde kayıt varsa seed bütünüyle atlanır; mevcut kayıt silinmez, sıfırlanmaz veya güncellenmez.
 - Identity kullanıcıları ve rolleri domain boşluk kontrolünü engellemez.
 - Başarılı ilk yüklemeden sonra yeniden çalıştırma kayıtları çoğaltmaz.
 - Draft ve Cancelled siparişler stok hareketi üretmez. Confirmed hareketler ve güncel stoklar tek transaction içinde matematiksel olarak tutarlı yazılır.
@@ -172,6 +174,9 @@ Veritabanına dokunan testler, test koşusu başına bir kez başlatılan SQL Se
 
 - `InitialDomainSchema` migration'ı yedi domain tablosunu oluşturur.
 - `AddIdentitySchema` migration'ı Identity tablolarını ve `Orders.CreatedByUserId` ilişkisini ekler.
+- `AddRowVersionToProductsAndOrders` migration'ı `Products` ve `Orders` tablolarına `RowVersion` sütununu ekler ([DEC-008](docs/DECISIONS.md#dec-008--stok-eşzamanlılığı-rowversion-ve-sıralı-pesimistik-kilit)).
+- `ExpandStockMovementLedger` migration'ı stok hareketlerinde sipariş bağını opsiyonel yapar, genişletilmiş hareket türlerini açar ve mevcut stoklar için açılış bakiyesi hareketlerini üretir ([DEC-014](docs/DECISIONS.md#dec-014--stok-hareket-defteri-opsiyonel-sipariş-bağı-genişletilmiş-türler-ve-açılış-bakiyesi-geçişi)).
+- `SequentialOrderNumbers` migration'ı `OrderNumberCounters` tablosunu ekler, mevcut siparişleri `SO-`/`PO-` biçiminde yeniden numaralandırır ve sayaçları tohumlar ([DEC-016](docs/DECISIONS.md#dec-016--sipariş-numarası-tür--yıl-sayacı-ve-yeniden-numaralandırma)).
 - Migration'lar `StockFlow.Infrastructure/Data/Migrations/` altındadır; yenisi `dotnet ef migrations add <Ad> --project StockFlow.Infrastructure/StockFlow.Infrastructure.csproj --startup-project StockFlow.Web/StockFlow.Web.csproj` ile eklenir.
 - Demo veri eklenmesi şemayı değiştirmez ve yeni migration gerektirmez.
 - Confirmed ve Cancelled siparişler terminaldir; yeniden açılmaz, düzenlenmez veya fiziksel olarak silinmez.
