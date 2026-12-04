@@ -6,6 +6,7 @@ using StockFlow.Application.Orders;
 using StockFlow.Application.Security;
 using StockFlow.Domain.Entities;
 using StockFlow.Web.Mapping;
+using StockFlow.Web.Models;
 using StockFlow.Web.ViewModels.Orders;
 
 namespace StockFlow.Web.Controllers;
@@ -19,6 +20,13 @@ public sealed class OrdersController(
     private const string FormPrefix = nameof(OrderDraftFormPageViewModel.Input);
 
     protected override string NotFoundErrorCode => OrderServiceErrorCodes.OrderNotFound;
+
+    protected override NotFoundViewModel NotFoundPage => new(
+        "Sipariş bulunamadı",
+        "Aradığınız sipariş mevcut değil",
+        "Sipariş silinmiş olabilir veya bağlantı artık geçerli değildir.",
+        "Orders",
+        "Sipariş listesine dön");
 
     [HttpGet]
     public async Task<IActionResult> Index(

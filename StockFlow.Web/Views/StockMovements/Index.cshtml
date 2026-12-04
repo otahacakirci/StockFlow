@@ -7,8 +7,16 @@
 @{
     ViewData["Title"] = "Stok hareketleri";
     var results = Model.Results;
-    var startDateRouteValue = Model.StartDate?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
-    var endDateRouteValue = Model.EndDate?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+    var listRoute = new
+    {
+        Model.ProductId,
+        Model.OrderId,
+        Model.Type,
+        StartDate = Model.StartDate?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
+        EndDate = Model.EndDate?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
+        Model.SortOrder,
+        Model.PageSize
+    };
 }
 
 <div class="page-heading">
@@ -165,47 +173,7 @@ else
             </div>
         }
 
-        @if (results.TotalPages > 1)
-        {
-            <nav class="pagination-bar" aria-label="Stok hareketi sayfaları">
-                @if (results.Page > 1)
-                {
-                    <a asp-action="Index"
-                       asp-route-ProductId="@Model.ProductId"
-                       asp-route-OrderId="@Model.OrderId"
-                       asp-route-Type="@Model.Type"
-                       asp-route-StartDate="@startDateRouteValue"
-                       asp-route-EndDate="@endDateRouteValue"
-                       asp-route-SortOrder="@Model.SortOrder"
-                       asp-route-Page="@(results.Page - 1)"
-                       asp-route-PageSize="@Model.PageSize"
-                       class="btn btn-sm btn-outline-secondary">Önceki</a>
-                }
-                else
-                {
-                    <span class="btn btn-sm btn-outline-secondary disabled" aria-disabled="true">Önceki</span>
-                }
-
-                <span>Sayfa <strong>@results.Page</strong> / @results.TotalPages</span>
-
-                @if (results.Page < results.TotalPages)
-                {
-                    <a asp-action="Index"
-                       asp-route-ProductId="@Model.ProductId"
-                       asp-route-OrderId="@Model.OrderId"
-                       asp-route-Type="@Model.Type"
-                       asp-route-StartDate="@startDateRouteValue"
-                       asp-route-EndDate="@endDateRouteValue"
-                       asp-route-SortOrder="@Model.SortOrder"
-                       asp-route-Page="@(results.Page + 1)"
-                       asp-route-PageSize="@Model.PageSize"
-                       class="btn btn-sm btn-outline-secondary">Sonraki</a>
-                }
-                else
-                {
-                    <span class="btn btn-sm btn-outline-secondary disabled" aria-disabled="true">Sonraki</span>
-                }
-            </nav>
-        }
+        <vc:pagination current-page="results.Page" total-pages="results.TotalPages"
+                       label="Stok hareketi sayfaları" route-values="listRoute" />
     </section>
 }

@@ -1,6 +1,7 @@
 using System.Reflection;
 using System.Runtime.CompilerServices;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Razor.Hosting;
 using NetArchTest.Rules;
 using StockFlow.Application.Common;
 using StockFlow.Application.Orders;
@@ -11,6 +12,8 @@ using StockFlow.Web.Controllers;
 using StockFlow.Web.Mapping;
 using StockFlow.Web.ModelBinding;
 using StockFlow.Web.Models;
+using StockFlow.Web.TagHelpers;
+using StockFlow.Web.ViewComponents;
 using StockFlow.Web.ViewModels.Orders;
 
 namespace StockFlow.Tests.Architecture;
@@ -52,6 +55,8 @@ public sealed class ArchitectureTests
         $"{WebNamespace}.Mapping",
         $"{WebNamespace}.Models",
         $"{WebNamespace}.ModelBinding",
+        $"{WebNamespace}.TagHelpers",
+        $"{WebNamespace}.ViewComponents",
         CompiledViewsNamespace,
     ];
 
@@ -226,6 +231,18 @@ public sealed class ArchitectureTests
     }
 
     [Fact]
+    public void Web_HasASingleSharedNotFoundView()
+    {
+        // FR-UX-06: klasöre özel bir NotFound görünümü ortak görünümü sessizce gölgeler.
+        var notFoundViews = new RazorCompiledItemLoader().LoadItems(WebAssembly)
+            .Select(item => item.Identifier)
+            .Where(identifier => identifier.EndsWith("/NotFound.cshtml", StringComparison.Ordinal))
+            .ToList();
+
+        Assert.Equal(["/Views/Shared/NotFound.cshtml"], notFoundViews);
+    }
+
+    [Fact]
     public void WebPresentation_DoesNotDependOnApplicationPorts()
     {
         // Controller → Service sınırı: port'lar yalnız Application Service'leri ve Infrastructure içindir.
@@ -351,6 +368,8 @@ public sealed class ArchitectureTests
         Assert.Contains(typeof(OrderMappings), selected);
         Assert.Contains(typeof(ErrorViewModel), selected);
         Assert.Contains(typeof(TurkishDecimalModelBinder), selected);
+        Assert.Contains(typeof(ActiveNavTagHelper), selected);
+        Assert.Contains(typeof(PaginationViewComponent), selected);
         Assert.Contains(selected, type => type.Namespace == CompiledViewsNamespace);
         return predicates;
     }

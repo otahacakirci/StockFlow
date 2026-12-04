@@ -31,7 +31,9 @@ public sealed class AppControllerBaseTests
         var actionResult = controller.Map(ServiceResult<string>.Failure(
             Error(ServiceErrorCategory.NotFound, OwnNotFoundCode)));
 
-        Assert.Equal("NotFound", Assert.IsType<ViewResult>(actionResult).ViewName);
+        var view = Assert.IsType<ViewResult>(actionResult);
+        Assert.Equal("NotFound", view.ViewName);
+        Assert.Equal("probe-list", Assert.IsType<NotFoundViewModel>(view.Model).ListController);
         Assert.Equal(StatusCodes.Status404NotFound, controller.Response.StatusCode);
     }
 
@@ -173,6 +175,9 @@ public sealed class AppControllerBaseTests
     private sealed class ProbeController(ILogger logger) : AppControllerBase(logger)
     {
         protected override string NotFoundErrorCode => OwnNotFoundCode;
+
+        protected override NotFoundViewModel NotFoundPage =>
+            new("title", "heading", "description", "probe-list", "link");
 
         public static bool IsForm(ServiceError error) => IsFormError(error);
 

@@ -6,16 +6,14 @@
 @{
     ViewData["Title"] = "Kategoriler";
     var canManageCategories = User.IsInRole(AppRoles.Admin);
-    var editReturnUrl = Url.Action(
-        "Index",
-        "Categories",
-        new
-        {
-            Model.SearchTerm,
-            Model.SortOrder,
-            Model.Page,
-            Model.PageSize
-        }) ?? "/Categories";
+    var listRoute = new
+    {
+        Model.SearchTerm,
+        Model.SortOrder,
+        Model.Page,
+        Model.PageSize
+    };
+    var editReturnUrl = Url.Action("Index", "Categories", listRoute) ?? "/Categories";
 }
 
 <div class="page-heading">
@@ -126,38 +124,6 @@
         </div>
     }
 
-    @if (Model.TotalPages > 1)
-    {
-        <nav class="pagination-bar" aria-label="Kategori sayfaları">
-            @if (Model.Page > 1)
-            {
-                <a asp-action="Index"
-                   asp-route-SearchTerm="@Model.SearchTerm"
-                   asp-route-SortOrder="@Model.SortOrder"
-                   asp-route-Page="@(Model.Page - 1)"
-                   asp-route-PageSize="@Model.PageSize"
-                   class="btn btn-sm btn-outline-secondary">Önceki</a>
-            }
-            else
-            {
-                <span class="btn btn-sm btn-outline-secondary disabled" aria-disabled="true">Önceki</span>
-            }
-
-            <span>Sayfa <strong>@Model.Page</strong> / @Model.TotalPages</span>
-
-            @if (Model.Page < Model.TotalPages)
-            {
-                <a asp-action="Index"
-                   asp-route-SearchTerm="@Model.SearchTerm"
-                   asp-route-SortOrder="@Model.SortOrder"
-                   asp-route-Page="@(Model.Page + 1)"
-                   asp-route-PageSize="@Model.PageSize"
-                   class="btn btn-sm btn-outline-secondary">Sonraki</a>
-            }
-            else
-            {
-                <span class="btn btn-sm btn-outline-secondary disabled" aria-disabled="true">Sonraki</span>
-            }
-        </nav>
-    }
+    <vc:pagination current-page="Model.Page" total-pages="Model.TotalPages"
+                   label="Kategori sayfaları" route-values="listRoute" />
 </section>

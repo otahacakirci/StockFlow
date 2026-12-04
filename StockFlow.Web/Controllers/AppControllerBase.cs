@@ -17,6 +17,9 @@ public abstract class AppControllerBase(ILogger logger) : Controller
     /// <summary>Controller'ın kendi kaydı bulunamadığında Service'in döndürdüğü kararlı hata kodu.</summary>
     protected abstract string NotFoundErrorCode { get; }
 
+    /// <summary>Kendi kaydı bulunamadığında ortak 404 görünümünün göstereceği metin ve dönüş listesi.</summary>
+    protected abstract NotFoundViewModel NotFoundPage { get; }
+
     /// <summary>Girdiyle düzeltilebilen ret: doğrulama hatası veya bir form alanına bağlı beklenen hata.</summary>
     protected static bool IsFormError(ServiceError? error)
     {
@@ -112,7 +115,7 @@ public abstract class AppControllerBase(ILogger logger) : Controller
     protected IActionResult NotFoundView()
     {
         Response.StatusCode = StatusCodes.Status404NotFound;
-        return View("NotFound");
+        return View("NotFound", NotFoundPage);
     }
 
     protected IActionResult UnexpectedFailure(string operation, ServiceError? error, int? resourceId = null)

@@ -3,38 +3,6 @@
     var isAuthenticated = User.Identity?.IsAuthenticated == true;
     var canViewReadScreens = isAuthenticated &&
         (User.IsInRole(AppRoles.Admin) || User.IsInRole(AppRoles.Employee));
-    var isDashboard = string.Equals(
-        ViewContext.RouteData.Values["controller"]?.ToString(),
-        "Home",
-        StringComparison.OrdinalIgnoreCase) &&
-        string.Equals(
-            ViewContext.RouteData.Values["action"]?.ToString(),
-            "Index",
-            StringComparison.OrdinalIgnoreCase);
-    var isCategories = string.Equals(
-        ViewContext.RouteData.Values["controller"]?.ToString(),
-        "Categories",
-        StringComparison.OrdinalIgnoreCase);
-    var isProducts = string.Equals(
-        ViewContext.RouteData.Values["controller"]?.ToString(),
-        "Products",
-        StringComparison.OrdinalIgnoreCase);
-    var isCustomers = string.Equals(
-        ViewContext.RouteData.Values["controller"]?.ToString(),
-        "Customers",
-        StringComparison.OrdinalIgnoreCase);
-    var isSuppliers = string.Equals(
-        ViewContext.RouteData.Values["controller"]?.ToString(),
-        "Suppliers",
-        StringComparison.OrdinalIgnoreCase);
-    var isOrders = string.Equals(
-        ViewContext.RouteData.Values["controller"]?.ToString(),
-        "Orders",
-        StringComparison.OrdinalIgnoreCase);
-    var isStockMovements = string.Equals(
-        ViewContext.RouteData.Values["controller"]?.ToString(),
-        "StockMovements",
-        StringComparison.OrdinalIgnoreCase);
 }
 <!DOCTYPE html>
 <html lang="tr">
@@ -67,40 +35,33 @@
                         @if (canViewReadScreens)
                         {
                             <li class="nav-item">
-                                <a class="nav-link app-nav-link @(isDashboard ? "active" : null)"
-                                   aria-current="@(isDashboard ? "page" : null)"
+                                <a class="nav-link app-nav-link" active-nav active-nav-match-action
                                    asp-area="" asp-controller="Home" asp-action="Index">Dashboard</a>
                             </li>
                             <li class="nav-item">
-                                <a class="nav-link app-nav-link @(isCategories ? "active" : null)"
-                                   aria-current="@(isCategories ? "page" : null)"
+                                <a class="nav-link app-nav-link" active-nav
                                    asp-area="" asp-controller="Categories" asp-action="Index">Kategoriler</a>
                             </li>
                             <li class="nav-item">
-                                <a class="nav-link app-nav-link @(isProducts ? "active" : null)"
-                                   aria-current="@(isProducts ? "page" : null)"
+                                <a class="nav-link app-nav-link" active-nav
                                    asp-area="" asp-controller="Products" asp-action="Index">Ürünler</a>
                             </li>
                             <li class="nav-item">
-                                <a class="nav-link app-nav-link @(isCustomers ? "active" : null)"
-                                   aria-current="@(isCustomers ? "page" : null)"
+                                <a class="nav-link app-nav-link" active-nav
                                    asp-area="" asp-controller="Customers" asp-action="Index">Müşteriler</a>
                             </li>
                             <li class="nav-item">
-                                <a class="nav-link app-nav-link @(isOrders ? "active" : null)"
-                                   aria-current="@(isOrders ? "page" : null)"
+                                <a class="nav-link app-nav-link" active-nav
                                    asp-area="" asp-controller="Orders" asp-action="Index">Siparişler</a>
                             </li>
                             <li class="nav-item">
-                                <a class="nav-link app-nav-link @(isStockMovements ? "active" : null)"
-                                   aria-current="@(isStockMovements ? "page" : null)"
+                                <a class="nav-link app-nav-link" active-nav
                                    asp-area="" asp-controller="StockMovements" asp-action="Index">Stok hareketleri</a>
                             </li>
                             @if (User.IsInRole(AppRoles.Admin))
                             {
                                 <li class="nav-item">
-                                    <a class="nav-link app-nav-link @(isSuppliers ? "active" : null)"
-                                       aria-current="@(isSuppliers ? "page" : null)"
+                                    <a class="nav-link app-nav-link" active-nav
                                        asp-area="" asp-controller="Suppliers" asp-action="Index">Tedarikçiler</a>
                                 </li>
                             }

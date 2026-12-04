@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Mvc;
 using StockFlow.Application.Customers;
 using StockFlow.Application.Security;
 using StockFlow.Web.Mapping;
+using StockFlow.Web.Models;
 using StockFlow.Web.ViewModels.Customers;
 
 namespace StockFlow.Web.Controllers;
@@ -13,6 +14,13 @@ public sealed class CustomersController(
     ILogger<CustomersController> logger) : AppControllerBase(logger)
 {
     protected override string NotFoundErrorCode => CustomerServiceErrorCodes.CustomerNotFound;
+
+    protected override NotFoundViewModel NotFoundPage => new(
+        "Müşteri bulunamadı",
+        "Aradığınız müşteri mevcut değil",
+        "Müşteri silinmiş olabilir veya bağlantı artık geçerli değildir.",
+        "Customers",
+        "Müşteri listesine dön");
 
     [HttpGet]
     public async Task<IActionResult> Index(

@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Mvc;
 using StockFlow.Application.Security;
 using StockFlow.Application.Suppliers;
 using StockFlow.Web.Mapping;
+using StockFlow.Web.Models;
 using StockFlow.Web.ViewModels.Suppliers;
 
 namespace StockFlow.Web.Controllers;
@@ -13,6 +14,13 @@ public sealed class SuppliersController(
     ILogger<SuppliersController> logger) : AppControllerBase(logger)
 {
     protected override string NotFoundErrorCode => SupplierServiceErrorCodes.SupplierNotFound;
+
+    protected override NotFoundViewModel NotFoundPage => new(
+        "Tedarikçi bulunamadı",
+        "Aradığınız tedarikçi mevcut değil",
+        "Tedarikçi silinmiş olabilir veya bağlantı artık geçerli değildir.",
+        "Suppliers",
+        "Tedarikçi listesine dön");
 
     [HttpGet]
     public async Task<IActionResult> Index(

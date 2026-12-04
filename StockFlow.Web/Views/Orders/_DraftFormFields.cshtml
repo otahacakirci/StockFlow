@@ -1,4 +1,5 @@
 @using StockFlow.Domain.Entities
+@using StockFlow.Web.ViewModels.Orders
 @model StockFlow.Web.ViewModels.Orders.OrderDraftFormPageViewModel
 
 <div class="order-draft-form" data-order-draft-form>
@@ -7,9 +8,9 @@
             <label asp-for="Input.Type" class="form-label"></label>
             <select asp-for="Input.Type" class="form-select" data-order-type>
                 <option value="@((int)OrderType.Sale)"
-                        disabled="@(Model.Customers.Count == 0 ? "disabled" : null)">Satış</option>
+                        disabled="@(Model.Customers.Count == 0 ? "disabled" : null)">@OrderTypeDisplay.GetLabel(OrderType.Sale)</option>
                 <option value="@((int)OrderType.Purchase)"
-                        disabled="@(Model.Suppliers.Count == 0 ? "disabled" : null)">Satın alma</option>
+                        disabled="@(Model.Suppliers.Count == 0 ? "disabled" : null)">@OrderTypeDisplay.GetLabel(OrderType.Purchase)</option>
             </select>
             <span asp-validation-for="Input.Type" class="text-danger"></span>
         </div>

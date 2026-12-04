@@ -4,6 +4,7 @@ using StockFlow.Application.Common;
 using StockFlow.Application.Security;
 using StockFlow.Application.StockMovements;
 using StockFlow.Web.Mapping;
+using StockFlow.Web.Models;
 using StockFlow.Web.ViewModels.StockMovements;
 
 namespace StockFlow.Web.Controllers;
@@ -14,6 +15,13 @@ public sealed class StockMovementsController(
     ILogger<StockMovementsController> logger) : AppControllerBase(logger)
 {
     protected override string NotFoundErrorCode => StockMovementQueryServiceErrorCodes.StockMovementNotFound;
+
+    protected override NotFoundViewModel NotFoundPage => new(
+        "Stok hareketi bulunamadı",
+        "Aradığınız stok hareketi mevcut değil",
+        "Hareket kaydı silinmiş olabilir veya bağlantı artık geçerli değildir.",
+        "StockMovements",
+        "Stok hareketi listesine dön");
 
     [HttpGet]
     public async Task<IActionResult> Index(
