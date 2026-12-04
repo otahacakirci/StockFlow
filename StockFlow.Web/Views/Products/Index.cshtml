@@ -9,18 +9,16 @@
     var canManageProducts = User.IsInRole(AppRoles.Admin);
     var products = Model.Products;
     var turkishCulture = CultureInfo.GetCultureInfo("tr-TR");
-    var editReturnUrl = Url.Action(
-        "Index",
-        "Products",
-        new
-        {
-            products.SearchTerm,
-            products.CategoryId,
-            products.LowStockOnly,
-            products.SortOrder,
-            products.Page,
-            products.PageSize
-        }) ?? "/Products";
+    var listRoute = new
+    {
+        products.SearchTerm,
+        products.CategoryId,
+        products.LowStockOnly,
+        products.SortOrder,
+        products.Page,
+        products.PageSize
+    };
+    var editReturnUrl = Url.Action("Index", "Products", listRoute) ?? "/Products";
 }
 
 <div class="page-heading">
@@ -166,42 +164,6 @@
         </div>
     }
 
-    @if (products.TotalPages > 1)
-    {
-        <nav class="pagination-bar" aria-label="Ürün sayfaları">
-            @if (products.Page > 1)
-            {
-                <a asp-action="Index"
-                   asp-route-SearchTerm="@products.SearchTerm"
-                   asp-route-CategoryId="@products.CategoryId"
-                   asp-route-LowStockOnly="@products.LowStockOnly"
-                   asp-route-SortOrder="@products.SortOrder"
-                   asp-route-Page="@(products.Page - 1)"
-                   asp-route-PageSize="@products.PageSize"
-                   class="btn btn-sm btn-outline-secondary">Önceki</a>
-            }
-            else
-            {
-                <span class="btn btn-sm btn-outline-secondary disabled" aria-disabled="true">Önceki</span>
-            }
-
-            <span>Sayfa <strong>@products.Page</strong> / @products.TotalPages</span>
-
-            @if (products.Page < products.TotalPages)
-            {
-                <a asp-action="Index"
-                   asp-route-SearchTerm="@products.SearchTerm"
-                   asp-route-CategoryId="@products.CategoryId"
-                   asp-route-LowStockOnly="@products.LowStockOnly"
-                   asp-route-SortOrder="@products.SortOrder"
-                   asp-route-Page="@(products.Page + 1)"
-                   asp-route-PageSize="@products.PageSize"
-                   class="btn btn-sm btn-outline-secondary">Sonraki</a>
-            }
-            else
-            {
-                <span class="btn btn-sm btn-outline-secondary disabled" aria-disabled="true">Sonraki</span>
-            }
-        </nav>
-    }
+    <vc:pagination current-page="products.Page" total-pages="products.TotalPages"
+                   label="Ürün sayfaları" route-values="listRoute" />
 </section>

@@ -43,12 +43,16 @@
 ## 2. Enum'lar ve UI Etiketleri
 
 ### `OrderType`
+Etiketler ve taraf etiketi `OrderTypeDisplay` (`GetLabel`, `GetPartyLabel`, `GetCssClass`) içindedir.
+
 | Kod | Değer | UI etiketi | Taraf etiketi |
 |---|---|---|---|
 | `Sale` | 1 | Satış | Müşteri |
 | `Purchase` | 2 | Satın alma | Tedarikçi |
 
 ### `OrderStatus`
+Etiketler ve rozet sınıfı `OrderStatusDisplay` (`GetLabel`, `GetBadgeClass`) içindedir.
+
 | Kod | Değer | UI etiketi | Not |
 |---|---|---|---|
 | `Draft` | 1 | Taslak | Stok etkisi yok; düzenlenebilir |
@@ -113,6 +117,10 @@ Değerler kalıcı sözleşmedir ([DEC-014](DECISIONS.md#dec-014--stok-hareket-d
 | Application liste isteği | `<Entity>ListRequest` |
 | Application çıktısı | `<Entity>Response`, `<Entity>ListResponse`, `<Entity>SelectionOptionResponse`; sipariş formu seçenekleri `OrderDraftFormOptionsResponse` |
 | Eşleme | `StockFlow.Web/Mapping/<Entity>Mappings`: `ToRequest`, `ToViewModel`, `ToViewModels`, `ToInputModel` |
+| Enum görünüm yardımcısı | `<Enum>Display` (`StockFlow.Web/ViewModels/<Domain>`) |
+| 404 sayfa modeli | `NotFoundViewModel` (`AppControllerBase.NotFoundPage`) → `Views/Shared/NotFound.cshtml` |
+| Sayfalama çubuğu | `PaginationViewComponent` (`<vc:pagination>`) + `PaginationViewModel` |
+| Aktif menü bağlantısı | `ActiveNavTagHelper` (`active-nav`, `active-nav-match-action`) |
 
 ## 6. Yapılandırma Anahtarları
 

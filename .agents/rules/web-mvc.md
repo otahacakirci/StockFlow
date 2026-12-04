@@ -1,6 +1,6 @@
 ---
 trigger: glob
-globs: "StockFlow.Web/Controllers/**, StockFlow.Web/Views/**, StockFlow.Web/ViewModels/**, StockFlow.Web/Mapping/**, StockFlow.Web/ModelBinding/**, StockFlow.Web/wwwroot/js/**, StockFlow.Web/wwwroot/css/**"
+globs: "StockFlow.Web/Controllers/**, StockFlow.Web/Views/**, StockFlow.Web/ViewModels/**, StockFlow.Web/Mapping/**, StockFlow.Web/ModelBinding/**, StockFlow.Web/Models/**, StockFlow.Web/TagHelpers/**, StockFlow.Web/ViewComponents/**, StockFlow.Web/wwwroot/js/**, StockFlow.Web/wwwroot/css/**"
 description: "MVC sunum katmanı: ince controller, ServiceResult→HTTP eşlemesi, rol yetkisi, antiforgery, ViewModel sınırı, Türkçe UI ve tr-TR biçimlendirme."
 ---
 
@@ -9,7 +9,7 @@ description: "MVC sunum katmanı: ince controller, ServiceResult→HTTP eşlemes
 ## İnce Controller (DESIGN §3.2–§3.3, ARCH-01, ARCH-02, ARCH-07)
 - Controller `ApplicationDbContext` enjekte etmez ve iş kuralı içermez; model binding, ViewModel doğrulama, Service çağrısı ve sonuç seçimi yapar.
 - Controller Application port'larını (`StockFlow.Application.Ports`) kullanmaz. Service'e ViewModel değil `*Request` verir, View'a `*Response` değil ViewModel verir; eşleme `Mapping/<Domain>Mappings` içinde elle yazılır (AutoMapper yok) ve yeni alan eşlemesiyle birlikte eklenir.
-- Sunum katmanı (controller, ViewModel, `Mapping`, `Models`, `ModelBinding`, View) `StockFlow.Infrastructure.Data`'ya, EF Core'a ve Domain entity sınıflarına bağlanmaz; Domain enum'ları gösterilebilir. Domain'e yazım yalnız Service üzerinden yapılır (`Architecture/ArchitectureTests`).
+- Sunum katmanı (controller, ViewModel, `Mapping`, `Models`, `ModelBinding`, `TagHelpers`, `ViewComponents`, View) `StockFlow.Infrastructure.Data`'ya, EF Core'a ve Domain entity sınıflarına bağlanmaz; Domain enum'ları gösterilebilir. Domain'e yazım yalnız Service üzerinden yapılır (`Architecture/ArchitectureTests`).
 - Entity tipleri action parametresi veya View modeli olamaz; giriş için `*InputModel`, çıkış için `*ViewModel`/`*PageViewModel` kullan (`docs/GLOSSARY.md` §5).
 - Sunucunun hesapladığı değerler (`UnitPrice`, `TotalAmount`, edit sırasında `StockQuantity`) POST modeline **eklenmez**; istemciden gelse bile bağlanamamalıdır (AC-05).
 - Kayıt controller'ı `Controllers/AppControllerBase`'den türer. 404/500, güvenli dönüş URL'si, hata sayfası modeli (`ErrorViewModel.For`) veya sonuç eşlemesi controller'a kopyalanmaz; yeni ortak davranış tabana eklenir (NFR-ERR-07).
@@ -24,6 +24,12 @@ description: "MVC sunum katmanı: ince controller, ServiceResult→HTTP eşlemes
 - `Conflict` (eşzamanlılık) → model düzeyi hata + güncel veriyle yeniden oluşturulan görünüm, HTTP 409; asla 500 değil. Formda girilen değerler korunur; sipariş artık Draft değilse eylem sayfası yerine Details gösterilir.
 - Beklenmeyen tipli sonuç → güvenli 500 görünümü. Gerçek exception'ları `try/catch` ile yutma; merkezi middleware'e bırak.
 - Belirli bir hataya özel görünüm gerekiyorsa domain'in `*ServiceErrorCodes` sabitiyle karşılaştır; metin karşılaştırma yapma.
+
+## Ortak görünüm bileşenleri (FR-UX-06)
+- 404 görünümü yalnız `Views/Shared/NotFound.cshtml`'dir; klasöre özel `NotFound.cshtml` ekleme. Yeni kayıt controller'ı `NotFoundPage` (`Models/NotFoundViewModel`: metinler ve dönülecek liste) bildirir.
+- Liste sayfalaması `<vc:pagination>` iledir; sayfalama işaretlemesini view'a kopyalama. Bütün filtre, sıralama ve `PageSize` tek `listRoute` nesnesiyle `route-values`'a verilir (düzenleme dönüş URL'si aynı nesneden üretilir); yeni filtre bu nesneye eklenir. Tarihler `yyyy-MM-dd` metni olarak geçer.
+- Menü bağlantısının etkinliği `active-nav` (yalnız controller) veya `active-nav` + `active-nav-match-action` ile verilir; view'da `RouteData` karşılaştırması yazma.
+- Enum etiketi, taraf etiketi ve rozet/CSS sınıfı yalnız `*Display` sınıflarından okunur (`OrderTypeDisplay`, `OrderStatusDisplay`, `StockMovementTypeDisplay`); view'da `@functions` veya `switch` ile etiket üretme.
 
 ## Yetki ve güvenlik (DESIGN §4, SEC-01…SEC-06)
 - Rol kontrolü her zaman `[Authorize(Roles = AppRoles.Admin)]` gibi endpoint seviyesinde yapılır; UI'da gizleme yalnızca deneyim içindir. Rol adı string literal yazılmaz, `AppRoles` kullanılır.

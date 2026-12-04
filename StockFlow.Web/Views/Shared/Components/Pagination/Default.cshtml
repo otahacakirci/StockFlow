@@ -1,0 +1,23 @@
+@model PaginationViewModel
+
+<nav class="pagination-bar" aria-label="@Model.Label">
+    @if (Model.PreviousUrl is not null)
+    {
+        <a href="@Model.PreviousUrl" class="btn btn-sm btn-outline-secondary">Önceki</a>
+    }
+    else
+    {
+        <span class="btn btn-sm btn-outline-secondary disabled" aria-disabled="true">Önceki</span>
+    }
+
+    <span>Sayfa <strong>@Model.CurrentPage</strong> / @Model.TotalPages</span>
+
+    @if (Model.NextUrl is not null)
+    {
+        <a href="@Model.NextUrl" class="btn btn-sm btn-outline-secondary">Sonraki</a>
+    }
+    else
+    {
+        <span class="btn btn-sm btn-outline-secondary disabled" aria-disabled="true">Sonraki</span>
+    }
+</nav>

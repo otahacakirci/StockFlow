@@ -9,18 +9,16 @@
     ViewData["Title"] = "Siparişler";
     var canManageOrderState = User.IsInRole(AppRoles.Admin);
     var turkishCulture = CultureInfo.GetCultureInfo("tr-TR");
-    var editReturnUrl = Url.Action(
-        "Index",
-        "Orders",
-        new
-        {
-            Model.SearchTerm,
-            Model.Type,
-            Model.Status,
-            Model.SortOrder,
-            Model.Page,
-            Model.PageSize
-        }) ?? "/Orders";
+    var listRoute = new
+    {
+        Model.SearchTerm,
+        Model.Type,
+        Model.Status,
+        Model.SortOrder,
+        Model.Page,
+        Model.PageSize
+    };
+    var editReturnUrl = Url.Action("Index", "Orders", listRoute) ?? "/Orders";
 }
 
 <div class="page-heading">
@@ -47,17 +45,17 @@
             <label for="order-type" class="form-label">Sipariş türü</label>
             <select id="order-type" name="Type" class="form-select">
                 <option value="" selected="@(!Model.Type.HasValue)">Tüm türler</option>
-                <option value="@OrderType.Sale" selected="@(Model.Type == OrderType.Sale)">Satış</option>
-                <option value="@OrderType.Purchase" selected="@(Model.Type == OrderType.Purchase)">Satın alma</option>
+                <option value="@OrderType.Sale" selected="@(Model.Type == OrderType.Sale)">@OrderTypeDisplay.GetLabel(OrderType.Sale)</option>
+                <option value="@OrderType.Purchase" selected="@(Model.Type == OrderType.Purchase)">@OrderTypeDisplay.GetLabel(OrderType.Purchase)</option>
             </select>
         </div>
         <div>
             <label for="order-status" class="form-label">Sipariş durumu</label>
             <select id="order-status" name="Status" class="form-select">
                 <option value="" selected="@(!Model.Status.HasValue)">Tüm durumlar</option>
-                <option value="@OrderStatus.Draft" selected="@(Model.Status == OrderStatus.Draft)">Taslak</option>
-                <option value="@OrderStatus.Confirmed" selected="@(Model.Status == OrderStatus.Confirmed)">Onaylandı</option>
-                <option value="@OrderStatus.Cancelled" selected="@(Model.Status == OrderStatus.Cancelled)">İptal edildi</option>
+                <option value="@OrderStatus.Draft" selected="@(Model.Status == OrderStatus.Draft)">@OrderStatusDisplay.GetLabel(OrderStatus.Draft)</option>
+                <option value="@OrderStatus.Confirmed" selected="@(Model.Status == OrderStatus.Confirmed)">@OrderStatusDisplay.GetLabel(OrderStatus.Confirmed)</option>
+                <option value="@OrderStatus.Cancelled" selected="@(Model.Status == OrderStatus.Cancelled)">@OrderStatusDisplay.GetLabel(OrderStatus.Cancelled)</option>
             </select>
         </div>
         <div>
@@ -128,13 +126,13 @@
                         <tr>
                             <td><span class="order-number">@order.OrderNumber</span></td>
                             <td>
-                                <span class="order-type order-type--@order.Type.ToString().ToLowerInvariant()">
-                                    @GetOrderTypeLabel(order.Type)
+                                <span class="order-type @OrderTypeDisplay.GetCssClass(order.Type)">
+                                    @OrderTypeDisplay.GetLabel(order.Type)
                                 </span>
                             </td>
                             <td>
                                 <span class="entity-title">@order.PartyName</span>
-                                <span class="entity-subtitle">@GetPartyLabel(order.Type)</span>
+                                <span class="entity-subtitle">@OrderTypeDisplay.GetPartyLabel(order.Type)</span>
                             </td>
                             <td>
                                 <time datetime="@utcTimestamp">
@@ -142,8 +140,8 @@
                                 </time>
                             </td>
                             <td>
-                                <span class="status-badge @GetOrderStatusClass(order.Status)">
-                                    @GetOrderStatusLabel(order.Status)
+                                <span class="status-badge @OrderStatusDisplay.GetBadgeClass(order.Status)">
+                                    @OrderStatusDisplay.GetLabel(order.Status)
                                 </span>
                             </td>
                             <td><span class="count-badge">@order.ItemCount</span></td>
@@ -176,74 +174,6 @@
         </div>
     }
 
-    @if (Model.TotalPages > 1)
-    {
-        <nav class="pagination-bar" aria-label="Sipariş sayfaları">
-            @if (Model.Page > 1)
-            {
-                <a asp-action="Index"
-                   asp-route-SearchTerm="@Model.SearchTerm"
-                   asp-route-Type="@Model.Type"
-                   asp-route-Status="@Model.Status"
-                   asp-route-SortOrder="@Model.SortOrder"
-                   asp-route-Page="@(Model.Page - 1)"
-                   asp-route-PageSize="@Model.PageSize"
-                   class="btn btn-sm btn-outline-secondary">Önceki</a>
-            }
-            else
-            {
-                <span class="btn btn-sm btn-outline-secondary disabled" aria-disabled="true">Önceki</span>
-            }
-
-            <span>Sayfa <strong>@Model.Page</strong> / @Model.TotalPages</span>
-
-            @if (Model.Page < Model.TotalPages)
-            {
-                <a asp-action="Index"
-                   asp-route-SearchTerm="@Model.SearchTerm"
-                   asp-route-Type="@Model.Type"
-                   asp-route-Status="@Model.Status"
-                   asp-route-SortOrder="@Model.SortOrder"
-                   asp-route-Page="@(Model.Page + 1)"
-                   asp-route-PageSize="@Model.PageSize"
-                   class="btn btn-sm btn-outline-secondary">Sonraki</a>
-            }
-            else
-            {
-                <span class="btn btn-sm btn-outline-secondary disabled" aria-disabled="true">Sonraki</span>
-            }
-        </nav>
-    }
+    <vc:pagination current-page="Model.Page" total-pages="Model.TotalPages"
+                   label="Sipariş sayfaları" route-values="listRoute" />
 </section>
-
-@functions {
-    private static string GetOrderTypeLabel(OrderType type) => type switch
-    {
-        OrderType.Sale => "Satış",
-        OrderType.Purchase => "Satın alma",
-        _ => "Bilinmiyor"
-    };
-
-    private static string GetPartyLabel(OrderType type) => type switch
-    {
-        OrderType.Sale => "Müşteri",
-        OrderType.Purchase => "Tedarikçi",
-        _ => "Taraf"
-    };
-
-    private static string GetOrderStatusLabel(OrderStatus status) => status switch
-    {
-        OrderStatus.Draft => "Taslak",
-        OrderStatus.Confirmed => "Onaylandı",
-        OrderStatus.Cancelled => "İptal edildi",
-        _ => "Bilinmiyor"
-    };
-
-    private static string GetOrderStatusClass(OrderStatus status) => status switch
-    {
-        OrderStatus.Draft => "status-badge--draft",
-        OrderStatus.Confirmed => "status-badge--confirmed",
-        OrderStatus.Cancelled => "status-badge--cancelled",
-        _ => "status-badge--unknown"
-    };
-}

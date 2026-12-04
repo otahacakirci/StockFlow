@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Mvc;
 using StockFlow.Application.Categories;
 using StockFlow.Application.Security;
 using StockFlow.Web.Mapping;
+using StockFlow.Web.Models;
 using StockFlow.Web.ViewModels.Categories;
 
 namespace StockFlow.Web.Controllers;
@@ -13,6 +14,13 @@ public sealed class CategoriesController(
     ILogger<CategoriesController> logger) : AppControllerBase(logger)
 {
     protected override string NotFoundErrorCode => CategoryServiceErrorCodes.CategoryNotFound;
+
+    protected override NotFoundViewModel NotFoundPage => new(
+        "Kategori bulunamadı",
+        "Aradığınız kategori mevcut değil",
+        "Kategori silinmiş olabilir veya bağlantı artık geçerli değildir.",
+        "Categories",
+        "Kategori listesine dön");
 
     [HttpGet]
     public async Task<IActionResult> Index(

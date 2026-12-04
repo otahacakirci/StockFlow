@@ -1,10 +1,11 @@
 @using System.Globalization
 @using StockFlow.Domain.Entities
+@using StockFlow.Web.ViewModels.Orders
 @model StockFlow.Web.ViewModels.Orders.OrderDetailViewModel
 
 @{
     var turkishCulture = CultureInfo.GetCultureInfo("tr-TR");
-    var partyLabel = Model.Type == OrderType.Sale ? "Müşteri" : "Tedarikçi";
+    var partyLabel = OrderTypeDisplay.GetPartyLabel(Model.Type);
     var partyName = Model.Type == OrderType.Sale
         ? Model.CustomerName
         : Model.SupplierCompanyName;
@@ -17,7 +18,7 @@
     </div>
     <div>
         <dt>Sipariş türü</dt>
-        <dd>@(Model.Type == OrderType.Sale ? "Satış" : "Satın alma")</dd>
+        <dd>@OrderTypeDisplay.GetLabel(Model.Type)</dd>
     </div>
     <div>
         <dt>@partyLabel</dt>

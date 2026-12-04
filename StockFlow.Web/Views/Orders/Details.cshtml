@@ -1,18 +1,14 @@
 @using System.Globalization
 @using StockFlow.Domain.Entities
 @using StockFlow.Application.Security
+@using StockFlow.Web.ViewModels.Orders
 @model StockFlow.Web.ViewModels.Orders.OrderDetailViewModel
 
 @{
     ViewData["Title"] = "Sipariş detayı";
     var canManageOrderState = User.IsInRole(AppRoles.Admin);
     var turkishCulture = CultureInfo.GetCultureInfo("tr-TR");
-    var partyLabel = Model.Type switch
-    {
-        OrderType.Sale => "Müşteri",
-        OrderType.Purchase => "Tedarikçi",
-        _ => "Taraf"
-    };
+    var partyLabel = OrderTypeDisplay.GetPartyLabel(Model.Type);
     var partyName = Model.Type switch
     {
         OrderType.Sale => Model.CustomerName,
@@ -69,16 +65,16 @@
         <div>
             <dt>Sipariş türü</dt>
             <dd>
-                <span class="order-type order-type--@Model.Type.ToString().ToLowerInvariant()">
-                    @GetOrderTypeLabel(Model.Type)
+                <span class="order-type @OrderTypeDisplay.GetCssClass(Model.Type)">
+                    @OrderTypeDisplay.GetLabel(Model.Type)
                 </span>
             </dd>
         </div>
         <div>
             <dt>Durum</dt>
             <dd>
-                <span class="status-badge @GetOrderStatusClass(Model.Status)">
-                    @GetOrderStatusLabel(Model.Status)
+                <span class="status-badge @OrderStatusDisplay.GetBadgeClass(Model.Status)">
+                    @OrderStatusDisplay.GetLabel(Model.Status)
                 </span>
             </dd>
         </div>
@@ -159,28 +155,3 @@
         </div>
     }
 </section>
-
-@functions {
-    private static string GetOrderTypeLabel(OrderType type) => type switch
-    {
-        OrderType.Sale => "Satış",
-        OrderType.Purchase => "Satın alma",
-        _ => "Bilinmiyor"
-    };
-
-    private static string GetOrderStatusLabel(OrderStatus status) => status switch
-    {
-        OrderStatus.Draft => "Taslak",
-        OrderStatus.Confirmed => "Onaylandı",
-        OrderStatus.Cancelled => "İptal edildi",
-        _ => "Bilinmiyor"
-    };
-
-    private static string GetOrderStatusClass(OrderStatus status) => status switch
-    {
-        OrderStatus.Draft => "status-badge--draft",
-        OrderStatus.Confirmed => "status-badge--confirmed",
-        OrderStatus.Cancelled => "status-badge--cancelled",
-        _ => "status-badge--unknown"
-    };
-}

@@ -5,6 +5,7 @@ using StockFlow.Application.Common;
 using StockFlow.Application.Products;
 using StockFlow.Application.Security;
 using StockFlow.Web.Mapping;
+using StockFlow.Web.Models;
 using StockFlow.Web.ViewModels.Products;
 
 namespace StockFlow.Web.Controllers;
@@ -16,6 +17,13 @@ public sealed class ProductsController(
     ILogger<ProductsController> logger) : AppControllerBase(logger)
 {
     protected override string NotFoundErrorCode => ProductServiceErrorCodes.ProductNotFound;
+
+    protected override NotFoundViewModel NotFoundPage => new(
+        "Ürün bulunamadı",
+        "Aradığınız ürün mevcut değil",
+        "Ürün silinmiş olabilir veya bağlantı artık geçerli değildir.",
+        "Products",
+        "Ürün listesine dön");
 
     [HttpGet]
     public async Task<IActionResult> Index(
