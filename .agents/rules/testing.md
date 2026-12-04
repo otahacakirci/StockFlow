@@ -23,6 +23,7 @@ description: "xUnit test kuralları: Testcontainers SQL Server üzerinde izole t
 | Ortak sonuç → HTTP eşlemesi | `Controllers/AppControllerBaseTests` (DB'siz); controller testlerinde ortak eşlemeyi yeniden kanıtlama |
 | Controller'a özgü akış, yetki öznitelikleri | `Controllers/*ControllerTests` (stub Service) |
 | Gerçek pipeline davranışı (auth, antiforgery, routing, 404/500) | `Integration/MvcAcceptanceTests` + `StockFlowWebApplicationFactory` |
+| Ortak görünüm bileşeni (404, sayfalama, aktif menü, enum etiketi) | `Integration/MvcSharedViewTests` (gerçek Razor çıktısı); etiket eşlemesi `ViewModels/<Domain>/*DisplayTests` (DB'siz) |
 | Seed davranışı | `Data/*SeederTests` |
 | Proje bağımlılık yönü, yeni proje, port veya namespace | `Architecture/ArchitectureTests` (NetArchTest, DB'siz); yeni proje/namespace kuralları ve seçim korumalarını aynı değişiklikte güncelle |
 
