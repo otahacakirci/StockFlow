@@ -20,6 +20,7 @@
 | Sipariş no | `Order.OrderNumber` (`OrderNumberFormat`) | `SO-<UTC yıl>-<en az 5 haneli sıra>` / `PO-…`; UI etiketi "Sipariş no"; listede `SearchTerm` ile aranır |
 | Sipariş numarası sayacı | `OrderNumberCounter` (`OrderNumberCounters`) | Tür + yıl başına `LastValue`; `SqlServerConcurrency.ReserveNextOrderNumberSequenceAsync` ile `UPDLOCK, HOLDLOCK` altında artar |
 | Sipariş tarafı | `OrderParty` (`Sale(Customer)`, `Purchase(Supplier)`) | Siparişin türünü taraf belirler; Domain factory girdisi |
+| Taraf (müşteri/tedarikçi ortak akışı) | `PartyService`, `PartyDefinition`, `PartyInput`, `PartyInputPolicy` | `StockFlow.Application/Parties`; log alanları `PartyType`, `PartyId` ve scope'ta `CustomerId` / `SupplierId` |
 | Sipariş satırı (girdi) | `OrderLine(Product, Quantity)` | `Order.CreateDraft` / `ReplaceItems` girdisi; fiyat Domain'de `Product.Price`'tan alınır |
 | Sipariş kalemi | `OrderItem` | `ProductId`, `Quantity`, `UnitPrice` |
 | Fiyat snapshot'ı | `OrderItem.UnitPrice` | Kalem eklenirken `Product.Price` değerinin sunucu kopyası |
@@ -81,7 +82,8 @@ Değerler kalıcı sözleşmedir ([DEC-014](DECISIONS.md#dec-014--stok-hareket-d
 | Kavram (Türkçe) | Kod | HTTP karşılığı (MVC) |
 |---|---|---|
 | Hizmet sonucu | `ServiceResult` / `ServiceResult<T>` | Başarısızlıkta `Errors` (aynı kategoride bir veya daha çok hata); `Error` ilk hata |
-| Hizmet hatası | `ServiceError(Category, Code, Message, Field?)` | `Field`: girdi modeline göre alan yolu (ör. `Items[1].Quantity`) |
+| Hizmet hatası | `ServiceError(Category, Code, Message, Field?)` | `Field`: girdi modeline göre alan yolu (ör. `Items[1].Quantity`); form alanı bilgisinin tek kaynağı |
+| Sonuç → HTTP eşleyicisi | `AppControllerBase` (`MapResult`, `MapFailure`, `DeletionFailureAsync`, `AddFieldErrors`) | Kayıt controller'larının ortak tabanı |
 | Doğrulama hatası | `ServiceErrorCategory.Validation` | 400 + alan bazlı form hatası |
 | Kayıt bulunamadı | `ServiceErrorCategory.NotFound` | 404 güvenli görünüm |
 | İş kuralı ihlali | `ServiceErrorCategory.BusinessRule` | 409 güncel görünüm |
@@ -89,6 +91,7 @@ Değerler kalıcı sözleşmedir ([DEC-014](DECISIONS.md#dec-014--stok-hareket-d
 | Domain kural ihlali | `DomainRuleViolationException` (`Rule`: `DomainRule`, ör. `OrderNotDraft`, `ProductStockInsufficient`) | Beklenen sonuç değildir: Service tipli ön kontrolle önler; ulaşırsa merkezi middleware güvenli 500 gösterir ([DEC-018](DECISIONS.md#dec-018--domain-kural-ihlali-exceptionı-ve-service-ön-kontrolleri)) |
 | Hata kodu kataloğu | `<Domain>ServiceErrorCodes` | Kararlı `domain.reason` biçimli kodlar (ör. `product.price_invalid`); her kod tek domain kataloğuna aittir |
 | Sayfalama politikası | `ListPagingPolicy` | Varsayılan 20, en fazla 100 |
+| Liste normalizasyonu | `ListQueryPolicy` | Arama terimi trim; tanımsız sıralama varsayılana, tanımsız filtre boşa düşer |
 | İzlenen kalıcılaştırma | `TrackedPersistence` | Hata: log + tracker temizliği + yeniden fırlat; `TrySaveChangesAsync` beklenen hatada tipli `ServiceError` döner |
 | Yazma portu | `I<Entity>Repository` (`ITrackedChanges`'ten türer) | `StockFlow.Application/Ports`; implementasyon `Infrastructure/Data/Repositories` |
 | Okuma portu | `I<Entity>Queries` (`IDashboardQueries` dahil) | Normalize `<Entity>ListCriteria` alır, `PagedItems<T>` veya DTO döner; implementasyon `Infrastructure/Data/Queries` |
@@ -108,7 +111,7 @@ Değerler kalıcı sözleşmedir ([DEC-014](DECISIONS.md#dec-014--stok-hareket-d
 | Sayfa modeli | `<Entity><Page>PageViewModel` (ör. `ProductEditPageViewModel`) |
 | Application girdisi | `<Entity>Request` (Product'ta `CreateProductRequest` / `UpdateProductRequest`, siparişte `OrderDraftRequest` + `OrderItemRequest`) |
 | Application liste isteği | `<Entity>ListRequest` |
-| Application çıktısı | `<Entity>Response`, `<Entity>ListResponse`, `<Entity>SelectionOptionResponse` |
+| Application çıktısı | `<Entity>Response`, `<Entity>ListResponse`, `<Entity>SelectionOptionResponse`; sipariş formu seçenekleri `OrderDraftFormOptionsResponse` |
 | Eşleme | `StockFlow.Web/Mapping/<Entity>Mappings`: `ToRequest`, `ToViewModel`, `ToViewModels`, `ToInputModel` |
 
 ## 6. Yapılandırma Anahtarları

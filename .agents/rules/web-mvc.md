@@ -12,15 +12,18 @@ description: "MVC sunum katmanı: ince controller, ServiceResult→HTTP eşlemes
 - Sunum katmanı (controller, ViewModel, `Mapping`, `Models`, `ModelBinding`, View) `StockFlow.Infrastructure.Data`'ya, EF Core'a ve Domain entity sınıflarına bağlanmaz; Domain enum'ları gösterilebilir. Domain'e yazım yalnız Service üzerinden yapılır (`Architecture/ArchitectureTests`).
 - Entity tipleri action parametresi veya View modeli olamaz; giriş için `*InputModel`, çıkış için `*ViewModel`/`*PageViewModel` kullan (`docs/GLOSSARY.md` §5).
 - Sunucunun hesapladığı değerler (`UnitPrice`, `TotalAmount`, edit sırasında `StockQuantity`) POST modeline **eklenmez**; istemciden gelse bile bağlanamamalıdır (AC-05).
+- Kayıt controller'ı `Controllers/AppControllerBase`'den türer. 404/500, güvenli dönüş URL'si, hata sayfası modeli (`ErrorViewModel.For`) veya sonuç eşlemesi controller'a kopyalanmaz; yeni ortak davranış tabana eklenir (NFR-ERR-07).
+- DataAnnotations uzunluk sınırları Domain `const`'larından okunur (`Product.MaximumNameLength`, `ContactInformationLimits`…), mesajda sayı yerine `{1}` kullanılır. Entity sınıfına izin verilen tek başvuru, derlemede gömülen bu sabitlerdir.
 
-## ServiceResult → HTTP eşlemesi (NFR-ERR-01…04, FR-UX-02)
-- Status ve görünüm `result.Error` (ilk hata) ile seçilir; `result.Errors` içindeki **bütün** hatalar `ModelState`'e yazılır. Alan anahtarı `error.Field`, boşsa hata kodu eşlemesidir.
-- `Validation` → `ModelState`'e alan bazlı hata + aynı form, HTTP 400; girilen değerler ve seçim listeleri yeniden yüklenir (FR-PARTY-05).
+## ServiceResult → HTTP eşlemesi (NFR-ERR-01…04, NFR-ERR-07, FR-UX-02)
+- Status ve görünüm `result.Error` (ilk hata) ile seçilir; `result.Errors` içindeki **bütün** hatalar `ModelState`'e yazılır (formda `AddFieldErrors`, onay sayfasında `AddModelErrors`). Alan anahtarı yalnız `error.Field`'dır; boşsa hata model düzeyindedir. Controller'da hata kodundan alana eşleme yazma; alan eksikse Service'te `Field` doldur.
+- Okuma ve silme sonuçları `MapResult` / `MapFailure` / `DeletionFailureAsync` ile eşlenir; controller kendi `NotFoundErrorCode`'unu bildirir.
+- `Validation` veya `Field` taşıyan ret (`IsFormError`) → alan bazlı hata + aynı form, hedef HTTP 400; girilen değerler ve seçim listeleri yeniden yüklenir (FR-PARTY-05).
 - `NotFound` → ilgili domain listesine dönüş bağlantısı veren güvenli 404 görünümü.
-- `BusinessRule` → güncel veriyle yeniden oluşturulmuş onay/detay görünümü, HTTP 409.
+- Alanı olmayan `BusinessRule` → güncel veriyle yeniden oluşturulmuş onay/detay görünümü, HTTP 409.
 - `Conflict` (eşzamanlılık) → model düzeyi hata + güncel veriyle yeniden oluşturulan görünüm, HTTP 409; asla 500 değil. Formda girilen değerler korunur; sipariş artık Draft değilse eylem sayfası yerine Details gösterilir.
 - Beklenmeyen tipli sonuç → güvenli 500 görünümü. Gerçek exception'ları `try/catch` ile yutma; merkezi middleware'e bırak.
-- Hata kodundan form alanına eşleme gerekiyorsa domain'in `*ServiceErrorCodes` sabitlerini kullan; metin karşılaştırma yapma.
+- Belirli bir hataya özel görünüm gerekiyorsa domain'in `*ServiceErrorCodes` sabitiyle karşılaştır; metin karşılaştırma yapma.
 
 ## Yetki ve güvenlik (DESIGN §4, SEC-01…SEC-06)
 - Rol kontrolü her zaman `[Authorize(Roles = AppRoles.Admin)]` gibi endpoint seviyesinde yapılır; UI'da gizleme yalnızca deneyim içindir. Rol adı string literal yazılmaz, `AppRoles` kullanılır.

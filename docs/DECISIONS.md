@@ -224,7 +224,8 @@ Kayıtlar hafif **ADR (Architecture Decision Record)** formatındadır; bu dosya
 ## DEC-015 · Çoklu `ServiceError` sonucu ve bütün formlarda alan hatalarının biriktirilmesi
 - **Tarih:** 2026-12-03
 - **Durum:** Onaylandı
-- **İlgili DESIGN:** §2.3 Faz 1, §5.5 (FR-STOCK-04), §8.2 (NFR-ERR-06), AC-15, AC-16, §10.1
+- **İlgili DESIGN:** §2.3 Faz 1, §5.5 (FR-STOCK-04), §8.2 (NFR-ERR-06, NFR-ERR-07), AC-15, AC-16, §10.1
+- **Uygulama notu (2026-12-04, #114):** Kullanıcı kararıyla "`Field` boşsa controller hata kodundan alana eşler" kuralı kaldırıldı: form alanına ait her hata `Field`'ı Service'te doldurur (silinmiş kategori → `CategoryId`; sipariş toplamı taşması ve geçersiz kalem fiyatı → `Items`) ve alanı olmayan hata model düzeyinde gösterilir. Eşleme ortak `AppControllerBase`'dedir; controller'larda kod → alan `switch`i yoktur. Formla düzeltilebilen ret `Validation` veya `Field` taşıyan hatadır. HTTP durum kodları kullanıcı kararıyla değiştirilmedi. Başarısız olamayan salt-okunur sorgular `ServiceResult` yerine DTO döner.
 - **Bağlam:** `ServiceResult` tek hata taşıyordu ve onay reddi eksik ürün bilgisini gizliyordu (#107). İş tanımı çoklu hata desteğini istiyor, ama hangi Service'lerin hataları biriktireceğini söylemiyordu.
 - **Karar:** Kategori, ürün, müşteri, tedarikçi ve sipariş taslağı doğrulamalarının tamamı alan hatalarını biriktirir (kullanıcı kararı). Sözleşme: `ServiceResult` / `ServiceResult<T>` bir `Errors` listesi taşır; `Error` ilk öğedir ve tek hatalı `Failure(ServiceError)` aynen kalır. `ServiceError` isteğe bağlı `Field` (girdi modeline göre alan yolu) alır; boşsa controller hata kodundan alana eşler. Bir sonuçtaki hatalar aynı kategoridedir.
 - **Gerekçe ve Alternatifler:**

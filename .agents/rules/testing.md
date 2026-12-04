@@ -20,7 +20,8 @@ description: "xUnit test kuralları: Testcontainers SQL Server üzerinde izole t
 | ViewModel ↔ DTO eşlemesi | `Mapping/ViewModelMappingTests` (DB'siz; yeni eşleyici ve alan otomatik taranır, alt küme eşlemesine ayrı test) |
 | Saf hesap/politika | DB'siz birim testi (`Services/Common/*`) |
 | ViewModel doğrulaması | `ViewModels/<Domain>/*InputModelTests` |
-| Controller sonuç/hata eşlemesi, yetki öznitelikleri | `Controllers/*ControllerTests` (stub Service) |
+| Ortak sonuç → HTTP eşlemesi | `Controllers/AppControllerBaseTests` (DB'siz); controller testlerinde ortak eşlemeyi yeniden kanıtlama |
+| Controller'a özgü akış, yetki öznitelikleri | `Controllers/*ControllerTests` (stub Service) |
 | Gerçek pipeline davranışı (auth, antiforgery, routing, 404/500) | `Integration/MvcAcceptanceTests` + `StockFlowWebApplicationFactory` |
 | Seed davranışı | `Data/*SeederTests` |
 | Proje bağımlılık yönü, yeni proje, port veya namespace | `Architecture/ArchitectureTests` (NetArchTest, DB'siz); yeni proje/namespace kuralları ve seçim korumalarını aynı değişiklikte güncelle |

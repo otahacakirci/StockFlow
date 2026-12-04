@@ -13,7 +13,8 @@ description: "Service katmanı ve domain: sipariş yaşam döngüsü, atomik ona
 - Rol sınırı HTTP katmanının işidir; Service'e rol kontrolü ekleme (audit için kullanıcı kimliği parametre olarak alınabilir).
 - Zaman için `DateTime.UtcNow` yerine enjekte edilen `TimeProvider` kullan; testler deterministik kalmalı.
 - Proje sınırları (DEC-007, ARCH-04/05): `StockFlow.Domain` hiçbir pakete veya projeye bağlanmaz (veri anotasyonu dahil); `StockFlow.Application` MVC'ye, EF Core'a, Infrastructure'a ve Web'e bağlanmaz. Service'ler `StockFlow.Application/<Domain>/` altındadır; entity kuralını Domain'e ekle.
-- Service sözleşmesi `*Request` / `*Response` DTO'larıdır (ARCH-08): MVC tipi, veri anotasyonu veya ViewModel girmez; girdi doğrulaması Service'te yapılır. Alan hatasının `Field` değeri istek özelliğinin adıdır ve Web InputModel'inde aynı adla bulunur.
+- Service sözleşmesi `*Request` / `*Response` DTO'larıdır (ARCH-08): MVC tipi, veri anotasyonu veya ViewModel girmez; girdi doğrulaması Service'te yapılır. Alana ait **her** hata (başvuru kaydı ve kısıt yarışı dahil) `Field` taşır; değer istek özelliğinin adıdır ve Web InputModel'inde aynı adla bulunur. Web alanı başka yerden çıkarmaz (NFR-ERR-07).
+- Customer ve Supplier yazma akışı `Parties/PartyService` ile ortaktır (ad + iletişim: `PartyInputPolicy`); port çağrıları, Domain factory'leri, hata kodları, mesajlar ve kısıt eşlemesi kendi Service'indedir. Ortak akış repository'ye veya generic port'a dönüşmez.
 - Veri erişimi yalnız `Ports/` altındaki aggregate'e özel arayüzlerledir (ARCH-09). Port'a yalnız use-case'in kullandığı işlemi ekle; generic repository, `IQueryable` sızdıran port veya genel unit of work ekleme.
 
 ## Sipariş yaşam döngüsü (DESIGN §5.4, §7)
@@ -38,7 +39,7 @@ description: "Service katmanı ve domain: sipariş yaşam döngüsü, atomik ona
 - Category: bağlı Product yoksa. Product: OrderItem ve StockMovement (`OpeningBalance` dahil) geçmişi yoksa. Customer/Supplier: bağlı Order yoksa. Order: yalnız Draft.
 - Kural, UI'da gizlense bile silme anında yarış koşuluna karşı Service'te yeniden doğrulanır.
 
-## Hata sonuçları (NFR-ERR-01…04)
+## Hata sonuçları (NFR-ERR-01…07)
 - Beklenen hatalar exception değil, `ServiceResult.Failure(new ServiceError(category, code, message))` döner. Kategori: `Validation`, `NotFound`, `BusinessRule`, `Conflict` (yalnız eşzamanlılık çakışması: RowVersion uyuşmazlığı veya deadlock kurbanı; kilit sonrası görülen terminal durum ve stok yetersizliği `BusinessRule` kalır).
 - `code` kararlı `domain.reason` biçimindedir ve yalnızca sahibi olan domain'in `*ServiceErrorCodes` kataloğunda tanımlanır (bkz. `ServiceErrorCodeOwnershipTests`). `message` güvenli Türkçe kullanıcı mesajıdır.
 - Girdi doğrulaması ilk hatada durmaz: bütün alan hataları `Field` (`nameof` ile girdi modeli yolu) taşıyarak `ServiceResult.Failure(errors)` ile birlikte döner; bir sonuçtaki hatalar aynı kategoridedir ([DEC-015](../../docs/DECISIONS.md), NFR-ERR-06). Onay stok denetimi de bütün ihlalli kalemleri raporlar.
@@ -46,11 +47,13 @@ description: "Service katmanı ve domain: sipariş yaşam döngüsü, atomik ona
 - Ön kontrolü benzersiz indeks veya FK ile yarışabilen yazım/silme, ihlal edilen `PersistenceConstraint` değerini ön kontrolle aynı `ServiceError`'a `ExpectedSaveFailures` ile eşler ([DEC-013](../../docs/DECISIONS.md)). Kısıt adı ve `SqlException` Application'a girmez; eşlenmeyen hata yeniden fırlar.
 
 ## Sorgular (FR-QUERY-01…05, FR-DASH-*)
-- Sorgu Service'i isteği normalize edip `*ListCriteria` olarak sorgu port'una verir; iş kararı (tarih aralığı doğrulaması, düzenlenebilirlik) Service'te kalır.
+- Sorgu Service'i isteği normalize edip (`ListQueryPolicy`: arama terimi, whitelist enum) `*ListCriteria` olarak sorgu port'una verir; iş kararı (tarih aralığı doğrulaması, düzenlenebilirlik) Service'te kalır.
+- Başarısız olamayan salt-okunur sorgu (liste, seçim seçenekleri, dashboard) DTO'yu doğrudan döner; `ServiceResult` yalnız beklenen bir hatası olan işlemde kullanılır.
 - Filtre, arama ve sıralama veritabanında uygulanır (implementasyon kuralları: `data-persistence.md`); sıralama whitelist `*SortOrder` enum'uyla seçilir.
 - Sayfalama için `ListPagingPolicy` kullan (varsayılan 20, üst sınır 100); kendi sayfalama hesabını yazma.
 - Zaman damgaları çıktı DTO'suna `DateTimeOffset` (`*Utc` alanı) olarak `UtcDateTimePolicy.FromStorage` ile geçer; ham `DateTime` taşınmaz. Tarih aralığı filtresi `StartInclusive` / `EndExclusive` ile yarı-açıktır (`>=` / `<`); `23:59:59…` üst sınırı yazma ([DEC-017](../../docs/DECISIONS.md)).
 - Ortak iletişim alanı kuralları `ContactInformationPolicy`'dedir; Customer/Supplier'a özgü kurallar kendi Service'lerinde kalır.
+- Bir ekranın birden çok seçim listesine ihtiyacı varsa sorgu Service'i tek DTO döner (`IOrderQueryService.GetDraftFormOptionsAsync`); controller'a bağımlılık ekleme.
 - Düşük stok her yerde `StockQuantity <= MinimumStockQuantity`; satış toplamı yalnız Confirmed Sale.
 
 ## Logging (NFR-LOG-01, NFR-LOG-02)
