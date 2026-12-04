@@ -10,7 +10,7 @@
 
 ## Değişmez Kurallar
 
-1. **DESIGN'a sadakat:** DESIGN'da çelişki, eksiklik veya belirsizlik görürsen sessizce varsayım yapma; kullanıcıya sor. Onaylanan kararları `docs/DECISIONS.md`'ye kaydet; karar ürün davranışını veya kapsamı etkiliyorsa ilgili `docs/DESIGN.md` bölümünü de aynı değişiklikte güncelle.
+1. **DESIGN'a sadakat:** DESIGN'da çelişki, eksiklik, belirsizlik ya da daha iyi bir alternatif görürsen sessizce varsayım yapma ve sessizce uygulama; gerekçesiyle kullanıcıya sor veya öner. Onaylanan kararları `docs/DECISIONS.md`'ye kaydet; karar ürün davranışını veya kapsamı etkiliyorsa ilgili `docs/DESIGN.md` bölümünü de aynı değişiklikte güncelle.
 2. **Dil ayrımı:** Kod, dosya/dizin adları, tip/metot/değişken isimleri, tablo/sütun, enum ve hata kodları **İngilizce**dir (`docs/GLOSSARY.md`). Kullanıcıya görünen arayüz metinleri, doğrulama mesajları ve belgeler **Türkçe**dir; enum/sınıf adları UI'a sızdırılmaz.
 3. **Katman sınırları (DESIGN §3.2):** Controller → Service → port → `ApplicationDbContext`. Controller port veya `ApplicationDbContext` kullanmaz ve iş kuralı içermez; invariant'lar ve durum geçişleri `StockFlow.Domain` entity metotlarındadır (public setter yok); `StockFlow.Application`'daki Service girdiyi doğrular, kayıtları yükler, kilit/transaction sınırını yönetir, Domain davranışını çağırıp kalıcılaştırır; Service veriye yalnız port'larla erişir ve DTO ile konuşur. Form girdisi ve ekran çıktısı ViewModel'dir; Entity kullanıcı girdisi veya response modeli olamaz.
 4. **Sunucu yetkili kaynaktır:** Birim fiyat (`Product.Price` snapshot'ı), sipariş toplamı, stok yeterliliği ve durum geçişi yalnızca sunucuda hesaplanır; istemciden gelen değerlere güvenilmez. Yetki hem UI'da hem endpoint seviyesinde (`AppRoles`) uygulanır.
