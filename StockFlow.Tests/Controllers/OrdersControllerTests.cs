@@ -237,6 +237,7 @@ public sealed class OrdersControllerTests
         Assert.Single(page.Suppliers);
         Assert.Single(page.Products);
         Assert.Equal(0, orderService.CreateCallCount);
+        Assert.Equal(StatusCodes.Status400BadRequest, controller.Response.StatusCode);
     }
 
     [Fact]
@@ -261,6 +262,7 @@ public sealed class OrdersControllerTests
         var key = $"{nameof(OrderDraftFormPageViewModel.Input)}.{nameof(OrderDraftInputModel.Items)}";
         var error = Assert.Single(controller.ModelState[key]!.Errors);
         Assert.Contains("ürün bulunamadı", error.ErrorMessage, StringComparison.OrdinalIgnoreCase);
+        Assert.Equal(StatusCodes.Status400BadRequest, controller.Response.StatusCode);
     }
 
     [Fact]
@@ -591,6 +593,7 @@ public sealed class OrdersControllerTests
         Assert.Equal("Taraf hatası.", Assert.Single(controller.ModelState["Input.CustomerId"]!.Errors).ErrorMessage);
         Assert.Equal("Miktar hatası.", Assert.Single(controller.ModelState["Input.Items[0].Quantity"]!.Errors).ErrorMessage);
         Assert.Equal("Girdi geçersiz.", Assert.Single(controller.ModelState[string.Empty]!.Errors).ErrorMessage);
+        Assert.Equal(StatusCodes.Status400BadRequest, controller.Response.StatusCode);
     }
 
     [Fact]

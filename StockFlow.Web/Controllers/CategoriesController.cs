@@ -60,6 +60,7 @@ public sealed class CategoriesController(
     {
         if (!ModelState.IsValid)
         {
+            RejectForm();
             return View(input);
         }
 
@@ -73,7 +74,7 @@ public sealed class CategoriesController(
 
         if (IsFormError(result.Error))
         {
-            AddFieldErrors(result.Errors);
+            RejectForm(result.Errors);
             return View(input);
         }
 
@@ -113,6 +114,7 @@ public sealed class CategoriesController(
 
         if (!ModelState.IsValid)
         {
+            RejectForm();
             return View(page);
         }
 
@@ -126,7 +128,7 @@ public sealed class CategoriesController(
 
         if (IsFormError(result.Error))
         {
-            AddFieldErrors(result.Errors, nameof(CategoryEditPageViewModel.Input));
+            RejectForm(result.Errors, nameof(CategoryEditPageViewModel.Input));
             return View(page);
         }
 

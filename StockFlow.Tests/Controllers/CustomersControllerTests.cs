@@ -92,6 +92,7 @@ public sealed class CustomersControllerTests
         var viewResult = Assert.IsType<ViewResult>(actionResult);
         Assert.Same(input, viewResult.Model);
         Assert.Equal(0, service.CreateCallCount);
+        Assert.Equal(StatusCodes.Status400BadRequest, controller.Response.StatusCode);
     }
 
     [Fact]
@@ -121,6 +122,7 @@ public sealed class CustomersControllerTests
             Assert.Equal("Ad geçersiz.", Assert.Single(controller.ModelState[prefix + "Name"]!.Errors).ErrorMessage);
             Assert.Equal("E-posta geçersiz.", Assert.Single(controller.ModelState[prefix + "Email"]!.Errors).ErrorMessage);
             Assert.Equal("Girdi geçersiz.", Assert.Single(controller.ModelState[string.Empty]!.Errors).ErrorMessage);
+            Assert.Equal(StatusCodes.Status400BadRequest, controller.Response.StatusCode);
         }
     }
 
@@ -214,6 +216,7 @@ public sealed class CustomersControllerTests
         Assert.Same(input, page.Input);
         Assert.Equal(returnUrl, page.ReturnUrl);
         Assert.Equal(0, service.UpdateCallCount);
+        Assert.Equal(StatusCodes.Status400BadRequest, controller.Response.StatusCode);
     }
 
     [Fact]

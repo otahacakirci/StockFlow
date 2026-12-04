@@ -77,6 +77,7 @@ public sealed class CategoriesControllerTests
         var viewResult = Assert.IsType<ViewResult>(actionResult);
         Assert.Same(input, viewResult.Model);
         Assert.Equal(0, service.CreateCallCount);
+        Assert.Equal(StatusCodes.Status400BadRequest, controller.Response.StatusCode);
     }
 
     [Fact]
@@ -103,6 +104,7 @@ public sealed class CategoriesControllerTests
             controller.ModelState);
         Assert.NotNull(modelState);
         Assert.Equal("Kategori adı zorunludur.", Assert.Single(modelState.Errors).ErrorMessage);
+        Assert.Equal(StatusCodes.Status400BadRequest, controller.Response.StatusCode);
     }
 
     [Fact]
@@ -191,6 +193,7 @@ public sealed class CategoriesControllerTests
         Assert.Same(input, page.Input);
         Assert.Equal(returnUrl, page.ReturnUrl);
         Assert.Equal(0, service.UpdateCallCount);
+        Assert.Equal(StatusCodes.Status400BadRequest, controller.Response.StatusCode);
     }
 
     [Fact]
@@ -210,6 +213,7 @@ public sealed class CategoriesControllerTests
         var page = Assert.IsType<CategoryEditPageViewModel>(viewResult.Model);
         Assert.Equal("/Categories", page.ReturnUrl);
         Assert.Equal(0, service.UpdateCallCount);
+        Assert.Equal(StatusCodes.Status400BadRequest, controller.Response.StatusCode);
     }
 
     [Fact]
@@ -243,6 +247,7 @@ public sealed class CategoriesControllerTests
         Assert.Equal(
             "Kategori adı en fazla 100 karakter olabilir.",
             Assert.Single(modelState.Errors).ErrorMessage);
+        Assert.Equal(StatusCodes.Status400BadRequest, controller.Response.StatusCode);
     }
 
     [Fact]

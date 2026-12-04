@@ -80,8 +80,20 @@ public abstract class AppControllerBase(ILogger logger) : Controller
             resourceId);
     }
 
-    /// <summary>Bütün hataları taşıdıkları form alanına yazar; alanı olmayan hata model düzeyindedir.</summary>
-    protected void AddFieldErrors(IReadOnlyList<ServiceError> errors, string? prefix = null)
+    /// <summary>
+    /// Form reddi (<c>ModelState</c> veya Service): aynı formu yeniden gösterecek yanıtı HTTP 400 yapar. Formdan önce
+    /// çağrılır; yeniden yükleme 404, 409 veya 500 üretirse o durum geçerli olur.
+    /// </summary>
+    protected void RejectForm()
+    {
+        Response.StatusCode = StatusCodes.Status400BadRequest;
+    }
+
+    /// <summary>
+    /// Service'in form reddi: bütün hataları taşıdıkları form alanına (alanı olmayanı model düzeyine) yazar ve yanıtı
+    /// HTTP 400 yapar.
+    /// </summary>
+    protected void RejectForm(IReadOnlyList<ServiceError> errors, string? prefix = null)
     {
         foreach (var error in errors)
         {
@@ -90,6 +102,8 @@ public abstract class AppControllerBase(ILogger logger) : Controller
                 : prefix is null ? error.Field : $"{prefix}.{error.Field}";
             ModelState.AddModelError(key, error.Message);
         }
+
+        RejectForm();
     }
 
     /// <summary>Bütün hataları form alanından bağımsız, model düzeyinde gösterir (onay sayfaları).</summary>

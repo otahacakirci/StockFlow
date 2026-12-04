@@ -75,6 +75,7 @@ public sealed class OrdersController(
     {
         if (!ModelState.IsValid)
         {
+            RejectForm();
             return await CreateFormViewAsync(input, selectAvailableType: false, cancellationToken);
         }
 
@@ -92,7 +93,7 @@ public sealed class OrdersController(
 
         if (IsFormError(result.Error))
         {
-            AddFieldErrors(result.Errors, FormPrefix);
+            RejectForm(result.Errors, FormPrefix);
             return await CreateFormViewAsync(input, selectAvailableType: false, cancellationToken);
         }
 
@@ -131,6 +132,7 @@ public sealed class OrdersController(
 
         if (!ModelState.IsValid)
         {
+            RejectForm();
             return await ReloadEditFormAsync(id, input, safeReturnUrl, cancellationToken);
         }
 
@@ -149,7 +151,7 @@ public sealed class OrdersController(
 
         if (IsFormError(result.Error))
         {
-            AddFieldErrors(result.Errors, FormPrefix);
+            RejectForm(result.Errors, FormPrefix);
             return await ReloadEditFormAsync(id, input, safeReturnUrl, cancellationToken);
         }
 

@@ -65,6 +65,7 @@ public sealed class MvcMultiErrorTests : MvcIntegrationTestBase
                 ("__RequestVerificationToken", token)));
         var html = WebUtility.HtmlDecode(await response.Content.ReadAsStringAsync());
 
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
         AssertFieldError(html, "Input.CustomerId", "Sipariş için seçilen müşteri bulunamadı.");
         AssertFieldError(html, "Input.Items[0].ProductId", "1. sipariş kalemine ait ürün bulunamadı.");
     }

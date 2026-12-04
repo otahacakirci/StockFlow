@@ -16,9 +16,10 @@ description: "MVC sunum katmanı: ince controller, ServiceResult→HTTP eşlemes
 - DataAnnotations uzunluk sınırları Domain `const`'larından okunur (`Product.MaximumNameLength`, `ContactInformationLimits`…), mesajda sayı yerine `{1}` kullanılır. Entity sınıfına izin verilen tek başvuru, derlemede gömülen bu sabitlerdir.
 
 ## ServiceResult → HTTP eşlemesi (NFR-ERR-01…04, NFR-ERR-07, FR-UX-02)
-- Status ve görünüm `result.Error` (ilk hata) ile seçilir; `result.Errors` içindeki **bütün** hatalar `ModelState`'e yazılır (formda `AddFieldErrors`, onay sayfasında `AddModelErrors`). Alan anahtarı yalnız `error.Field`'dır; boşsa hata model düzeyindedir. Controller'da hata kodundan alana eşleme yazma; alan eksikse Service'te `Field` doldur.
+- Status ve görünüm `result.Error` (ilk hata) ile seçilir; `result.Errors` içindeki **bütün** hatalar `ModelState`'e yazılır (formda `RejectForm`, onay sayfasında `AddModelErrors`). Alan anahtarı yalnız `error.Field`'dır; boşsa hata model düzeyindedir. Controller'da hata kodundan alana eşleme yazma; alan eksikse Service'te `Field` doldur.
 - Okuma ve silme sonuçları `MapResult` / `MapFailure` / `DeletionFailureAsync` ile eşlenir; controller kendi `NotFoundErrorCode`'unu bildirir.
-- `Validation` veya `Field` taşıyan ret (`IsFormError`) → alan bazlı hata + aynı form, hedef HTTP 400; girilen değerler ve seçim listeleri yeniden yüklenir (FR-PARTY-05).
+- `Validation` veya `Field` taşıyan ret (`IsFormError`) → alan bazlı hata + aynı form, HTTP 400 (`RejectForm(result.Errors, prefix)`); girilen değerler ve seçim listeleri yeniden yüklenir (FR-PARTY-05).
+- Kayıt formunda `!ModelState.IsValid` de aynıdır: formu döndürmeden önce `RejectForm()` çağır. Çağrı yeniden yüklemeden önce gelir; yükleme 404/409/500 üretirse o durum geçerli olur. Formu 200 ile yeniden gösterme.
 - `NotFound` → ilgili domain listesine dönüş bağlantısı veren güvenli 404 görünümü.
 - Alanı olmayan `BusinessRule` → güncel veriyle yeniden oluşturulmuş onay/detay görünümü, HTTP 409.
 - `Conflict` (eşzamanlılık) → model düzeyi hata + güncel veriyle yeniden oluşturulan görünüm, HTTP 409; asla 500 değil. Formda girilen değerler korunur; sipariş artık Draft değilse eylem sayfası yerine Details gösterilir.

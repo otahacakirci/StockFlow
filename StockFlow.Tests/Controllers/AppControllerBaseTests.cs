@@ -79,11 +79,11 @@ public sealed class AppControllerBaseTests
     [Theory]
     [InlineData(null, "Name", "Items[1].Quantity")]
     [InlineData("Input", "Input.Name", "Input.Items[1].Quantity")]
-    public void AddFieldErrors_WritesEveryErrorUnderItsField(string? prefix, string nameKey, string itemKey)
+    public void RejectForm_WritesEveryErrorUnderItsFieldAndSetsBadRequest(string? prefix, string nameKey, string itemKey)
     {
         var controller = CreateController();
 
-        controller.AddFields(
+        controller.Reject(
             [
                 Error(ServiceErrorCategory.Validation, "probe.name", "Name"),
                 Error(ServiceErrorCategory.Validation, "probe.item", "Items[1].Quantity"),
@@ -91,10 +91,23 @@ public sealed class AppControllerBaseTests
             ],
             prefix);
 
+        Assert.Equal(StatusCodes.Status400BadRequest, controller.Response.StatusCode);
         Assert.Equal(3, controller.ModelState.ErrorCount);
         Assert.Equal("probe.name", Assert.Single(controller.ModelState[nameKey]!.Errors).ErrorMessage);
         Assert.Equal("probe.item", Assert.Single(controller.ModelState[itemKey]!.Errors).ErrorMessage);
         Assert.Equal("probe.input", Assert.Single(controller.ModelState[string.Empty]!.Errors).ErrorMessage);
+    }
+
+    [Fact]
+    public void RejectForm_WithoutServiceErrors_OnlySetsBadRequest()
+    {
+        var controller = CreateController();
+        controller.ModelState.AddModelError("Name", "binding");
+
+        controller.Reject();
+
+        Assert.Equal(StatusCodes.Status400BadRequest, controller.Response.StatusCode);
+        Assert.Equal(1, controller.ModelState.ErrorCount);
     }
 
     [Theory]
@@ -184,7 +197,9 @@ public sealed class AppControllerBaseTests
         public IActionResult Map(ServiceResult<string> result) =>
             MapResult(result, value => View((object)value), "probe_operation", 7);
 
-        public void AddFields(IReadOnlyList<ServiceError> errors, string? prefix) => AddFieldErrors(errors, prefix);
+        public void Reject() => RejectForm();
+
+        public void Reject(IReadOnlyList<ServiceError> errors, string? prefix) => RejectForm(errors, prefix);
 
         // reloaded null ise yeniden yükleme beklenmez; çağrılırsa test başarısız olur.
         public Task<IActionResult> DeletionFailure(ServiceResult result, ServiceResult<string>? reloaded) =>

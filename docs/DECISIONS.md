@@ -256,6 +256,7 @@ Kayıtlar hafif **ADR (Architecture Decision Record)** formatındadır; bu dosya
   - *Yalnız sipariş taslağı* ve *sipariş + ürün* kapsamları elendi: formlar arasında farklı davranış bırakırdı.
   - *Karışık kategorili sonuç* elendi: HTTP durumu ve görünüm seçimi hataların sırasına bağlı olurdu.
   - Bedel: farklı kategorideki hatalar (ör. biçim hatası ile bulunamayan kategori) aynı yanıtta görünmez.
+- **Netleştirme (2026-12-04, #161):** Sipariş taslağı formunda bulunamayan taraf veya kalem ürünü (`NotFound` kategorisi, alan adlı) form reddidir: aynı form girilen değerler ve seçim listeleriyle HTTP 400 döner (NFR-ERR-06). Silinmiş kategori için ürün formundaki davranışla (NFR-ERR-05) aynıdır; kaydın kendisinin bulunamaması 404 kalır.
 
 ## DEC-016 · Sipariş numarası: tür + yıl sayacı ve yeniden numaralandırma
 - **Tarih:** 2026-12-03

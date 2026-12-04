@@ -30,7 +30,7 @@ public sealed class StockMovementsController(
     {
         if (!ModelState.IsValid)
         {
-            Response.StatusCode = StatusCodes.Status400BadRequest;
+            RejectForm();
             return View(ToPageViewModel(query));
         }
 
@@ -43,7 +43,7 @@ public sealed class StockMovementsController(
         if (IsFormError(result.Error))
         {
             AddModelErrors(result.Errors);
-            Response.StatusCode = StatusCodes.Status400BadRequest;
+            RejectForm();
             return View(ToPageViewModel(query));
         }
 

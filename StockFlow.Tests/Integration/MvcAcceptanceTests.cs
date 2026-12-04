@@ -220,7 +220,7 @@ public sealed class MvcAcceptanceTests : MvcIntegrationTestBase
                 ("Address", string.Empty),
                 ("__RequestVerificationToken", token)));
 
-        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
         var html = await ReadHtmlAsync(response);
         Assert.Contains("value=\"gecersiz-eposta\"", html, StringComparison.Ordinal);
         Assert.Contains(

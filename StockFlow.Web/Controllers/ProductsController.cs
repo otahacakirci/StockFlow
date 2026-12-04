@@ -66,6 +66,7 @@ public sealed class ProductsController(
     {
         if (!ModelState.IsValid)
         {
+            RejectForm();
             return await CreateFormViewAsync(input, cancellationToken);
         }
 
@@ -79,8 +80,7 @@ public sealed class ProductsController(
 
         if (IsFormError(result.Error))
         {
-            AddFieldErrors(result.Errors, nameof(ProductCreatePageViewModel.Input));
-            Response.StatusCode = StatusCodes.Status400BadRequest;
+            RejectForm(result.Errors, nameof(ProductCreatePageViewModel.Input));
             return await CreateFormViewAsync(input, cancellationToken);
         }
 
@@ -121,6 +121,7 @@ public sealed class ProductsController(
 
         if (!ModelState.IsValid)
         {
+            RejectForm();
             return await ReloadEditFormAsync(id, input, safeReturnUrl, cancellationToken);
         }
 
@@ -134,8 +135,7 @@ public sealed class ProductsController(
 
         if (IsFormError(result.Error))
         {
-            AddFieldErrors(result.Errors, nameof(ProductEditPageViewModel.Input));
-            Response.StatusCode = StatusCodes.Status400BadRequest;
+            RejectForm(result.Errors, nameof(ProductEditPageViewModel.Input));
             return await ReloadEditFormAsync(id, input, safeReturnUrl, cancellationToken);
         }
 
