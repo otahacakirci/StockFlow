@@ -19,6 +19,14 @@ internal sealed class OrderService(
     TimeProvider timeProvider,
     ILogger<OrderService> logger) : IOrderService
 {
+    // Ön kontrolden sonra, kayıttan önce silinebilen taraf ve kalem ürünü başvuruları (DEC-013, NFR-ERR-05).
+    private static readonly IReadOnlySet<PersistenceConstraint> DraftReferenceConstraints = new HashSet<PersistenceConstraint>
+    {
+        PersistenceConstraint.OrderCustomerReference,
+        PersistenceConstraint.OrderSupplierReference,
+        PersistenceConstraint.OrderItemProductReference
+    };
+
     public async Task<ServiceResult<OrderMutationResult>> CreateDraftAsync(
         OrderDraftRequest input,
         string createdByUserId,
@@ -36,7 +44,7 @@ internal sealed class OrderService(
 
         // DEC-016: numara, siparişle aynı transaction'da kilitli tür + UTC yıl sayacından ayrılır; kayıt başarısız
         // olursa sayaç da geri alınır, böylece numara yalnız fiziksel silinen Draft'ta boşluk bırakır.
-        var order = await transactionBoundary.ExecuteAsync(async () =>
+        var creation = await transactionBoundary.ExecuteAsync("create", async () =>
         {
             var type = draft.Party.Type;
             var sequence = await orders.ReserveNextOrderNumberSequenceAsync(type, orderDate.Year, cancellationToken);
@@ -48,16 +56,16 @@ internal sealed class OrderService(
                 draft.Lines);
 
             orders.Add(created);
-            await TrackedPersistence.SaveChangesAsync(
-                orders,
-                exception => logger.LogError(
-                    exception,
-                    "Draft order creation failed for order number {OrderNumber}.",
-                    created.OrderNumber),
-                cancellationToken);
+            await orders.SaveChangesAsync(cancellationToken);
             return created;
-        }, cancellationToken);
+        }, cancellationToken, DraftReferenceRace(input));
 
+        if (!creation.IsSuccess)
+        {
+            return ServiceResult<OrderMutationResult>.Failure(creation.Errors);
+        }
+
+        var order = creation.Value!;
         logger.LogInformation(
             "Draft order {OrderId} created with order number {OrderNumber} and {ItemCount} items.",
             order.Id,
@@ -89,7 +97,7 @@ internal sealed class OrderService(
             }
 
             return [];
-        }, cancellationToken);
+        }, cancellationToken, DraftReferenceRace(input));
 
         if (outcome.Succeeded)
         {
@@ -171,6 +179,14 @@ internal sealed class OrderService(
 
         logger.LogInformation("Draft order {OrderId} deleted.", orderId);
         return ServiceResult.Success();
+    }
+
+    // Yarışın sonucu ön kontrolle aynıdır: rollback sonrasında bulunamayan taraf/ürün alan hatalarıyla raporlanır.
+    private ExpectedConstraintRace DraftReferenceRace(OrderDraftRequest input)
+    {
+        return new ExpectedConstraintRace(
+            DraftReferenceConstraints,
+            cancellationToken => draftValidator.FindMissingReferencesAsync(input, cancellationToken));
     }
 
     private ServiceError StockViolationError(int orderId, OrderStockViolation violation)
