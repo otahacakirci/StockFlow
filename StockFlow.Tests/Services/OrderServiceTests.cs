@@ -94,10 +94,10 @@ public sealed partial class OrderServiceTests : SqlServerDatabaseTestBase
             var service = CreateService(updateContext);
             var result = await service.UpdateDraftAsync(
                 orderId,
-                PurchaseInput(
+                await OpenedEditAsync(orderId, PurchaseInput(
                     seed,
                     (seed.FirstProductId, 2),
-                    (seed.ThirdProductId, 3)));
+                    (seed.ThirdProductId, 3))));
 
             var updated = AssertSuccess(result);
             Assert.Equal(OrderStatus.Draft, updated.Status);
@@ -148,7 +148,7 @@ public sealed partial class OrderServiceTests : SqlServerDatabaseTestBase
 
         await using (var confirmContext = CreateDbContext())
         {
-            var result = await CreateService(confirmContext).ConfirmDraftAsync(orderId);
+            var result = await CreateService(confirmContext).ConfirmDraftAsync(orderId, await OpenedActionAsync(orderId));
             var confirmed = AssertSuccess(result);
 
             Assert.Equal(OrderStatus.Confirmed, confirmed.Status);
@@ -194,7 +194,7 @@ public sealed partial class OrderServiceTests : SqlServerDatabaseTestBase
 
         await using (var confirmContext = CreateDbContext())
         {
-            var result = await CreateService(confirmContext).ConfirmDraftAsync(orderId);
+            var result = await CreateService(confirmContext).ConfirmDraftAsync(orderId, await OpenedActionAsync(orderId));
             Assert.Equal(OrderStatus.Confirmed, AssertSuccess(result).Status);
         }
 
@@ -229,7 +229,7 @@ public sealed partial class OrderServiceTests : SqlServerDatabaseTestBase
 
         await using (var confirmContext = CreateDbContext())
         {
-            var result = await CreateService(confirmContext).ConfirmDraftAsync(orderId);
+            var result = await CreateService(confirmContext).ConfirmDraftAsync(orderId, await OpenedActionAsync(orderId));
             AssertFailure(
                 result,
                 ServiceErrorCategory.BusinessRule,
@@ -262,7 +262,7 @@ public sealed partial class OrderServiceTests : SqlServerDatabaseTestBase
 
         await using (var confirmContext = CreateDbContext())
         {
-            var result = await CreateService(confirmContext).ConfirmDraftAsync(orderId);
+            var result = await CreateService(confirmContext).ConfirmDraftAsync(orderId, await OpenedActionAsync(orderId));
 
             AssertFailure(
                 result,
@@ -304,8 +304,9 @@ public sealed partial class OrderServiceTests : SqlServerDatabaseTestBase
         await using (var failingContext = CreateDbContext(new ThrowAfterSaveChangesInterceptor()))
         {
             var service = CreateService(failingContext);
+            var action = await OpenedActionAsync(orderId);
             await Assert.ThrowsAsync<TestPersistenceException>(
-                () => service.ConfirmDraftAsync(orderId));
+                () => service.ConfirmDraftAsync(orderId, action));
             Assert.Empty(failingContext.ChangeTracker.Entries());
         }
 
@@ -330,7 +331,7 @@ public sealed partial class OrderServiceTests : SqlServerDatabaseTestBase
             var service = CreateService(serviceContext);
             Assert.Equal(
                 OrderStatus.Cancelled,
-                AssertSuccess(await service.CancelDraftAsync(orderId)).Status);
+                AssertSuccess(await service.CancelDraftAsync(orderId, await OpenedActionAsync(orderId))).Status);
         }
 
         await using var verificationContext = CreateDbContext();
@@ -360,7 +361,7 @@ public sealed partial class OrderServiceTests : SqlServerDatabaseTestBase
 
         await using (var deleteContext = CreateDbContext())
         {
-            var result = await CreateService(deleteContext).DeleteDraftAsync(orderId);
+            var result = await CreateService(deleteContext).DeleteDraftAsync(orderId, await OpenedActionAsync(orderId));
             Assert.True(result.IsSuccess);
             Assert.Null(result.Error);
         }
@@ -400,7 +401,7 @@ public sealed partial class OrderServiceTests : SqlServerDatabaseTestBase
         await using (var deleteContext = CreateDbContext())
         {
             AssertFailure(
-                await CreateService(deleteContext).DeleteDraftAsync(orderId),
+                await CreateService(deleteContext).DeleteDraftAsync(orderId, await OpenedActionAsync(orderId)),
                 ServiceErrorCategory.BusinessRule,
                 OrderServiceErrorCodes.DraftHasStockMovements);
         }
@@ -521,6 +522,20 @@ public sealed partial class OrderServiceTests : SqlServerDatabaseTestBase
     private static IQueryable<StockMovement> OrderMovements(ApplicationDbContext dbContext)
     {
         return dbContext.StockMovements.Where(movement => movement.OrderId != null);
+    }
+
+    // DEC-019: eylem isteği, sayfanın açıldığı andaki gibi siparişin güncel satır sürümünü taşır.
+    private async Task<OrderDraftActionRequest> OpenedActionAsync(int orderId)
+    {
+        await using var dbContext = CreateDbContext();
+        return new OrderDraftActionRequest { RowVersion = await RowVersions.OfOrderAsync(dbContext, orderId) };
+    }
+
+    // DEC-019: düzenleme isteği, formun açıldığı andaki gibi siparişin güncel satır sürümünü taşır.
+    private async Task<OrderDraftRequest> OpenedEditAsync(int orderId, OrderDraftRequest input)
+    {
+        await using var dbContext = CreateDbContext();
+        return input with { RowVersion = await RowVersions.OfOrderAsync(dbContext, orderId) };
     }
 
     private async Task<int> CreateDraftAsync(OrderDraftRequest input)

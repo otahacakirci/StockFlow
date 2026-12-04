@@ -109,4 +109,33 @@ internal static partial class MvcTestClient
         Assert.True(match.Success, "Yanıtta antiforgery alanı bulunamadı.");
         return WebUtility.HtmlDecode(match.Groups["value"].Value);
     }
+
+    /// <summary>Sayfayı 200 ile okur; form gönderiminden önce gizli alanları (antiforgery, satır sürümü) almak için.</summary>
+    internal static async Task<string> GetPageAsync(HttpClient client, string path)
+    {
+        using var response = await client.GetAsync(path);
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        return await response.Content.ReadAsStringAsync();
+    }
+
+    /// <summary>Adı verilen input'un değerini döner; satır sürümü gibi gizli alanlar tarayıcıdaki gibi geri gönderilir.</summary>
+    internal static string ExtractInputValue(string html, string name)
+    {
+        var match = FindInput(html, name);
+        Assert.True(match.Success, $"Yanıtta '{name}' alanı bulunamadı.");
+        return WebUtility.HtmlDecode(match.Groups["value"].Value);
+    }
+
+    internal static bool HasInput(string html, string name)
+    {
+        return FindInput(html, name).Success;
+    }
+
+    private static Match FindInput(string html, string name)
+    {
+        return Regex.Match(
+            html,
+            "<input(?=[^>]*\\sname=\"" + Regex.Escape(name) + "\")(?=[^>]*\\svalue=\"(?<value>[^\"]*)\")[^>]*>",
+            RegexOptions.IgnoreCase);
+    }
 }

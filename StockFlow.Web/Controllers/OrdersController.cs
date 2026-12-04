@@ -144,9 +144,14 @@ public sealed class OrdersController(
             return RedirectToAction(nameof(Details), new { id = result.Value.OrderId });
         }
 
-        if (IsOrderNotDraft(result.Error) || result.Error?.Category == ServiceErrorCategory.Conflict)
+        if (IsOrderNotDraft(result.Error))
         {
             return await DraftConflictAsync(id, result.Error!, "update_conflict", cancellationToken);
+        }
+
+        if (result.Error?.Category == ServiceErrorCategory.Conflict)
+        {
+            return await EditConflictAsync(id, input, result.Errors, safeReturnUrl, cancellationToken);
         }
 
         if (IsFormError(result.Error))
@@ -173,9 +178,10 @@ public sealed class OrdersController(
     [ValidateAntiForgeryToken]
     public async Task<IActionResult> ConfirmConfirmed(
         int id,
+        OrderDraftActionInputModel input,
         CancellationToken cancellationToken)
     {
-        var result = await orderService.ConfirmDraftAsync(id, cancellationToken);
+        var result = await orderService.ConfirmDraftAsync(id, input.ToRequest(), cancellationToken);
 
         if (result.IsSuccess && result.Value is not null)
         {
@@ -201,9 +207,10 @@ public sealed class OrdersController(
     [ValidateAntiForgeryToken]
     public async Task<IActionResult> CancelConfirmed(
         int id,
+        OrderDraftActionInputModel input,
         CancellationToken cancellationToken)
     {
-        var result = await orderService.CancelDraftAsync(id, cancellationToken);
+        var result = await orderService.CancelDraftAsync(id, input.ToRequest(), cancellationToken);
 
         if (result.IsSuccess && result.Value is not null)
         {
@@ -229,9 +236,10 @@ public sealed class OrdersController(
     [ValidateAntiForgeryToken]
     public async Task<IActionResult> DeleteConfirmed(
         int id,
+        OrderDraftActionInputModel input,
         CancellationToken cancellationToken)
     {
-        var result = await orderService.DeleteDraftAsync(id, cancellationToken);
+        var result = await orderService.DeleteDraftAsync(id, input.ToRequest(), cancellationToken);
 
         if (result.IsSuccess)
         {
@@ -321,7 +329,14 @@ public sealed class OrdersController(
             SelectAvailableType(input, options);
         }
 
-        return DraftFormView(nameof(Create), input, draft: null, GetLocalReturnUrl(returnUrl: null), options);
+        return DraftFormView(
+            nameof(Create),
+            input,
+            orderId: null,
+            orderNumber: null,
+            currentTotalAmount: null,
+            GetLocalReturnUrl(returnUrl: null),
+            options);
     }
 
     private async Task<IActionResult> EditFormViewAsync(
@@ -332,7 +347,44 @@ public sealed class OrdersController(
     {
         var options = await orderQueryService.GetDraftFormOptionsAsync(cancellationToken);
 
-        return DraftFormView(nameof(Edit), input, draft, returnUrl, options);
+        return DraftFormView(nameof(Edit), input, draft.Id, draft.OrderNumber, draft.TotalAmount, returnUrl, options);
+    }
+
+    // DEC-019: sipariş hâlâ Draft ise girilen değerler korunur, güncel taraf ve kalemler gösterilir ve token güncellenir;
+    // bilinçli ikinci gönderim üzerine yazar. Sipariş artık Draft değilse güncel Details gösterilir.
+    private async Task<IActionResult> EditConflictAsync(
+        int orderId,
+        OrderDraftInputModel input,
+        IReadOnlyList<ServiceError> errors,
+        string returnUrl,
+        CancellationToken cancellationToken)
+    {
+        var result = await orderQueryService.GetByIdAsync(orderId, cancellationToken);
+        if (!result.IsSuccess || result.Value is null)
+        {
+            return MapFailure(result.Error, "update_conflict_reload", orderId);
+        }
+
+        var order = result.Value.ToViewModel();
+        AddModelErrors(errors);
+        Response.StatusCode = StatusCodes.Status409Conflict;
+        if (order.Status != OrderStatus.Draft)
+        {
+            return View(nameof(Details), order);
+        }
+
+        input.RowVersion = order.RowVersion;
+        ModelState.Remove(FormPrefix + "." + nameof(OrderDraftInputModel.RowVersion));
+        var options = await orderQueryService.GetDraftFormOptionsAsync(cancellationToken);
+        return DraftFormView(
+            nameof(Edit),
+            input,
+            order.Id,
+            order.OrderNumber,
+            order.TotalAmount,
+            returnUrl,
+            options,
+            order);
     }
 
     private async Task<IActionResult> ReloadEditFormAsync(
@@ -353,9 +405,12 @@ public sealed class OrdersController(
     private ViewResult DraftFormView(
         string viewName,
         OrderDraftInputModel input,
-        OrderDraftEditResponse? draft,
+        int? orderId,
+        string? orderNumber,
+        decimal? currentTotalAmount,
         string returnUrl,
-        OrderDraftFormOptionsResponse options)
+        OrderDraftFormOptionsResponse options,
+        OrderDetailViewModel? conflictingOrder = null)
     {
         if (input.Items is null || input.Items.Count == 0)
         {
@@ -363,14 +418,15 @@ public sealed class OrdersController(
         }
 
         return View(viewName, new OrderDraftFormPageViewModel(
-            draft?.Id,
-            draft?.OrderNumber,
-            draft?.TotalAmount,
+            orderId,
+            orderNumber,
+            currentTotalAmount,
             input,
             options.Customers.ToViewModels(),
             options.Suppliers.ToViewModels(),
             options.Products.ToViewModels(),
-            returnUrl));
+            returnUrl,
+            conflictingOrder));
     }
 
     private async Task<IActionResult> DraftLoadFailureAsync(

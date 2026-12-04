@@ -115,7 +115,8 @@ public sealed class MultiFieldValidationServiceTests : SqlServerDatabaseTestBase
                 Name = "",
                 Sku = "",
                 Price = -1m,
-                CategoryId = seed.CategoryId
+                CategoryId = seed.CategoryId,
+                RowVersion = await RowVersions.OfProductAsync(dbContext, seed.ProductId)
             });
 
             AssertErrors(

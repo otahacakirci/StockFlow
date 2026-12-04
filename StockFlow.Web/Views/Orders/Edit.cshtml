@@ -37,7 +37,22 @@
     {
         <form asp-action="Edit" asp-route-id="@Model.OrderId" method="post" data-order-draft-form-host>
             <input type="hidden" name="returnUrl" value="@Model.ReturnUrl" />
+            <input type="hidden" asp-for="Input.RowVersion" />
             <div asp-validation-summary="ModelOnly" class="text-danger mb-3" role="alert"></div>
+            @if (Model.ConflictingOrder is { } current)
+            {
+                <div class="alert alert-warning" role="status">
+                    <p class="mb-2"><strong>Siparişin güncel hâli</strong></p>
+                    <partial name="_DraftActionSummary" model="current" />
+                    <ul class="mb-2">
+                        @foreach (var item in current.Items)
+                        {
+                            <li>@item.ProductName (@item.ProductSku) × @item.Quantity — @item.UnitPrice.ToString("C2", turkishCulture)</li>
+                        }
+                    </ul>
+                    <p class="mb-0">Formda girdiğiniz değerler korundu. Yeniden kaydederseniz bu değerler güncel siparişin yerine geçer.</p>
+                </div>
+            }
             <partial name="_DraftFormFields" model="Model" />
             <div class="form-actions mt-4">
                 <button type="submit" class="btn btn-primary">Değişiklikleri kaydet</button>

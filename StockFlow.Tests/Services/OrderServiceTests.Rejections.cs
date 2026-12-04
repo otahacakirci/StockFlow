@@ -45,8 +45,8 @@ public sealed partial class OrderServiceTests
         {
             var service = CreateService(transitionContext);
             var transition = status == OrderStatus.Confirmed
-                ? await service.ConfirmDraftAsync(orderId)
-                : await service.CancelDraftAsync(orderId);
+                ? await service.ConfirmDraftAsync(orderId, await OpenedActionAsync(orderId))
+                : await service.CancelDraftAsync(orderId, await OpenedActionAsync(orderId));
             Assert.Equal(status, AssertSuccess(transition).Status);
         }
 
@@ -59,10 +59,10 @@ public sealed partial class OrderServiceTests
             {
                 "update" => (await service.UpdateDraftAsync(
                     orderId,
-                    PurchaseInput(seed, (seed.ThirdProductId, 5)))).Error,
-                "confirm" => (await service.ConfirmDraftAsync(orderId)).Error,
-                "cancel" => (await service.CancelDraftAsync(orderId)).Error,
-                _ => (await service.DeleteDraftAsync(orderId)).Error
+                    await OpenedEditAsync(orderId, PurchaseInput(seed, (seed.ThirdProductId, 5))))).Error,
+                "confirm" => (await service.ConfirmDraftAsync(orderId, await OpenedActionAsync(orderId))).Error,
+                "cancel" => (await service.CancelDraftAsync(orderId, await OpenedActionAsync(orderId))).Error,
+                _ => (await service.DeleteDraftAsync(orderId, await OpenedActionAsync(orderId))).Error
             };
 
             Assert.NotNull(error);
@@ -86,7 +86,7 @@ public sealed partial class OrderServiceTests
 
         await using (var confirmContext = CreateDbContext())
         {
-            var result = await CreateService(confirmContext).ConfirmDraftAsync(orderId);
+            var result = await CreateService(confirmContext).ConfirmDraftAsync(orderId, await OpenedActionAsync(orderId));
 
             AssertFailure(
                 result,
@@ -143,7 +143,7 @@ public sealed partial class OrderServiceTests
         {
             var result = await CreateService(dbContext).UpdateDraftAsync(
                 orderId,
-                SaleInput(seed, (seed.FirstProductId, 1), (expensiveProductId, 1)));
+                await OpenedEditAsync(orderId, SaleInput(seed, (seed.FirstProductId, 1), (expensiveProductId, 1))));
             AssertFailure(result, ServiceErrorCategory.Validation, OrderServiceErrorCodes.TotalOutOfRange);
             Assert.Equal(nameof(OrderDraftRequest.Items), result.Error!.Field);
         }

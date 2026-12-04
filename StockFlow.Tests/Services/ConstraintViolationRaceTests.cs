@@ -51,7 +51,10 @@ public sealed partial class ConstraintViolationRaceTests : SqlServerDatabaseTest
         await using var dbContext = CreateDbContext(race);
 
         var result = await CreateProductService(dbContext)
-            .UpdateAsync(productId, ValidUpdate(categoryId, RacingSku));
+            .UpdateAsync(productId, ValidUpdate(categoryId, RacingSku) with
+            {
+                RowVersion = await RowVersions.OfProductAsync(dbContext, productId)
+            });
 
         Assert.True(race.HasFired);
         AssertError(result.Error, ServiceErrorCategory.Validation, ProductServiceErrorCodes.SkuDuplicate);
@@ -90,7 +93,10 @@ public sealed partial class ConstraintViolationRaceTests : SqlServerDatabaseTest
         await using var dbContext = CreateDbContext(race);
 
         var result = await CreateProductService(dbContext)
-            .UpdateAsync(productId, ValidUpdate(targetCategoryId, "ORIGINAL-SKU"));
+            .UpdateAsync(productId, ValidUpdate(targetCategoryId, "ORIGINAL-SKU") with
+            {
+                RowVersion = await RowVersions.OfProductAsync(dbContext, productId)
+            });
 
         Assert.True(race.HasFired);
         AssertError(result.Error, ServiceErrorCategory.NotFound, CategoryServiceErrorCodes.CategoryNotFound);

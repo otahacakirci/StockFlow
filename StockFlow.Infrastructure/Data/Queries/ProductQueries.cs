@@ -50,7 +50,8 @@ internal sealed class ProductQueries(ApplicationDbContext dbContext) : IProductQ
                 product.CategoryId,
                 product.Category.Name,
                 product.StockQuantity <= product.MinimumStockQuantity,
-                !product.OrderItems.Any() && !product.StockMovements.Any()))
+                !product.OrderItems.Any() && !product.StockMovements.Any(),
+                RowVersionToken.Format(product.RowVersion)))
             .ToListAsync(cancellationToken);
 
         return new PagedItems<ProductResponse>(items, page.Page, page.PageSize, totalCount, page.TotalPages);
@@ -71,7 +72,8 @@ internal sealed class ProductQueries(ApplicationDbContext dbContext) : IProductQ
                 product.CategoryId,
                 product.Category.Name,
                 product.StockQuantity <= product.MinimumStockQuantity,
-                !product.OrderItems.Any() && !product.StockMovements.Any()))
+                !product.OrderItems.Any() && !product.StockMovements.Any(),
+                RowVersionToken.Format(product.RowVersion)))
             .SingleOrDefaultAsync(cancellationToken);
     }
 

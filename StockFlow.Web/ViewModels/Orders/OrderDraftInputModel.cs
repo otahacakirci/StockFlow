@@ -20,6 +20,12 @@ public sealed class OrderDraftInputModel : IValidatableObject
     [MinLength(1, ErrorMessage = "Sipariş en az bir kalem içermelidir.")]
     public List<OrderItemInputModel> Items { get; set; } = [];
 
+    /// <summary>
+    /// Düzenleme formunun açıldığı andaki satır sürümü (gizli alan, DEC-019); oluşturmada boştur. Eksik veya bayat değer
+    /// Service'te çakışmadır; bu yüzden zorunlu alan doğrulaması taşımaz.
+    /// </summary>
+    public string? RowVersion { get; set; }
+
     public IEnumerable<ValidationResult> Validate(ValidationContext validationContext)
     {
         if (!Enum.IsDefined(Type))

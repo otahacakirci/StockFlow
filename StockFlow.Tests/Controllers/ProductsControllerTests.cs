@@ -16,6 +16,9 @@ namespace StockFlow.Tests.Controllers;
 
 public sealed class ProductsControllerTests
 {
+    private const string StaleRowVersion = "AAAAAAAAB9E=";
+    private const string CurrentRowVersion = "AAAAAAAAB9I=";
+
     [Fact]
     public async Task Index_ForwardsQueryAndTokenAndComposesProductAndCategoryData()
     {
@@ -523,6 +526,10 @@ public sealed class ProductsControllerTests
         };
         var controller = CreateController(productService);
         var input = ValidUpdate();
+        input.Name = "Kullanıcının girdiği ad";
+        input.RowVersion = StaleRowVersion;
+        controller.ModelState.SetModelValue("Input.RowVersion", StaleRowVersion, StaleRowVersion);
+        controller.ModelState.MarkFieldValid("Input.RowVersion");
 
         var actionResult = await controller.Edit(
             product.Id,
@@ -530,9 +537,14 @@ public sealed class ProductsControllerTests
             input,
             CancellationToken.None);
 
+        // DEC-019: girilen değerler korunur, güncel değerler gösterilir ve token güncellenir.
         var viewResult = Assert.IsType<ViewResult>(actionResult);
         var page = Assert.IsType<ProductEditPageViewModel>(viewResult.Model);
         Assert.Same(input, page.Input);
+        Assert.Equal("Kullanıcının girdiği ad", page.Input.Name);
+        Assert.Equal(CurrentRowVersion, page.Input.RowVersion);
+        Assert.False(controller.ModelState.ContainsKey("Input.RowVersion"));
+        ViewModelAssert.Mapped(product, page.ConflictingProduct);
         Assert.Equal(StatusCodes.Status409Conflict, controller.Response.StatusCode);
         Assert.Equal(
             "Güvenli eşzamanlılık mesajı.",
@@ -635,7 +647,8 @@ public sealed class ProductsControllerTests
             4,
             "Office",
             false,
-            canDelete);
+            canDelete,
+            CurrentRowVersion);
     }
 
     private static ProductCreateInputModel ValidCreate()

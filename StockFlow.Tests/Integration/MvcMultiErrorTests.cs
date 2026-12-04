@@ -20,11 +20,13 @@ public sealed class MvcMultiErrorTests : MvcIntegrationTestBase
         var orderId = await SeedShortSaleDraftAsync();
         using var client = await CreateAdminClientAsync();
         var path = $"/Orders/Confirm/{orderId}";
-        var token = await MvcTestClient.GetAntiforgeryTokenAsync(client, path);
+        var page = await MvcTestClient.GetPageAsync(client, path);
 
         using var response = await client.PostAsync(
             path,
-            MvcTestClient.CreateForm(("__RequestVerificationToken", token)));
+            MvcTestClient.CreateForm(
+                ("RowVersion", MvcTestClient.ExtractInputValue(page, "RowVersion")),
+                ("__RequestVerificationToken", MvcTestClient.ExtractAntiforgeryToken(page))));
         var html = WebUtility.HtmlDecode(await response.Content.ReadAsStringAsync());
 
         Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);

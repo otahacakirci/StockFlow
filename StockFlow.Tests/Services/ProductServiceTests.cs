@@ -312,7 +312,8 @@ public sealed class ProductServiceTests : SqlServerDatabaseTestBase
                     Sku = "  UPDATED  ",
                     Price = 19.34m,
                     MinimumStockQuantity = 8,
-                    CategoryId = categories.SecondId
+                    CategoryId = categories.SecondId,
+                    RowVersion = await ProductVersionAsync(productId)
                 });
 
             Assert.True(result.IsSuccess);
@@ -350,8 +351,8 @@ public sealed class ProductServiceTests : SqlServerDatabaseTestBase
 
         await using (var updateContext = CreateDbContext(commands))
         {
-            Assert.True((await CreateService(updateContext).UpdateAsync(productId, ValidUpdate(categories.SecondId)))
-                .IsSuccess);
+            var input = ValidUpdate(categories.SecondId) with { RowVersion = await ProductVersionAsync(productId) };
+            Assert.True((await CreateService(updateContext).UpdateAsync(productId, input)).IsSuccess);
         }
 
         Assert.Contains(commands.Texts, text => text.Contains("[Products]", StringComparison.Ordinal));
@@ -379,11 +380,16 @@ public sealed class ProductServiceTests : SqlServerDatabaseTestBase
             await service.UpdateAsync(firstProductId, null),
             ServiceErrorCategory.Validation,
             ProductServiceErrorCodes.InputRequired);
-        var missingCategory = await service.UpdateAsync(firstProductId, ValidUpdate(int.MaxValue));
+        var version = await ProductVersionAsync(firstProductId);
+        var missingCategory = await service.UpdateAsync(
+            firstProductId,
+            ValidUpdate(int.MaxValue) with { RowVersion = version });
         AssertFailure(missingCategory, ServiceErrorCategory.NotFound, CategoryServiceErrorCodes.CategoryNotFound);
         Assert.Equal(nameof(UpdateProductRequest.CategoryId), missingCategory.Error!.Field);
         AssertFailure(
-            await service.UpdateAsync(firstProductId, ValidUpdate(categories.FirstId, sku: "second")),
+            await service.UpdateAsync(
+                firstProductId,
+                ValidUpdate(categories.FirstId, sku: "second") with { RowVersion = version }),
             ServiceErrorCategory.Validation,
             ProductServiceErrorCodes.SkuDuplicate);
     }
@@ -479,16 +485,65 @@ public sealed class ProductServiceTests : SqlServerDatabaseTestBase
     }
 
     [Fact]
+    public async Task UpdateAsync_WhenProductChangedAfterFormWasOpened_ReturnsConflictUntilCurrentVersionIsSent()
+    {
+        // DEC-019 / BR-CONC-07, AC-24: iki kullanıcı formu aynı sürümle açar; ilk kayıt kazanır, ikinci kayıt ilkini ezmez.
+        var categories = await SeedCategoriesAsync();
+        var productId = await SeedProductAsync(categories.FirstId, "Original", "ORIGINAL", 5.00m, 7, 1);
+        var openedVersion = await ProductVersionAsync(productId);
+
+        await using (var firstUserContext = CreateDbContext())
+        {
+            Assert.True((await CreateService(firstUserContext).UpdateAsync(
+                productId,
+                ValidUpdate(categories.FirstId, sku: "FIRST-USER") with { RowVersion = openedVersion })).IsSuccess);
+        }
+
+        var before = await ReadProductStateAsync(productId);
+        Assert.NotEqual(openedVersion, before.RowVersion);
+
+        foreach (var staleToken in new[] { openedVersion, null, string.Empty, "not-a-row-version" })
+        {
+            await using var secondUserContext = CreateDbContext();
+            AssertFailure(
+                await CreateService(secondUserContext).UpdateAsync(
+                    productId,
+                    ValidUpdate(categories.SecondId, sku: "SECOND-USER") with { RowVersion = staleToken }),
+                ServiceErrorCategory.Conflict,
+                ProductServiceErrorCodes.ConcurrencyConflict);
+            Assert.Empty(secondUserContext.ChangeTracker.Entries());
+        }
+
+        Assert.Equal(before, await ReadProductStateAsync(productId));
+
+        // Güncel değerleri gören kullanıcı yeni token'la bilinçli olarak üzerine yazar.
+        await using (var overwriteContext = CreateDbContext())
+        {
+            Assert.True((await CreateService(overwriteContext).UpdateAsync(
+                productId,
+                ValidUpdate(categories.SecondId, sku: "SECOND-USER") with { RowVersion = before.RowVersion })).IsSuccess);
+        }
+
+        var after = await ReadProductStateAsync(productId);
+        Assert.Equal("SECOND-USER", after.Sku);
+        Assert.Equal(categories.SecondId, after.CategoryId);
+        Assert.Equal(7, after.StockQuantity);
+        Assert.Equal(before.MovementCount, after.MovementCount);
+    }
+
+    [Fact]
     public async Task UpdateAsync_WhenProductChangesConcurrentlyBeforeSave_ReturnsConflictAndKeepsConcurrentWrite()
     {
         var categories = await SeedCategoriesAsync();
         var productId = await SeedProductAsync(categories.FirstId, "Original", "ORIGINAL", 1.00m, 10, 0);
 
+        // Form güncel sürümle açılmıştır; sürüm okuma ile kayıt arasında değişir ve kayıttaki RowVersion denetimi yakalar.
+        var input = ValidUpdate(categories.SecondId) with { RowVersion = await ProductVersionAsync(productId) };
         await using (var updateContext = CreateDbContext(new ConcurrentWriteBeforeSaveInterceptor(
             () => SetStockQuantityConcurrentlyAsync(productId, 3))))
         {
             AssertFailure(
-                await CreateService(updateContext).UpdateAsync(productId, ValidUpdate(categories.SecondId)),
+                await CreateService(updateContext).UpdateAsync(productId, input),
                 ServiceErrorCategory.Conflict,
                 ProductServiceErrorCodes.ConcurrencyConflict);
             Assert.Empty(updateContext.ChangeTracker.Entries());
@@ -600,6 +655,41 @@ public sealed class ProductServiceTests : SqlServerDatabaseTestBase
             CategoryId = categoryId
         };
     }
+
+    // DEC-019: düzenleme isteği, formun açıldığı andaki gibi ürünün güncel satır sürümünü taşır.
+    private async Task<string> ProductVersionAsync(int productId)
+    {
+        await using var dbContext = CreateDbContext();
+        return await RowVersions.OfProductAsync(dbContext, productId);
+    }
+
+    // Ürün alanlarının, stoğun, hareket sayısının ve satır sürümünün kalıcı durumu; yeni bir bağlamla okunur.
+    private async Task<PersistedProductState> ReadProductStateAsync(int productId)
+    {
+        await using var dbContext = CreateDbContext();
+        var product = await dbContext.Products.AsNoTracking().SingleAsync(candidate => candidate.Id == productId);
+        var movementCount = await dbContext.StockMovements.CountAsync(movement => movement.ProductId == productId);
+        await StockLedgerAssertions.AssertLedgerMatchesStockAsync(dbContext);
+        return new PersistedProductState(
+            product.Name,
+            product.Sku,
+            product.Price,
+            product.MinimumStockQuantity,
+            product.CategoryId,
+            product.StockQuantity,
+            movementCount,
+            RowVersionToken.Format(product.RowVersion));
+    }
+
+    private sealed record PersistedProductState(
+        string Name,
+        string Sku,
+        decimal Price,
+        int MinimumStockQuantity,
+        int CategoryId,
+        int StockQuantity,
+        int MovementCount,
+        string RowVersion);
 
     private static UpdateProductRequest ValidUpdate(int categoryId, string sku = "UPDATED-SKU")
     {

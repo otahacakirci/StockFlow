@@ -14,7 +14,7 @@ description: "EF Core kalıcılık, migration, seed ve yapılandırma kuralları
 - Bütün FK'lar `DeleteBehavior.Restrict`; cascade silme ekleme. Geçmiş koruması hem FK hem Service kuralıyla sağlanır.
 - Kısıt ihlali sınıflandırması yalnız `Data/SqlServerConstraintViolation.cs` içindedir. Bir Service'in yarışabileceği benzersiz indeks veya FK eklenir ya da yeniden adlandırılırsa `Data/DatabaseConstraintNames.cs` (ad + `PersistenceConstraint` eşlemesi), Service eşlemesi ve şema adı testi aynı değişiklikte güncellenir ([DEC-013](../../docs/DECISIONS.md)).
 - Zaman damgaları UTC'dir (`SYSUTCDATETIME()` varsayılanı).
-- Eşzamanlı yazılan entity'ler (`Product`, `Order`) `byte[] RowVersion` taşır ve configuration'da `IsRowVersion()` ile eşlenir (BR-CONC-01).
+- Eşzamanlı yazılan entity'ler (`Product`, `Order`) `byte[] RowVersion` taşır ve configuration'da `IsRowVersion()` ile eşlenir (BR-CONC-01). Okuma projection'ları sürümü `RowVersionToken.Format(entity.RowVersion)` ile form token'ı olarak verir (son projection'da istemci tarafında değerlendirilir; BR-CONC-07).
 - Kilit ipuçlu SQL (`WITH (UPDLOCK, ROWLOCK)`, sayaçta `UPDLOCK, HOLDLOCK`) yalnızca `Data/SqlServerConcurrency.cs` içindedir; Repository'ler `LockOrderForUpdateAsync` / `LockProductsForUpdateAsync` / `ReserveNextOrderNumberSequenceAsync` uzantılarını port olarak açar; Service'ler EF Core veya SQL görmez. Bu metotlar açık transaction ister ve önceden izlenen varlığı kilit sonrası yeniden yükler ([DEC-008](../../docs/DECISIONS.md)).
 
 ## Port implementasyonları (ARCH-09, DEC-007)

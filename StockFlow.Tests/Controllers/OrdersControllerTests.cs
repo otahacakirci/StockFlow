@@ -23,6 +23,9 @@ namespace StockFlow.Tests.Controllers;
 
 public sealed class OrdersControllerTests
 {
+    private const string StaleRowVersion = "AAAAAAAAB9E=";
+    private const string CurrentRowVersion = "AAAAAAAAB9I=";
+
     [Fact]
     public async Task Index_ForwardsQueryAndCancellationTokenAndReturnsListViewModel()
     {
@@ -440,12 +443,13 @@ public sealed class OrdersControllerTests
         using var cancellationTokenSource = new CancellationTokenSource();
         var controller = CreateController(new StubOrderQueryService(), orderService);
 
-        var actionResult = await controller.ConfirmConfirmed(17, cancellationTokenSource.Token);
+        var actionResult = await controller.ConfirmConfirmed(17, ActionInput(), cancellationTokenSource.Token);
 
         var redirect = Assert.IsType<RedirectToActionResult>(actionResult);
         Assert.Equal(nameof(OrdersController.Details), redirect.ActionName);
         Assert.Equal(17, redirect.RouteValues!["id"]);
         Assert.Equal(17, orderService.ReceivedOrderId);
+        Assert.Equal(ActionInput().RowVersion, orderService.ReceivedActionInput?.RowVersion);
         Assert.Equal(cancellationTokenSource.Token, orderService.ReceivedCancellationToken);
         Assert.Equal("Sipariş başarıyla onaylandı.", controller.TempData["SuccessMessage"]);
     }
@@ -464,7 +468,7 @@ public sealed class OrdersControllerTests
         };
         var controller = CreateController(new StubOrderQueryService(), orderService);
 
-        var actionResult = await controller.CancelConfirmed(17, CancellationToken.None);
+        var actionResult = await controller.CancelConfirmed(17, ActionInput(), CancellationToken.None);
 
         var redirect = Assert.IsType<RedirectToActionResult>(actionResult);
         Assert.Equal(nameof(OrdersController.Details), redirect.ActionName);
@@ -482,7 +486,7 @@ public sealed class OrdersControllerTests
         };
         var controller = CreateController(new StubOrderQueryService(), orderService);
 
-        var actionResult = await controller.DeleteConfirmed(17, CancellationToken.None);
+        var actionResult = await controller.DeleteConfirmed(17, ActionInput(), CancellationToken.None);
 
         var redirect = Assert.IsType<RedirectToActionResult>(actionResult);
         Assert.Equal(nameof(OrdersController.Index), redirect.ActionName);
@@ -514,7 +518,7 @@ public sealed class OrdersControllerTests
         };
         var controller = CreateController(queryService, orderService);
 
-        var actionResult = await controller.ConfirmConfirmed(detail.Id, CancellationToken.None);
+        var actionResult = await controller.ConfirmConfirmed(detail.Id, ActionInput(), CancellationToken.None);
 
         var viewResult = Assert.IsType<ViewResult>(actionResult);
         Assert.Equal(nameof(OrdersController.Confirm), viewResult.ViewName);
@@ -551,7 +555,7 @@ public sealed class OrdersControllerTests
         };
         var controller = CreateController(queryService, orderService);
 
-        var actionResult = await controller.ConfirmConfirmed(detail.Id, CancellationToken.None);
+        var actionResult = await controller.ConfirmConfirmed(detail.Id, ActionInput(), CancellationToken.None);
 
         Assert.Equal(nameof(OrdersController.Confirm), Assert.IsType<ViewResult>(actionResult).ViewName);
         Assert.Equal(StatusCodes.Status409Conflict, controller.Response.StatusCode);
@@ -609,7 +613,7 @@ public sealed class OrdersControllerTests
         };
         var controller = CreateController(new StubOrderQueryService(), orderService);
 
-        var actionResult = await controller.CancelConfirmed(404, CancellationToken.None);
+        var actionResult = await controller.CancelConfirmed(404, ActionInput(), CancellationToken.None);
 
         var viewResult = Assert.IsType<ViewResult>(actionResult);
         Assert.Equal("NotFound", viewResult.ViewName);
@@ -635,7 +639,7 @@ public sealed class OrdersControllerTests
         };
         var controller = CreateController(queryService, orderService);
 
-        var actionResult = await controller.DeleteConfirmed(detail.Id, CancellationToken.None);
+        var actionResult = await controller.DeleteConfirmed(detail.Id, ActionInput(), CancellationToken.None);
 
         var viewResult = Assert.IsType<ViewResult>(actionResult);
         Assert.Equal(nameof(OrdersController.Details), viewResult.ViewName);
@@ -682,12 +686,15 @@ public sealed class OrdersControllerTests
         {
             nameof(OrdersController.Confirm) => await controller.ConfirmConfirmed(
                 detail.Id,
+                ActionInput(),
                 CancellationToken.None),
             nameof(OrdersController.Cancel) => await controller.CancelConfirmed(
                 detail.Id,
+                ActionInput(),
                 CancellationToken.None),
             nameof(OrdersController.Delete) => await controller.DeleteConfirmed(
                 detail.Id,
+                ActionInput(),
                 CancellationToken.None),
             _ => throw new ArgumentOutOfRangeException(nameof(actionName))
         };
@@ -702,7 +709,49 @@ public sealed class OrdersControllerTests
     }
 
     [Fact]
-    public async Task EditPost_WhenConcurrencyConflict_ReturnsCurrentDetailsWithConflict()
+    public async Task EditPost_WhenConcurrencyConflictAndOrderIsStillDraft_KeepsInputAndRefreshesVersion()
+    {
+        var detail = CreateDetail(OrderStatus.Draft);
+        var queryService = new StubOrderQueryService
+        {
+            GetByIdHandler = (_, _) => Task.FromResult(
+                ServiceResult<OrderDetailResponse>.Success(detail))
+        };
+        var orderService = new StubOrderService
+        {
+            UpdateHandler = (_, _, _) => Task.FromResult(
+                ServiceResult<OrderMutationResult>.Failure(new ServiceError(
+                    ServiceErrorCategory.Conflict,
+                    OrderServiceErrorCodes.ConcurrencyConflict,
+                    "Güvenli eşzamanlılık mesajı.")))
+        };
+        var controller = CreateController(queryService, orderService);
+        var input = ValidSaleInput();
+        input.Items = [new OrderItemInputModel { ProductId = 9, Quantity = 5 }];
+        input.RowVersion = StaleRowVersion;
+        controller.ModelState.SetModelValue("Input.RowVersion", StaleRowVersion, StaleRowVersion);
+        controller.ModelState.MarkFieldValid("Input.RowVersion");
+
+        var actionResult = await controller.Edit(detail.Id, "/Orders", input, CancellationToken.None);
+
+        // DEC-019: girilen değerler korunur, güncel sipariş gösterilir ve token güncellenir.
+        var viewResult = Assert.IsType<ViewResult>(actionResult);
+        Assert.Equal(nameof(OrdersController.Edit), viewResult.ViewName);
+        var model = Assert.IsType<OrderDraftFormPageViewModel>(viewResult.Model);
+        Assert.Same(input, model.Input);
+        Assert.Equal(5, Assert.Single(model.Input.Items).Quantity);
+        Assert.Equal(CurrentRowVersion, model.Input.RowVersion);
+        Assert.False(controller.ModelState.ContainsKey("Input.RowVersion"));
+        ViewModelAssert.Mapped(detail, model.ConflictingOrder);
+        Assert.Equal(detail.OrderNumber, model.OrderNumber);
+        Assert.Equal(StatusCodes.Status409Conflict, controller.Response.StatusCode);
+        Assert.Contains(
+            controller.ModelState[string.Empty]!.Errors,
+            error => error.ErrorMessage == "Güvenli eşzamanlılık mesajı.");
+    }
+
+    [Fact]
+    public async Task EditPost_WhenConcurrencyConflictAndOrderIsNoLongerDraft_ReturnsCurrentDetails()
     {
         var detail = CreateDetail(OrderStatus.Confirmed);
         var queryService = new StubOrderQueryService
@@ -927,7 +976,8 @@ public sealed class OrdersControllerTests
             "Test Customer",
             null,
             null,
-            [new OrderItemResponse(4, 9, "Test Product", "TEST-SKU", 2, 12.50m, 25m)]);
+            [new OrderItemResponse(4, 9, "Test Product", "TEST-SKU", 2, 12.50m, 25m)],
+            CurrentRowVersion);
     }
 
     private static OrderDraftEditResponse CreateDraftEdit()
@@ -940,7 +990,13 @@ public sealed class OrdersControllerTests
             null,
             8,
             25m,
-            [new OrderDraftEditItemResponse(9, "Test Product", "TEST-SKU", 2, 12.50m)]);
+            [new OrderDraftEditItemResponse(9, "Test Product", "TEST-SKU", 2, 12.50m)],
+            CurrentRowVersion);
+    }
+
+    private static OrderDraftActionInputModel ActionInput()
+    {
+        return new OrderDraftActionInputModel { RowVersion = StaleRowVersion };
     }
 
     private static OrderDraftInputModel ValidSaleInput()
@@ -1051,6 +1107,8 @@ public sealed class OrdersControllerTests
 
         public OrderDraftRequest? ReceivedInput { get; private set; }
 
+        public OrderDraftActionRequest? ReceivedActionInput { get; private set; }
+
         public string? ReceivedUserId { get; private set; }
 
         public int? ReceivedOrderId { get; private set; }
@@ -1091,9 +1149,11 @@ public sealed class OrdersControllerTests
 
         public Task<ServiceResult<OrderMutationResult>> ConfirmDraftAsync(
             int orderId,
+            OrderDraftActionRequest input,
             CancellationToken cancellationToken = default)
         {
             ReceivedOrderId = orderId;
+            ReceivedActionInput = input;
             ReceivedCancellationToken = cancellationToken;
             return ConfirmHandler is not null
                 ? ConfirmHandler(orderId, cancellationToken)
@@ -1102,9 +1162,11 @@ public sealed class OrdersControllerTests
 
         public Task<ServiceResult<OrderMutationResult>> CancelDraftAsync(
             int orderId,
+            OrderDraftActionRequest input,
             CancellationToken cancellationToken = default)
         {
             ReceivedOrderId = orderId;
+            ReceivedActionInput = input;
             ReceivedCancellationToken = cancellationToken;
             return CancelHandler is not null
                 ? CancelHandler(orderId, cancellationToken)
@@ -1113,9 +1175,11 @@ public sealed class OrdersControllerTests
 
         public Task<ServiceResult> DeleteDraftAsync(
             int orderId,
+            OrderDraftActionRequest input,
             CancellationToken cancellationToken = default)
         {
             ReceivedOrderId = orderId;
+            ReceivedActionInput = input;
             ReceivedCancellationToken = cancellationToken;
             return DeleteHandler is not null
                 ? DeleteHandler(orderId, cancellationToken)

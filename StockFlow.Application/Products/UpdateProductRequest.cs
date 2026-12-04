@@ -1,7 +1,8 @@
 namespace StockFlow.Application.Products;
 
 /// <summary>
-/// Ürün güncelleme girdisi; mevcut stok bu yoldan değiştirilemez.
+/// Ürün güncelleme girdisi; mevcut stok bu yoldan değiştirilemez. <see cref="RowVersion"/> formun açıldığı andaki
+/// satır sürümüdür (DEC-019).
 /// </summary>
 public sealed record UpdateProductRequest
 {
@@ -14,4 +15,7 @@ public sealed record UpdateProductRequest
     public int MinimumStockQuantity { get; init; }
 
     public int CategoryId { get; init; }
+
+    /// <summary>Beklenen satır sürümü (<see cref="Common.RowVersionToken"/>); kalıcı sürümle eşleşmezse <c>Conflict</c>.</summary>
+    public string? RowVersion { get; init; }
 }

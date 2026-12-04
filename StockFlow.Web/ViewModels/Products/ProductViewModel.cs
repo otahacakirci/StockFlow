@@ -10,4 +10,5 @@ public sealed record ProductViewModel(
     int CategoryId,
     string CategoryName,
     bool IsLowStock,
-    bool CanDelete);
+    bool CanDelete,
+    string RowVersion);

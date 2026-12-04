@@ -26,6 +26,7 @@
         Bu işlem @stockEffect. Devam etmek istediğinizden emin olun.
     </div>
     <form asp-action="Confirm" asp-route-id="@Model.Id" method="post" class="form-actions">
+        <input type="hidden" name="RowVersion" value="@Model.RowVersion" />
         <button type="submit" class="btn btn-success">Evet, siparişi onayla</button>
         <a asp-action="Details" asp-route-id="@Model.Id" class="btn btn-outline-secondary">Vazgeç</a>
     </form>

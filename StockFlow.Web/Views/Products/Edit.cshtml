@@ -1,7 +1,9 @@
+@using System.Globalization
 @model StockFlow.Web.ViewModels.Products.ProductEditPageViewModel
 
 @{
     ViewData["Title"] = "Ürün düzenle";
+    var turkishCulture = CultureInfo.GetCultureInfo("tr-TR");
 }
 
 <div class="page-heading">
@@ -16,7 +18,37 @@
     <h2 id="edit-product-title" class="visually-hidden">Ürün düzenleme formu</h2>
     <form asp-action="Edit" asp-route-id="@Model.Id" method="post">
         <input type="hidden" name="returnUrl" value="@Model.ReturnUrl" />
+        <input type="hidden" asp-for="Input.RowVersion" />
         <div asp-validation-summary="ModelOnly" class="text-danger mb-3" role="alert"></div>
+        @if (Model.ConflictingProduct is { } current)
+        {
+            <div class="alert alert-warning" role="status">
+                <p class="mb-2"><strong>Kaydın güncel değerleri</strong></p>
+                <dl class="detail-grid detail-grid--compact mb-2">
+                    <div>
+                        <dt>Ürün adı</dt>
+                        <dd>@current.Name</dd>
+                    </div>
+                    <div>
+                        <dt>SKU</dt>
+                        <dd class="entity-code">@current.Sku</dd>
+                    </div>
+                    <div>
+                        <dt>Kategori</dt>
+                        <dd>@current.CategoryName</dd>
+                    </div>
+                    <div>
+                        <dt>Fiyat</dt>
+                        <dd>@current.Price.ToString("C2", turkishCulture)</dd>
+                    </div>
+                    <div>
+                        <dt>Minimum stok miktarı</dt>
+                        <dd>@current.MinimumStockQuantity</dd>
+                    </div>
+                </dl>
+                <p class="mb-0">Formda girdiğiniz değerler korundu. Yeniden kaydederseniz bu değerler güncel kaydın yerine geçer.</p>
+            </div>
+        }
         <partial name="_EditFormFields" model="Model" />
         <div class="form-actions">
             <button type="submit" class="btn btn-primary">Değişiklikleri kaydet</button>

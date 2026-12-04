@@ -137,11 +137,16 @@ public sealed class MvcConstraintRaceTests : MvcIntegrationTestBase
         });
         using var login = await MvcTestClient.LoginAsync(client, StockFlowWebApplicationFactory.AdminEmail);
         Assert.Equal(HttpStatusCode.Redirect, login.StatusCode);
-        var token = await MvcTestClient.GetAntiforgeryTokenAsync(client, path);
+        var page = await MvcTestClient.GetPageAsync(client, path);
+        (string Key, string Value)[] hiddenFields = MvcTestClient.HasInput(page, "Input.RowVersion")
+            ? [("Input.RowVersion", MvcTestClient.ExtractInputValue(page, "Input.RowVersion"))]
+            : [];
 
+        // Tarayıcı gibi formun satır sürümü gizli alanı da geri gönderilir (DEC-019).
         using var response = await client.PostAsync(
             path,
-            MvcTestClient.CreateForm([.. fields, ("__RequestVerificationToken", token)]));
+            MvcTestClient.CreateForm(
+                [.. fields, .. hiddenFields, ("__RequestVerificationToken", MvcTestClient.ExtractAntiforgeryToken(page))]));
 
         Assert.True(race.HasFired);
         return (response.StatusCode, WebUtility.HtmlDecode(await response.Content.ReadAsStringAsync()));

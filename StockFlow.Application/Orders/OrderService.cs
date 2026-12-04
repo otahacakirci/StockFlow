@@ -79,7 +79,7 @@ internal sealed class OrderService(
         OrderDraftRequest input,
         CancellationToken cancellationToken = default)
     {
-        var outcome = await transactionBoundary.ExecuteOnLockedDraftAsync(orderId, "update", async order =>
+        var outcome = await transactionBoundary.ExecuteOnLockedDraftAsync(orderId, input.RowVersion, "update", async order =>
         {
             await orders.LoadItemsAsync(order, cancellationToken);
             var validation = await draftValidator.ValidateChangeAsync(input, order, cancellationToken);
@@ -96,6 +96,9 @@ internal sealed class OrderService(
                 orders.RemoveItem(removedItem);
             }
 
+            // Yalnız kalemler değişip toplam aynı kalsa da sipariş sürümü ilerler; bayat token taşıyan onay sayfası
+            // görmediği kalemleri uygulayamaz (DEC-019).
+            orders.MarkUpdated(order);
             return [];
         }, cancellationToken, DraftReferenceRace(input));
 
@@ -109,9 +112,10 @@ internal sealed class OrderService(
 
     public async Task<ServiceResult<OrderMutationResult>> ConfirmDraftAsync(
         int orderId,
+        OrderDraftActionRequest input,
         CancellationToken cancellationToken = default)
     {
-        var outcome = await transactionBoundary.ExecuteOnLockedDraftAsync(orderId, "confirm", async order =>
+        var outcome = await transactionBoundary.ExecuteOnLockedDraftAsync(orderId, input.RowVersion, "confirm", async order =>
         {
             // DEC-008 kilit sırası: sipariş kilitli; kalem ürünleri artan Id sırasıyla kilitlenir.
             await orders.LoadItemsAsync(order, cancellationToken);
@@ -138,9 +142,10 @@ internal sealed class OrderService(
 
     public async Task<ServiceResult<OrderMutationResult>> CancelDraftAsync(
         int orderId,
+        OrderDraftActionRequest input,
         CancellationToken cancellationToken = default)
     {
-        var outcome = await transactionBoundary.ExecuteOnLockedDraftAsync(orderId, "cancel", order =>
+        var outcome = await transactionBoundary.ExecuteOnLockedDraftAsync(orderId, input.RowVersion, "cancel", order =>
         {
             order.Cancel();
             return Task.FromResult<IReadOnlyList<ServiceError>>([]);
@@ -156,9 +161,10 @@ internal sealed class OrderService(
 
     public async Task<ServiceResult> DeleteDraftAsync(
         int orderId,
+        OrderDraftActionRequest input,
         CancellationToken cancellationToken = default)
     {
-        var outcome = await transactionBoundary.ExecuteOnLockedDraftAsync(orderId, "delete", async order =>
+        var outcome = await transactionBoundary.ExecuteOnLockedDraftAsync(orderId, input.RowVersion, "delete", async order =>
         {
             if (await orders.HasStockMovementsAsync(order.Id, cancellationToken))
             {
