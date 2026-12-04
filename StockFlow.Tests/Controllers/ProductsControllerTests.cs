@@ -114,6 +114,7 @@ public sealed class ProductsControllerTests
         var page = Assert.IsType<ProductCreatePageViewModel>(viewResult.Model);
         Assert.Same(input, page.Input);
         Assert.Equal(0, productService.CreateCallCount);
+        Assert.Equal(StatusCodes.Status400BadRequest, controller.Response.StatusCode);
     }
 
     [Fact]
@@ -132,6 +133,7 @@ public sealed class ProductsControllerTests
         var page = Assert.IsType<ProductCreatePageViewModel>(viewResult.Model);
         Assert.Same(input, page.Input);
         Assert.Equal(0, productService.CreateCallCount);
+        Assert.Equal(StatusCodes.Status400BadRequest, controller.Response.StatusCode);
     }
 
     [Theory]
@@ -308,6 +310,7 @@ public sealed class ProductsControllerTests
         Assert.Equal(12, page.CurrentStockQuantity);
         Assert.Equal(returnUrl, page.ReturnUrl);
         Assert.Equal(0, productService.UpdateCallCount);
+        Assert.Equal(StatusCodes.Status400BadRequest, controller.Response.StatusCode);
     }
 
     [Fact]
@@ -334,6 +337,7 @@ public sealed class ProductsControllerTests
         var page = Assert.IsType<ProductEditPageViewModel>(viewResult.Model);
         Assert.Equal("/Products", page.ReturnUrl);
         Assert.Equal(0, productService.UpdateCallCount);
+        Assert.Equal(StatusCodes.Status400BadRequest, controller.Response.StatusCode);
     }
 
     [Fact]
@@ -367,6 +371,7 @@ public sealed class ProductsControllerTests
         Assert.Equal(
             "Fiyat geçersiz.",
             Assert.Single(controller.ModelState["Input.Price"]!.Errors).ErrorMessage);
+        Assert.Equal(StatusCodes.Status400BadRequest, controller.Response.StatusCode);
     }
 
     [Fact]

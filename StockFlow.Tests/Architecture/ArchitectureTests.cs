@@ -217,7 +217,7 @@ public sealed class ArchitectureTests
             "GetLocalReturnUrl",
             "MapResult",
             "MapFailure",
-            "AddFieldErrors"
+            "RejectForm"
         ];
         const BindingFlags declared = BindingFlags.DeclaredOnly | BindingFlags.Instance | BindingFlags.Static
             | BindingFlags.Public | BindingFlags.NonPublic;

@@ -58,6 +58,7 @@ public sealed class CustomersController(
     {
         if (!ModelState.IsValid)
         {
+            RejectForm();
             return View(input);
         }
 
@@ -71,7 +72,7 @@ public sealed class CustomersController(
 
         if (IsFormError(result.Error))
         {
-            AddFieldErrors(result.Errors);
+            RejectForm(result.Errors);
             return View(input);
         }
 
@@ -115,6 +116,7 @@ public sealed class CustomersController(
 
         if (!ModelState.IsValid)
         {
+            RejectForm();
             return View(page);
         }
 
@@ -128,7 +130,7 @@ public sealed class CustomersController(
 
         if (IsFormError(result.Error))
         {
-            AddFieldErrors(result.Errors, nameof(CustomerEditPageViewModel.Input));
+            RejectForm(result.Errors, nameof(CustomerEditPageViewModel.Input));
             return View(page);
         }
 

@@ -33,7 +33,7 @@ public sealed class MvcDecimalInputTests : MvcIntegrationTestBase
             ProductForm(categoryId, "19.34", token));
         var rejectedHtml = WebUtility.HtmlDecode(await rejected.Content.ReadAsStringAsync());
 
-        Assert.Equal(HttpStatusCode.OK, rejected.StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, rejected.StatusCode);
         Assert.Contains(
             "Fiyat alanını 19,34 biçiminde, virgülden sonra en fazla iki basamakla girin.",
             rejectedHtml,

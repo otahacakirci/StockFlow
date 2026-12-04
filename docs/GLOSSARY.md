@@ -87,7 +87,7 @@ Değerler kalıcı sözleşmedir ([DEC-014](DECISIONS.md#dec-014--stok-hareket-d
 |---|---|---|
 | Hizmet sonucu | `ServiceResult` / `ServiceResult<T>` | Başarısızlıkta `Errors` (aynı kategoride bir veya daha çok hata); `Error` ilk hata |
 | Hizmet hatası | `ServiceError(Category, Code, Message, Field?)` | `Field`: girdi modeline göre alan yolu (ör. `Items[1].Quantity`); form alanı bilgisinin tek kaynağı |
-| Sonuç → HTTP eşleyicisi | `AppControllerBase` (`MapResult`, `MapFailure`, `DeletionFailureAsync`, `AddFieldErrors`) | Kayıt controller'larının ortak tabanı |
+| Sonuç → HTTP eşleyicisi | `AppControllerBase` (`MapResult`, `MapFailure`, `DeletionFailureAsync`, `RejectForm`) | Kayıt controller'larının ortak tabanı |
 | Doğrulama hatası | `ServiceErrorCategory.Validation` | 400 + alan bazlı form hatası |
 | Kayıt bulunamadı | `ServiceErrorCategory.NotFound` | 404 güvenli görünüm |
 | İş kuralı ihlali | `ServiceErrorCategory.BusinessRule` | 409 güncel görünüm |
