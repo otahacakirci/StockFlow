@@ -4,9 +4,37 @@ Bu dosya geliştirme sırasında onaylanan mimari kararları, kütüphane/altyap
 
 Kayıtlar hafif **ADR (Architecture Decision Record)** formatındadır; bu dosya repodaki tek karar günlüğüdür ve ayrı bir ADR klasörü açılmaz.
 
-**Ne zaman kayıt açılır:** Kalıcı ve başka görevleri etkileyen bir mimari, kütüphane, şema, test altyapısı veya kapsam kararı gerektiğinde. Günlük görev notu, geçici hata analizi veya backlog kayıt değildir.
+**Ne zaman kayıt açılır:** Ölçüt kararın yeni ya da değişiklik olması değil, gerekçesinin ileride hatırlanması gerekip gerekmediğidir. Şunlardan biri geçerliyse kayıt açılır: (1) değişen karar bir DEC'e dayanıyor; (2) gerçek alternatifler ve bir bedel var, yani karar ileride yeniden sorgulanabilir; (3) karar birden çok alanı veya fazı etkiliyor (mimari, kütüphane, şema, test altyapısı, kapsam). Bunlar dışındaki küçük değişiklikler (etiket, eşik, ifade) kullanıcı onayıyla doğrudan DESIGN'da yapılır ve onay PR açıklamasında belirtilir (DESIGN "Değişiklik kuralı"). Günlük görev notu, geçici hata analizi veya backlog kayıt değildir.
+
+**Kayıt sonradan nasıl değişir:** Kararın anlamını değiştiren gelişme `Netleştirme (tarih, #issue)` maddesi olarak eklenir; anlam tersine dönerse yeni DEC açılır ve eskisi `Geçersiz kılındı (DEC-YYY)` olur. Uygulama durumu (ne nereye taşındı, hangi iş kaldı) kayda yazılmaz; yeri [ARCHITECTURE.md](ARCHITECTURE.md) (§8 onaylı, henüz uygulanmamış kararlar dahil) ve git geçmişidir. Bir maddedeki dosya veya tip yolu eskidiyse anlam değişmeden güncellenir.
+
+**Okuma:** Oturum başında aşağıdaki dizin okunur; yalnız dokunulan alanın kayıtları açılır.
 
 **Durumlar:** `Önerildi` (ajanın yazabileceği taslak; uygulama otoritesi değildir), `Onaylandı` (yalnızca kullanıcı onayıyla), `Geçersiz kılındı (DEC-YYY)`. Kayıtlar silinmez.
+
+## Dizin
+
+| Kayıt | Durum | Özet |
+|---|---|---|
+| [DEC-001](#dec-001--veritabanı-testlerinde-test-başına-izole-localdb) | Geçersiz kılındı (DEC-011) | Testler LocalDB'de test başına izole veritabanı (yerini DEC-011 aldı). |
+| [DEC-002](#dec-002--development-ortamına-kapılı-runtime-demo-verisi) | Onaylandı | Demo verisi yalnız Development + `DemoData:Enabled` iken runtime seeder ile; idempotent. |
+| [DEC-003](#dec-003--otomatik-migration-yok-ve-yapılandırmada-fail-fast) | Onaylandı | Açılışta migration yok; secret ve bağlantı yalnız User Secrets/ortamdan, eksikse fail-fast. |
+| [DEC-004](#dec-004--hafif-bağlam-sistemi-ve-designmd) | Onaylandı | Hafif bağlam sistemi: AGENTS/CLAUDE, `.agents/rules/`, dört kanonik belge; roadmap kullanıcının. |
+| [DEC-005](#dec-005--canlı-bağlam-yaşam-döngüsü-ve-tek-karar-günlüğü) | Onaylandı | Ajan bağlam dosyalarını oluşturup bölebilir; katmanlı yetki ve tek karar günlüğü. |
+| [DEC-006](#dec-006--design-v2-faz-kapılı-portföy-kapsamı) | Onaylandı | DESIGN v2: faz kapıları (GATE-01…04), iki katmanlı kapsam dışı listesi. |
+| [DEC-007](#dec-007--yalın-4-projeli-modüler-monolit-ve-aggregatee-özel-portlar) | Onaylandı | Domain / Application / Infrastructure / Web projeleri ve aggregate'e özel port'lar; generic repository, MediatR, AutoMapper yok. |
+| [DEC-008](#dec-008--stok-eşzamanlılığı-rowversion-ve-sıralı-pesimistik-kilit) | Onaylandı | `Product`/`Order` RowVersion, Order → Product artan `Id` sıralı UPDLOCK; çakışma `Conflict` (409). |
+| [DEC-009](#dec-009--sipariş-modeli-tek-tablo-ve-tph-saleorder--purchaseorder) | Onaylandı | Tek `Orders` tablosu + TPH `SaleOrder`/`PurchaseOrder` (Faz 3). |
+| [DEC-010](#dec-010--hibrit-kimlik-doğrulama-mvc-için-cookie-apiv1-için-jwt-bearer-ve-refresh-token) | Onaylandı | MVC cookie, `/api/v1` JWT + rotasyonlu refresh token (Faz 4). |
+| [DEC-011](#dec-011--testcontainers-mssql-ile-test-başına-izole-veritabanı) | Onaylandı | Testler Testcontainers MSSQL'de, koşu başına tek konteyner, test başına veritabanı; Docker şart. |
+| [DEC-012](#dec-012--faz-gereksinimlerinin-ilgili-prda-eklenmesi) | Onaylandı | Fazın ayrıntılı FR/BR/AC maddeleri ilgili kapsamı uygulayan PR'da eklenir. |
+| [DEC-013](#dec-013--sql-kısıt-ihlallerinin-tipli-sonuca-eşlenmesi) | Onaylandı | SQL unique/FK ihlalleri ön kontrolle aynı tipli `ServiceError`'a eşlenir; kategori adı benzersiz değil. |
+| [DEC-014](#dec-014--stok-hareket-defteri-opsiyonel-sipariş-bağı-genişletilmiş-türler-ve-açılış-bakiyesi-geçişi) | Onaylandı | Stok defteri: dokuz hareket türü, opsiyonel sipariş bağı, `OpeningBalance` ve backfill. |
+| [DEC-015](#dec-015--çoklu-serviceerror-sonucu-ve-bütün-formlarda-alan-hatalarının-biriktirilmesi) | Onaylandı | `ServiceResult` çoklu hata ve `Field` taşır; bütün formlar alan hatalarını biriktirir. |
+| [DEC-016](#dec-016--sipariş-numarası-tür--yıl-sayacı-ve-yeniden-numaralandırma) | Onaylandı | Sipariş numarası `SO/PO-<yıl>-<5 hane>`, kilitli tür + yıl sayacı. |
+| [DEC-017](#dec-017--utc-zaman-damgaları-datetime2-saklama-ve-datetimeoffset-çıktı) | Onaylandı | Zaman damgaları `datetime2` UTC saklanır, `DateTimeOffset` olarak çıkar; tarih filtresi yarı-açık. |
+| [DEC-018](#dec-018--domain-kural-ihlali-exceptionı-ve-service-ön-kontrolleri) | Onaylandı | Domain ihlalde `DomainRuleViolationException`; Service tipli ön kontrolü korur. |
+| [DEC-019](#dec-019--form-düzeyi-iyimser-eşzamanlılık-rowversion-tokenı) | Onaylandı | Ürün ve Draft formlarında form düzeyi RowVersion token'ı; çakışmada 409 (Faz 1 tamamlayıcısı). |
 
 ## Yeni Kayıt Şablonu
 
@@ -78,10 +106,7 @@ Kayıtlar hafif **ADR (Architecture Decision Record)** formatındadır; bu dosya
 - **Tarih:** 2026-12-02
 - **Durum:** Onaylandı
 - **İlgili DESIGN:** §2.3 Faz 2, §2.4.1, §3.3 (ARCH-04…07), §10.1, AC-20
-- **Uygulama notu (2026-12-03, #110):** Projeler açıldı ve bağımlılık yönü NetArchTest ile test ediliyor (`StockFlow.Tests/Architecture`). Kullanıcı kararlarıyla: (1) Service'ler, ViewModel'leri (ürün girdi modelleri MVC `[ModelBinder]` taşıyor) ve `ApplicationDbContext`'i kullandıkları için Application DTO'ları ve port'lar gelene kadar (#111) geçici olarak `StockFlow.Web/Services` altındadır. Application şimdilik `ServiceResult` ailesini ve `AppRoles`'ü taşır. Web sunum katmanı kuralı (ARCH-07) Service namespace'ini kapsamaz. Infrastructure, Web'deki Service'lerin kilit/kısıt yardımcılarını ve Program.cs'in `DemoDataSeeder`'ı kullanabilmesi için geçici olarak `InternalsVisibleTo("StockFlow.Web")` verir. (2) Namespace'ler proje ve klasör adını izler (`StockFlow.Domain.Entities`, `StockFlow.Infrastructure.Data` vb.). Bunun için uygulanmış migration'larda ve model snapshot'ında yalnız `namespace` ve `using StockFlow.Data;` satırları tek seferlik olarak değiştirildi; Up/Down/BuildTargetModel ve snapshot'taki string CLR adları korundu. Şemanın değişmediği `dotnet ef migrations has-pending-model-changes` ile doğrulandı. Domain `ApplicationUser`'ı bilmez; `Order.CreatedByUser` ve `ApplicationUser.CreatedOrders` navigasyonları kaldırıldı ve FK navigasyonsuz eşlendi.
-- **Uygulama notu (2026-12-03, #111):** Kullanıcı kararıyla #111 yalnız issue metnindeki DTO işiyle sınırlı tutulmadı; port'lar ve taşıma tek PR'da uygulandı. Service'ler, hata kodu katalogları, sıralama enum'ları ve Request/Response DTO'ları `StockFlow.Application`'dadır; port'lar `StockFlow.Application.Ports` altındadır. Repository port'ları `ITrackedChanges`'ten (kaydet, bırak, kayıt hatasını sınıflandır) türer ve generic CRUD sunmaz; aynı istek kapsamındaki repository'ler tek `ApplicationDbContext` değişiklik izleyicisini paylaşır. Transaction port'u `ITransactionManager` / `IApplicationTransaction`'dır. EF Core implementasyonları `StockFlow.Infrastructure/Data/Repositories` ve `Data/Queries` altındadır; kayıtlar `AddStockFlowPersistence()` ve `AddStockFlowApplication()` uzantılarıyla yapılır. Geçici `InternalsVisibleTo("StockFlow.Web")` ve ARCH-07 Service istisnası kaldırıldı. Web ViewModel'leri korunur ve DTO'lara elle eşlenir. Bu kararın kalanı: invariant ve durum geçişlerinin Domain davranışına taşınması (#112, #113) ve `/api/v1` uçları (Faz 4).
-- **Uygulama notu (2026-12-03, #112):** Entity'ler `private set`, gizli parametresiz kurucu ve salt-okunur koleksiyonlarla Domain factory/davranış metotlarına geçti; hata deseni [DEC-018](#dec-018--domain-kural-ihlali-exceptionı-ve-service-ön-kontrolleri). `IProductRepository.GetPricesAsync` yerine izlenen ürünleri döndüren `FindManyAsync` geldi; `IOrderRepository.AddStockMovement` kaldırıldı (hareketler `Order.Confirm` → `Product.AdjustStock` ile ürün ve sipariş grafiğine eklenir). `OrderService`'in inceltilmesi #113'e kaldı.
-- **Uygulama notu (2026-12-03, #113):** `OrderService` yükleme → Domain çağrısı → transaction/kalıcılaştırma orkestrasyonuna indi. Girdi doğrulaması `OrderDraftValidator`, siparişe özel kilit/transaction/çakışma sınırı `OrderTransactionBoundary` (generic unit of work değildir), hata üretimi `OrderServiceErrors`'tadır. Onayda kalıcı taslağın yeniden doğrulanması ve çift taraf doğrulaması kaldırıldı; bu kurallar Domain invariant'ları ve şema kısıtlarıyla korunur. Sorgu tarafı #111'den beri `OrderQueryService`'tedir. Bu kararın kalanı `/api/v1` uçlarıdır (Faz 4).
+- **Netleştirme (2026-12-03, #110–#113):** Namespace'ler proje ve klasör adını izler; uygulanmış migration'larda ve snapshot'ta yalnız `namespace`/`using` satırları tek seferlik değiştirildi (Up/Down ve string CLR adları korundu). Repository port'ları ortak `ITrackedChanges`'ten türer ama generic CRUD sunmaz; aynı istek kapsamındaki repository'ler tek değişiklik izleyicisini paylaşır. Web ViewModel'leri korunur ve DTO'lara elle eşlenir. Onayda kalıcı taslağın yeniden doğrulanması kaldırıldı; bu kurallar Domain invariant'ları ve şema kısıtlarıyla korunur.
 - **Bağlam:** Tek MVC host'ta katmanlar yalnızca namespace düzeyinde; bağımlılık yönünü derleyici zorlamıyor ve 16 Service dosyası `StockFlow.ViewModels.*` tiplerine bağımlı. Faz 2 çözümü projelere bölecek; Faz 4'te Razor UI ve `/api/v1` aynı uygulama çekirdeğini çağıracak. Application'ın veriye EF Core'a bağlanmadan nasıl erişeceği ve hangi kalıpların bilinçli olarak kullanılmayacağı karara bağlanmalıydı ([DEC-006](#dec-006--design-v2-faz-kapılı-portföy-kapsamı)).
 - **Karar:** Çözüm dört uygulama projesine ve tek test projesine bölünür:
   - `StockFlow.Domain`: dış NuGet bağımlılığı yok. Entity'ler, invariant'lar, durum geçişleri, stok ve maliyet kuralları burada. `ApplicationUser`'ı bilmez; yalnız `CreatedByUserId` değerini taşır.
@@ -104,9 +129,7 @@ Kayıtlar hafif **ADR (Architecture Decision Record)** formatındadır; bu dosya
 - **Tarih:** 2026-12-02
 - **Durum:** Onaylandı
 - **İlgili DESIGN:** §2.3 Faz 1, §7.1 (BR-ATOM-01…06), §7.2 (BR-CONC-01…06), §8.2 (NFR-ERR-01, NFR-ERR-04), AC-11, AC-12, §10.2
-- **Uygulama notu (2026-12-02, #104):** RowVersion, sıralı kilit ve `Conflict` eşlemesi uygulandı. Kilit ipuçlu sorgular Faz 2'deki Infrastructure ayrımına kadar `StockFlow/Data/SqlServerConcurrency.cs` içindedir. Kullanıcı kararıyla düzenleme ve onay formları bu adımda `RowVersion` taşımaz; formlar arası "son yazan kazanır" sınırı DESIGN §10.2'de bilinen sınır olarak duruyor ve ayrı işe bırakıldı.
-- **Netleştirme (2026-12-04):** Kullanıcı formlar arası sınırı kabul etmek yerine çözmeye karar verdi; kapsam, faz ve çakışma davranışı [DEC-019](#dec-019--form-düzeyi-iyimser-eşzamanlılık-rowversion-tokenı)'dadır. Bu kayıttaki kilit ve `Conflict` kararları değişmez.
-- **Uygulama notu (2026-12-03, #113):** Kilit, transaction ve çakışma eşlemesi `StockFlow.Application/Orders/OrderTransactionBoundary.cs`'e taşındı; kilit sırası ve `Conflict` eşlemesi değişmedi. Kilit altında stok yeterliliği bağımsız planner yerine Domain'in değiştirmeyen sorgusuyla (`Order.FindConfirmationStockViolations`) denetlenir; `OrderStockConfirmationPlanner` kaldırıldı.
+- **Netleştirme (2026-12-02, #104; 2026-12-04):** #104'te kullanıcı kararıyla formlar `RowVersion` taşımadı ve formlar arası "son yazan kazanır" bilinen sınır olarak kaldı. 2026-12-04'te kullanıcı sınırı çözmeye karar verdi; kapsam, faz ve çakışma davranışı [DEC-019](#dec-019--form-düzeyi-iyimser-eşzamanlılık-rowversion-tokenı)'dadır. Bu kayıttaki kilit ve `Conflict` kararları değişmez.
 - **Bağlam:** `OrderService.ConfirmDraftAsync` varsayılan `READ COMMITTED` ile stoğu okuyor, bellekte hesaplıyor ve mutlak değer olarak geri yazıyor. `Product` ve `Order` üzerinde concurrency token veya kilit yok. Aynı ürünü içeren eşzamanlı satış onayları kayıp güncellemeye (overselling), aynı taslağın eşzamanlı çift onayı çift stok düşüşüne ve çift harekete yol açabilir. Faz 3'teki transfer, düzeltme, iade ve maliyet güncellemesi de aynı oku-hesapla-yaz kalıbını kullanacak.
 - **Karar:**
   - `Product` ve `Order` `RowVersion` (`IsRowVersion()`) taşır. Düzenleme formlarında son yazanın kazanmasını önler ve Faz 4'teki `ETag`/`If-Match` desteğinin temelidir.
@@ -190,11 +213,11 @@ Kayıtlar hafif **ADR (Architecture Decision Record)** formatındadır; bu dosya
 - **Tarih:** 2026-12-02
 - **Durum:** Onaylandı
 - **İlgili DESIGN:** §2.3 Faz 1, §8.2 (NFR-ERR-02, NFR-ERR-05), AC-13, §10.2
-- **Uygulama notu (2026-12-03, #111):** Davranış değişmeden eşleme iki adıma ayrıldı: Infrastructure kısıt adını `PersistenceConstraint` değerine çevirir (`Data/DatabaseConstraintNames`), her işlem beklediği değerleri `StockFlow.Application/Common/ExpectedSaveFailures` ile `ServiceError`'a eşler. Listede olmayan kısıt yine loglanıp yeniden fırlatılır.
+- **Netleştirme (2026-12-03, #111):** Kısıt adı ve `SqlException` Application'a girmez: Infrastructure adı `PersistenceConstraint` değerine çevirir, her işlem beklediği değerleri `ExpectedSaveFailures` ile `ServiceError`'a eşler.
 - **Bağlam:** Service ön kontrolleri (`AnyAsync`) ile yazım arasındaki yarışta SQL Server benzersizlik (2601/2627) veya FK (547) hatası veriyor ve istek HTTP 500 dönüyordu (#105). İş tanımı kategori adını da örnek veriyordu; oysa kategori adında benzersizlik kuralı yok. Ayrıca FK ihlali yalnız silmede değil, ürün yazılırken kategorinin silinmesinde de oluşuyor.
 - **Karar:**
   - Eşleme `SqlError.Number` ile türü, kısıt adıyla (`UX_*`, `FK_*`) alan ve hata kodunu belirler. `SqlError` kısıt adını ayrı alanda taşımadığı için ad, mesajdaki ilk kısıt tanımlayıcısından okunur (`Data/SqlServerConstraintViolation.cs`); mesaj cümleleri karşılaştırılmaz.
-  - Her işlem yalnız beklediği kısıtları tipli hataya eşler (`Services/Common/ExpectedSaveFailures`). Listede olmayan kısıt (CHECK dahil) ve diğer SQL hataları loglanıp yeniden fırlatılır.
+  - Her işlem yalnız beklediği kısıtları tipli hataya eşler (`ExpectedSaveFailures`). Listede olmayan kısıt (CHECK dahil) ve diğer SQL hataları loglanıp yeniden fırlatılır.
   - Yarışın sonucu ön kontrolle aynıdır: yinelenen SKU `Validation`; geçmişi oluşan kaydın silinmesi `BusinessRule`; ürün yazılırken silinen kategori `category.not_found` (NotFound, formda alan hatası, 400).
   - Kategori adı benzersiz yapılmaz; şema ve ürün davranışı değişmez.
 - **Gerekçe ve Alternatifler:**
@@ -226,7 +249,7 @@ Kayıtlar hafif **ADR (Architecture Decision Record)** formatındadır; bu dosya
 - **Tarih:** 2026-12-03
 - **Durum:** Onaylandı
 - **İlgili DESIGN:** §2.3 Faz 1, §5.5 (FR-STOCK-04), §8.2 (NFR-ERR-06, NFR-ERR-07), AC-15, AC-16, §10.1
-- **Uygulama notu (2026-12-04, #114):** Kullanıcı kararıyla "`Field` boşsa controller hata kodundan alana eşler" kuralı kaldırıldı: form alanına ait her hata `Field`'ı Service'te doldurur (silinmiş kategori → `CategoryId`; sipariş toplamı taşması ve geçersiz kalem fiyatı → `Items`) ve alanı olmayan hata model düzeyinde gösterilir. Eşleme ortak `AppControllerBase`'dedir; controller'larda kod → alan `switch`i yoktur. Formla düzeltilebilen ret `Validation` veya `Field` taşıyan hatadır. HTTP durum kodları kullanıcı kararıyla değiştirilmedi. Başarısız olamayan salt-okunur sorgular `ServiceResult` yerine DTO döner.
+- **Netleştirme (2026-12-04, #114):** Kullanıcı kararıyla aşağıdaki "`Field` boşsa controller hata kodundan alana eşler" kuralı kaldırıldı: forma ait her hata `Field`'ı Service'te doldurur, alanı olmayan hata model düzeyinde gösterilir. Formla düzeltilebilen ret `Validation` veya `Field` taşıyan hatadır. HTTP durum kodları bu adımda kullanıcı kararıyla değiştirilmedi (#161). Başarısız olamayan salt-okunur sorgular `ServiceResult` yerine DTO döner.
 - **Bağlam:** `ServiceResult` tek hata taşıyordu ve onay reddi eksik ürün bilgisini gizliyordu (#107). İş tanımı çoklu hata desteğini istiyor, ama hangi Service'lerin hataları biriktireceğini söylemiyordu.
 - **Karar:** Kategori, ürün, müşteri, tedarikçi ve sipariş taslağı doğrulamalarının tamamı alan hatalarını biriktirir (kullanıcı kararı). Sözleşme: `ServiceResult` / `ServiceResult<T>` bir `Errors` listesi taşır; `Error` ilk öğedir ve tek hatalı `Failure(ServiceError)` aynen kalır. `ServiceError` isteğe bağlı `Field` (girdi modeline göre alan yolu) alır; boşsa controller hata kodundan alana eşler. Bir sonuçtaki hatalar aynı kategoridedir.
 - **Gerekçe ve Alternatifler:**
@@ -256,11 +279,10 @@ Kayıtlar hafif **ADR (Architecture Decision Record)** formatındadır; bu dosya
 - **Tarih:** 2026-12-03
 - **Durum:** Onaylandı
 - **İlgili DESIGN:** §2.3 Faz 1, §5.6 (FR-QUERY-07), §5.8 (FR-UX-04), §6.2, AC-19
-- **Uygulama notu (2026-12-03, #111):** `UtcDateTimePolicy` `StockFlow.Application/Common`'a taşındı. `FromStorage` çevirisi sorgu port'u implementasyonlarının projection'ında (`StockFlow.Infrastructure/Data/Queries`), yarı-açık gün sınırları Application Service'inde uygulanır.
 - **Bağlam:** Stok hareketi çıktısı UTC `DateTimeOffset` taşırken sipariş ve dashboard modelleri `DateTimeKind.Unspecified` ham `DateTime` taşıyordu; bitiş tarihi filtresi `<= 23:59:59.9999999` idi (#109). `DateTimeOffset`'in veritabanı şemasına da taşınıp taşınmayacağı açık bir karardı ([DEC-012](#dec-012--faz-gereksinimlerinin-ilgili-prda-eklenmesi)).
 - **Karar (kullanıcı seçimi: saklama değişmez):**
   - `Order.OrderDate` ve `StockMovement.MovementDate` entity'de `DateTime`, veritabanında `datetime2` kalır; saklanan değer UTC sözleşmesidir (yazımlar `TimeProvider`'dan, SQL varsayılanı `SYSUTCDATETIME()`). Migration yoktur.
-  - Bütün sipariş, dashboard ve stok hareketi çıktı modelleri anı `DateTimeOffset` (`*Utc` adlı alan) olarak taşır. Çeviri yalnız `Services/Common/UtcDateTimePolicy.FromStorage` ile Service projection'ında yapılır.
+  - Bütün sipariş, dashboard ve stok hareketi çıktı modelleri anı `DateTimeOffset` (`*Utc` adlı alan) olarak taşır. Çeviri yalnız `UtcDateTimePolicy.FromStorage` ile sorgu projection'ında yapılır.
   - Tarih aralığı filtreleri `UtcDateTimePolicy.StartInclusive` / `EndExclusive` ile yarı-açıktır; `DateOnly.MaxValue` bitişinde üst sınır yoktur.
 - **Gerekçe ve Alternatifler:**
   - *Sütunları ve entity'leri `datetimeoffset`'e geçirmek* elendi: bütün değerler zaten UTC olduğu için offset sütunu bilgi eklemez; iki sütun, indeksler, varsayılanlar ve mevcut veri için migration gerektirir ve iş tanımının kapsamını aşar.
@@ -271,8 +293,8 @@ Kayıtlar hafif **ADR (Architecture Decision Record)** formatındadır; bu dosya
 - **Tarih:** 2026-12-03
 - **Durum:** Onaylandı
 - **İlgili DESIGN:** §2.3 Faz 2, §3.2 (ARCH-01), §3.3 (ARCH-04), §6.2, §8.1, §10.1, AC-04, AC-22
-- **Uygulama notu (2026-12-03, #113):** Kullanıcı kararıyla sipariş kalemlerinin ve onay stoklarının ön kontrolü Domain'in değiştirmeyen sorgularından okunur: `Order.FindDraftViolation` / `FindReplaceItemsViolation` (boş, çift, miktar, fiyat, toplam üst sınırı; düzenlemede korunan snapshot'larla) ve `Order.FindConfirmationStockViolations` (`OrderStockViolation` listesi; `Product.CanAdjustStock` üzerinden). Fırlatan metotlar aynı kod yolunu kullanır. `OrderStockConfirmationPlanner` ve Service'teki fiyat/toplam aritmetiği kaldırıldı; Service yalnız sorgu sonucunu tipli `ServiceResult`'a çevirir.
-- **Bağlam:** #112 entity'leri veri taşıyıcısından davranış sahibi modele çeviriyor. Domain'in ihlali nasıl bildireceği, Service'in mevcut tipli `ServiceResult` sözleşmesinin ([DEC-015](#dec-015--çoklu-servicehata-sonucu-ve-bütün-formlarda-alan-hatalarının-biriktirilmesi)) nasıl korunacağı ve `private set` sonrasında test fixture'ları ile demo verisinin nasıl kurulacağı karara bağlanmalıydı.
+- **Netleştirme (2026-12-03, #113):** Kullanıcı kararıyla sipariş kalemlerinin ve onay stoklarının ön kontrolü Domain'in değiştirmeyen sorgularından okunur (`Order.FindDraftViolation` / `FindReplaceItemsViolation`, `Order.FindConfirmationStockViolations`, `Product.CanAdjustStock`); fırlatan metotlar aynı kod yolunu kullanır ve Service kural aritmetiğini tekrarlamaz, yalnız sorgu sonucunu tipli `ServiceResult`'a çevirir.
+- **Bağlam:** #112 entity'leri veri taşıyıcısından davranış sahibi modele çeviriyor. Domain'in ihlali nasıl bildireceği, Service'in mevcut tipli `ServiceResult` sözleşmesinin ([DEC-015](#dec-015--çoklu-serviceerror-sonucu-ve-bütün-formlarda-alan-hatalarının-biriktirilmesi)) nasıl korunacağı ve `private set` sonrasında test fixture'ları ile demo verisinin nasıl kurulacağı karara bağlanmalıydı.
 - **Karar (kullanıcı seçimleri):**
   - Invariant'lar ve durum geçişleri Domain entity metotlarındadır (`Order.CreateDraft/ChangeParty/ReplaceItems/Confirm/Cancel/EnsureDeletable`, `Product.Create/UpdateDetails/AdjustStock`, `Category`/`Customer`/`Supplier` `Create` + güncelleme, `OrderNumberCounter.Create`). Stok yalnız `Product.AdjustStock` ile değişir ve aynı çağrı eşleşen `StockMovement`'ı yazar.
   - Domain ihlalde kararlı `DomainRule` değeri taşıyan `DomainRuleViolationException` fırlatır; mesaj güvenli Türkçe metindir. Domain'in kendi kuralları için `ServiceResult` kullanılmaz.
